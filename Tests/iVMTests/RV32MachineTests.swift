@@ -69,7 +69,7 @@ final class RV32MachineTests: XCTestCase {
         let image: [UInt8] = [
             0x13, 0x05, 0x80, 0xFF, // addi a0, zero, -8
             0x93, 0x55, 0x25, 0x40, // srai a1, a0, 2
-            0x93, 0x56, 0x25, 0x00, // srli a2, a0, 2
+            0x13, 0x56, 0x25, 0x00, // srli a2, a0, 2
         ]
         let machine = RV32Machine(image: image, memoryBytes: 4096)
 

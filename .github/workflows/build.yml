@@ -118,6 +118,8 @@ jobs:
       - name: Publish artefacts to ci-shots
         if: always()
         continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           mkdir -p shots
