@@ -15,6 +15,10 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     SWIFT_TREAT_WARNINGS_AS_ERRORS: "NO"
     GCC_TREAT_WARNINGS_AS_ERRORS: "NO"
+  configs:
+    Debug:
+      # @testable import iVM needs the app built with testing enabled.
+      ENABLE_TESTABILITY: "YES"
 
 targets:
   iVM:

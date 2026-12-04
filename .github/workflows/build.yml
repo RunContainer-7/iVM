@@ -58,6 +58,7 @@ jobs:
           echo "using $(xcrun simctl list devices | grep "$udid")"
 
       - name: Run unit and UI tests
+        id: tests
         run: |
           set -o pipefail
           xcodebuild test \
@@ -65,7 +66,26 @@ jobs:
             -scheme iVM \
             -destination "id=${{ steps.device.outputs.udid }}" \
             -derivedDataPath build \
-            -resultBundlePath TestResults.xcresult
+            -resultBundlePath TestResults.xcresult \
+            2>&1 | tee test.log
+
+      # GitHub only shows the reason for a failed step as a short annotation,
+      # and job logs need admin rights to download. Turn the interesting part
+      # of the xcodebuild output into annotations so the reason is readable.
+      - name: Report build errors
+        if: failure()
+        run: |
+          set +e
+          if [ ! -f test.log ]; then
+            echo "::error::xcodebuild produced no log"
+            exit 0
+          fi
+          grep -nE "error:|Testing failed|\*\* TEST|Assertion Failure" test.log \
+            | head -15 \
+            | while IFS= read -r line; do
+                echo "::error::${line}"
+              done
+          exit 0
 
       - name: Screenshot the installed app
         if: always()
@@ -93,25 +113,32 @@ jobs:
           xcrun xcresulttool export attachments \
             --path TestResults.xcresult \
             --output-path shots
-          find shots -name '*.png' | head -20
+          find shots -type f | head -20
 
-      - name: Publish screenshots to ci-shots
+      - name: Publish artefacts to ci-shots
         if: always()
         continue-on-error: true
         run: |
-          set -euo pipefail
-          count=$(find shots -name '*.png' 2>/dev/null | wc -l)
-          echo "captured $count screenshots"
+          set -uo pipefail
+          mkdir -p shots
+          if [ -f test.log ]; then
+            {
+              echo "== xcodebuild failures =="
+              grep -nE "error:|Testing failed|\*\* TEST|Assertion Failure" test.log | head -120
+            } > shots/00-diagnostics.txt 2>/dev/null || true
+          fi
+          count=$(find shots -type f 2>/dev/null | wc -l | tr -d ' ')
+          echo "artefacts: $count"
           if [ "$count" -eq 0 ]; then exit 0; fi
           rm -rf "$RUNNER_TEMP/shotsrepo"
-          mkdir -p "$RUNNER_TEMP/shotsrepo/shots"
+          mkdir -p "$RUNNER_TEMP/shotsrepo"
           cd "$RUNNER_TEMP/shotsrepo"
           git init -q
           git config user.name "iVM CI"
           git config user.email "ci@ivm.local"
-          cp -R "$GITHUB_WORKSPACE/shots/." shots/
+          cp -R "$GITHUB_WORKSPACE/shots/." .
           git add .
-          git commit -q -m "ci: simulator screenshots from ${GITHUB_SHA::7}"
+          git commit -q -m "ci: artefacts from ${GITHUB_SHA::7}" || exit 0
           git push --force \
             "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             HEAD:ci-shots
