@@ -37,13 +37,49 @@ targets:
         CODE_SIGN_STYLE: Automatic
         SWIFT_EMIT_LOC_STRINGS: "YES"
 
+  iVMTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Tests/iVMTests
+    dependencies:
+      - target: iVM
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.compuxter.ivm.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/iVM.app/iVM"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  iVMUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Tests/iVMUITests
+    dependencies:
+      - target: iVM
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.compuxter.ivm.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: iVM
+
 schemes:
   iVM:
     build:
       targets:
         iVM: all
+        iVMTests: [test]
+        iVMUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - name: iVMTests
+        - name: iVMUITests
     profile:
       config: Release
     analyze:

@@ -28,6 +28,94 @@ jobs:
       - name: Assemble and boot the RV32I image
         run: python Tools/assemble_firmware.py --check
 
+  simulator:
+    name: Simulator tests
+    runs-on: macos-15
+    needs: firmware
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Choose a simulator
+        id: device
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available \
+            | grep -E '^ +iPhone' \
+            | tail -1 \
+            | sed -nE 's/.*\(([0-9A-Fa-f]{8}-[0-9A-Fa-f-]{27})\).*/\1/p')
+          if [ -z "$udid" ]; then
+            echo "no iPhone simulator available" >&2
+            xcrun simctl list devices available >&2
+            exit 1
+          fi
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          echo "using $(xcrun simctl list devices | grep "$udid")"
+
+      - name: Run unit and UI tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project iVM.xcodeproj \
+            -scheme iVM \
+            -destination "id=${{ steps.device.outputs.udid }}" \
+            -derivedDataPath build \
+            -resultBundlePath TestResults.xcresult
+
+      - name: Screenshot the installed app
+        if: always()
+        continue-on-error: true
+        run: |
+          set +e
+          mkdir -p shots
+          device="${{ steps.device.outputs.udid }}"
+          app="build/Build/Products/Debug-iphonesimulator/iVM.app"
+          xcrun simctl boot "$device" 2>/dev/null
+          xcrun simctl bootstatus "$device" -b >/dev/null 2>&1
+          if [ -d "$app" ]; then
+            xcrun simctl install "$device" "$app"
+            xcrun simctl launch "$device" com.compuxter.ivm >/dev/null
+            sleep 6
+            xcrun simctl io "$device" screenshot shots/01-library.png
+          fi
+          ls -la shots
+
+      - name: Export test screenshots
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments \
+            --path TestResults.xcresult \
+            --output-path shots
+          find shots -name '*.png' | head -20
+
+      - name: Publish screenshots to ci-shots
+        if: always()
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          count=$(find shots -name '*.png' 2>/dev/null | wc -l)
+          echo "captured $count screenshots"
+          if [ "$count" -eq 0 ]; then exit 0; fi
+          rm -rf "$RUNNER_TEMP/shotsrepo"
+          mkdir -p "$RUNNER_TEMP/shotsrepo/shots"
+          cd "$RUNNER_TEMP/shotsrepo"
+          git init -q
+          git config user.name "iVM CI"
+          git config user.email "ci@ivm.local"
+          cp -R "$GITHUB_WORKSPACE/shots/." shots/
+          git add .
+          git commit -q -m "ci: simulator screenshots from ${GITHUB_SHA::7}"
+          git push --force \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            HEAD:ci-shots
+
   ipa:
     name: Build unsigned IPA
     runs-on: macos-15

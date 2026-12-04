@@ -110,6 +110,22 @@ open iVM.xcodeproj
 
 The project file is generated, not committed — `project.yml` is the source of truth.
 
+## Testing
+
+There is no way to run SwiftUI on a Linux or Windows box, so the tests run where
+the app can actually exist — on the macOS runner, in a simulator:
+
+| Layer | How |
+|---|---|
+| CPU, bus, UART | `Tests/iVMTests` — a real Swift toolchain runs the firmware image, plus hand-assembled programs for wrapping, signed shifts and byte round trips |
+| Whole app | `Tests/iVMUITests` — XCUITest creates a machine, opens the console, waits for the banner and asserts typed input echoes back |
+| Visuals | The run attaches screenshots, exports them, and publishes them to the `ci-shots` branch |
+
+```sh
+xcodegen generate
+xcodebuild test -scheme iVM -destination 'platform=iOS Simulator,name=iPhone 16'
+```
+
 ## Regenerating the firmware
 
 The boot image is emitted by a reference implementation that runs the same program on a

@@ -270,4 +270,18 @@ final class RV32Machine {
     }
 
     var programCounter: UInt32 { pc }
+
+    /// Visible for tests; the guest's own view of a register.
+    func registerValue(_ index: Int) -> UInt32 {
+        registers[index]
+    }
+
+    /// Runs up to `count` instructions and returns the halt reason, if any.
+    @discardableResult
+    func step(reasonFor count: Int) -> String? {
+        for _ in 0..<count {
+            if let reason = step() { return reason }
+        }
+        return nil
+    }
 }

@@ -1,0 +1,59 @@
+import XCTest
+
+/// Drives the real app in a simulator: create a machine, open its console,
+/// wait for the firmware banner, type, and expect the echo back in upper case.
+///
+/// This is the only test that exercises every layer at once — SwiftUI, the
+/// library store, the session thread and the CPU.
+final class LibrarySmokeTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testCreateBootAndType() {
+        let app = XCUIApplication()
+        app.launch()
+
+        // 1. Create a machine.
+        let newMachine = app.buttons["New machine"]
+        XCTAssertTrue(newMachine.waitForExistence(timeout: 10), "the + button never appeared")
+        newMachine.tap()
+
+        let nameField = app.textFields.firstMatch
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10), "the name field never appeared")
+        nameField.tap()
+        nameField.typeText("Smoke Test")
+
+        app.buttons["Create"].tap()
+
+        // 2. It shows up in the library.
+        let card = app.staticTexts["Smoke Test"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "the machine card never appeared")
+        attach("library")
+
+        // 3. Open the console; the firmware boots on its own.
+        card.tap()
+
+        let banner = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS %@", "iVM core")
+        ).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 30), "the firmware never printed its banner")
+        attach("console")
+
+        // 4. Type, and expect the echo back in upper case.
+        app.typeText("hello")
+
+        let echo = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS %@", "HELLO")
+        ).firstMatch
+        XCTAssertTrue(echo.waitForExistence(timeout: 30), "typed input never came back")
+        attach("echo")
+    }
+
+    private func attach(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
