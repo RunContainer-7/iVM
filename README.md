@@ -1,0 +1,135 @@
+# iVM
+
+**iOS Virtual Machine** — a virtual machine app for iPhone and iPad, in Swift, that
+installs from an unsigned IPA.
+
+iVM is deliberately small: a library of machines, a boot flow, and a real terminal —
+written with care instead of feature piles. The part that makes it usable on a
+sideloaded build is that **it brings its own CPU**.
+
+```
+┌─────────────────────────────┐
+│ iVM                         │
+│                             │
+│  ┌───────────────────────┐  │
+│  │ Alpine sandbox        │  │
+│  │ ● Running    ▣ box    │  │
+│  │ ───────────────────── │  │
+│  │ cpu RISC-V 32  64 MB  │  │
+│  └───────────────────────┘  │
+└─────────────────────────────┘
+```
+
+## Why this is different from UTM
+
+UTM on iOS is QEMU plus a JIT workaround. JIT needs `dynamic-codesigning`-class
+entitlements, so the full build only runs when you have TrollStore, a jailbreak, or
+a debugger attached — otherwise you fall back to UTM SE, which is a slower interpreter.
+
+iVM takes the honest interpreter route from the start and owns it:
+
+| | iVM (now) | iVM (next) |
+|---|---|---|
+| Engine | RV32I interpreter, written in Swift | + QEMU for ARM64 / x86-64 |
+| Entitlements | none | none |
+| JIT | not needed | not needed |
+| Install | any certificate, re-signing safe | same |
+
+## What it does today
+
+- **Library** — create, rename, delete machines; each keeps its own colour and folder.
+- **Create flow** — name, memory (32–512 MB, really allocated), and either the bundled
+  demo firmware or your own RISC-V `.bin`.
+- **Console** — a real terminal over the machine's UART: scrollback, selectable text,
+  and keys a phone keyboard cannot send (esc, tab, ⌃C, ⌃D, arrows, return).
+- **Session control** — start, pause, resume, restart, stop, with a halt reason when a
+  guest faults instead of a silent freeze.
+
+The bundled firmware prints a banner and echoes what you type back in upper case, which
+proves the whole path: fetch → decode → execute → RAM → UART → screen → keyboard → UART.
+
+## Architecture
+
+```
+iVM/
+  App/            iVMApp
+  Design/         Theme (colour, radii, surfaces)
+  Models/         MachineSpec, VirtualMachine, VMLibrary (persistence)
+  Engine/
+    Core/         RV32Machine — RV32I CPU, bus, UART
+                  FirmwareImage — generated boot image
+    ConsoleBuffer  byte stream → displayable text
+    MachineSession thread, slices, input queue, lifecycle
+  Views/          Library, Create, Console, KeyCapture, About
+```
+
+`MachineSession` is engine-agnostic on purpose: it owns the thread, the console and the
+state machine, and asks an engine to run a slice. Swapping in a QEMU engine means
+implementing that one loop, not touching the UI.
+
+Machine folders live in `Documents/iVM/<uuid>/`, visible in the Files app, so a future
+engine can drop disk images or saved state beside `boot.bin` without a migration.
+
+## Getting the IPA
+
+Push to `main`, open a pull request, or run the workflow by hand:
+
+**Actions → Build iVM → Run workflow**
+
+The run has two jobs:
+
+1. `firmware` — assembles the RV32I image and **boots it** on a reference CPU, asserting
+   the console output is exactly what the app should show.
+2. `ipa` — generates the Xcode project with XcodeGen, builds for `iphoneos` with code
+   signing disabled, and uploads `iVM-unsigned.ipa` as an artifact.
+
+Tagging `v0.1.0` attaches the IPA to a GitHub Release.
+
+Use the artifact from the run summary page — it needs no signing setup and no secrets.
+
+## Installing it on your phone
+
+| Tool | Notes |
+|---|---|
+| **TrollStore** | Drop the IPA in. Nothing is revoked, nothing expires. |
+| **SideStore / AltStore** | Re-signs with your Apple ID; refresh every 7 days on a free account. |
+| **Sideloadly** | Works over USB; good for a paid account (1 year per signing). |
+| **Xcode** | `xcodegen generate`, open `iVM.xcodeproj`, pick your team, run. |
+
+No capability, entitlement or provisioning change is needed — that is the point.
+
+## Building locally
+
+Requires Xcode 15 or newer and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+
+```sh
+brew install xcodegen
+xcodegen generate
+open iVM.xcodeproj
+```
+
+The project file is generated, not committed — `project.yml` is the source of truth.
+
+## Regenerating the firmware
+
+The boot image is emitted by a reference implementation that runs the same program on a
+CPU mirroring `RV32Machine.swift`:
+
+```sh
+python3 Tools/assemble_firmware.py          # rewrites FirmwareImage.swift
+python3 Tools/assemble_firmware.py --check  # CI: assemble, boot, assert output
+```
+
+Change the program in `build_program()`, add bytes to `BANNER`, or drop in a completely
+different RV32I image — the tool checks that it still boots before it writes the Swift.
+
+## Roadmap
+
+1. Snapshot and restore machine state (the folder layout already allows it).
+2. QEMU engine for ARM64 guests, sharing `MachineSession`.
+3. Virtual disk with a virtio-blk device, so a guest can keep files.
+4. Import `.utm` / `.qcow2` bundles.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

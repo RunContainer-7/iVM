@@ -1,0 +1,137 @@
+import Combine
+import Foundation
+
+/// The machine library, backed by `Documents/iVM`.
+///
+/// Layout:
+///
+///     Documents/iVM/library.json
+///     Documents/iVM/<uuid>/boot.bin
+///
+/// Keeping each machine in its own folder means a future engine can drop a
+/// disk image, UEFI variables or saved state beside the config without any
+/// migration.
+final class VMLibrary: ObservableObject {
+    @Published private(set) var machines: [VirtualMachine] = []
+    @Published private(set) var error: String?
+
+    private let root: URL
+    private let manifest: URL
+
+    init() {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        root = documents.appendingPathComponent("iVM", isDirectory: true)
+        manifest = root.appendingPathComponent("library.json")
+        prepareRoot()
+        load()
+    }
+
+    // MARK: - Loading and saving
+
+    private func prepareRoot() {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    private func load() {
+        guard let data = try? Data(contentsOf: manifest) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let records = try? decoder.decode([MachineRecord].self, from: data) else {
+            error = "The library file could not be read. It was left untouched."
+            return
+        }
+        machines = records.map { record in
+            VirtualMachine(
+                id: record.id,
+                name: record.name,
+                createdAt: record.createdAt,
+                spec: record.spec,
+                folder: folder(for: record.id)
+            )
+        }
+    }
+
+    func save() {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        do {
+            let data = try encoder.encode(machines.map(\.record))
+            try data.write(to: manifest, options: .atomic)
+            error = nil
+        } catch {
+            self.error = "Could not save the library: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Mutations
+
+    @discardableResult
+    func create(name: String, spec: MachineSpec) -> VirtualMachine {
+        let id = UUID()
+        let url = folder(for: id)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+
+        let machine = VirtualMachine(
+            id: id,
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled Machine" : name,
+            createdAt: Date(),
+            spec: spec,
+            folder: url
+        )
+        machines.insert(machine, at: 0)
+        save()
+        return machine
+    }
+
+    func rename(_ machine: VirtualMachine, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        machine.name = trimmed.isEmpty ? machine.name : trimmed
+        save()
+    }
+
+    func delete(_ machine: VirtualMachine) {
+        machine.session.stop()
+        machines.removeAll { $0.id == machine.id }
+        try? FileManager.default.removeItem(at: machine.folder)
+        save()
+    }
+
+    /// Copies a user-supplied `.bin` into the machine's folder.
+    ///
+    /// Called from the create flow, where the file is still outside the app
+    /// sandbox, so the security scope has to be opened around the copy.
+    func installBootImage(from url: URL, for machine: VirtualMachine) throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let data = try Data(contentsOf: url)
+        guard !data.isEmpty else { throw BootImageError.empty }
+        guard data.count <= 64 * 1024 * 1024 else { throw BootImageError.tooLarge }
+        try data.write(to: machine.bootImageURL, options: .atomic)
+    }
+
+    func removeBootImage(for machine: VirtualMachine) {
+        try? FileManager.default.removeItem(at: machine.bootImageURL)
+    }
+
+    func folder(for id: UUID) -> URL {
+        root.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    /// The iVM folder, exposed so machines can be inspected over the Files app
+    /// (the app declares `UIFileSharingEnabled`).
+    var storageRoot: URL { root }
+}
+
+enum BootImageError: LocalizedError {
+    case empty
+    case tooLarge
+
+    var errorDescription: String? {
+        switch self {
+        case .empty: return "That file is empty."
+        case .tooLarge: return "That image is larger than 64 MB."
+        }
+    }
+}
