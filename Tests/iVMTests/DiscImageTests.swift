@@ -234,6 +234,7 @@ final class DiscImageTests: XCTestCase {
         spec.mode = .emulate
         spec.memoryMB = 32
         spec.usesDemoFirmware = false
+        spec.bootSource = .disc
 
         let session = MachineSession(
             spec: spec,
