@@ -57,8 +57,8 @@
           <tr><td><code>…its disc has no boot catalog.</code></td><td>The disc is attached but has no El Torito entry to start from</td><td>Attach a bootable disc, or import a <code>.bin</code></td></tr>
           <tr><td><code>…boot catalog points outside the image file.</code></td><td>The catalog names a load address past the end of the file</td><td>The image is truncated; re-download it</td></tr>
           <tr><td><code>The disc's boot image ran for 30 seconds before printing anything…</code></td><td>The image is silent, which is indistinguishable from a hang; El Torito cannot name its architecture</td><td>Attach a disc built for RV32IMA, or import a <code>.bin</code></td></tr>
-          <tr><td><code>Tapping the info button closed the app.</code></td><td>About asked for executable memory while the sheet was built; a device that maps the page but faults on the first call could crash there</td><td>Update to 0.3.1: About reads only a cached answer, and the probe no longer jumps into generated code</td></tr>
-          <tr><td><code>I tapped an ISO and nothing happened.</code></td><td>Builds before 0.3.1 declared no document type, so Files had no app to open it with</td><td>Update to 0.3.1, then tap the ISO and choose iVM; or Share → iVM</td></tr>
+          <tr><td><code>Tapping the info button closed the app.</code></td><td>About asked for executable memory while the sheet was built; a device that maps the page but faults on the first call could crash there</td><td>Update to 0.3.2: About reads only a cached answer, and the probe no longer jumps into generated code</td></tr>
+          <tr><td><code>I tapped an ISO and nothing happened.</code></td><td>Builds before 0.3.1 declared no document type, so Files had no app to open it with</td><td>Update to 0.3.2, then tap the ISO and choose iVM; or Share → iVM</td></tr>
           <tr><td><code>The engine strip says (no JIT).</code></td><td>The kernel refused executable pages: the signature lacks get-task-allow, or no JIT enabler attached</td><td>Sign with a development certificate, enable JIT in StikDebug, then tap the strip → Check again and restart</td></tr>
           <tr><td><code>My Ubuntu/Fedora ISO still does not boot.</code></td><td>It is x86-64 or ARM64 PC media; this engine executes RISC-V</td><td>Nothing to fix here: a desktop ISO needs an x86/ARM engine, which iVM does not have. The disc is readable; use a disc built for RV32IMA to see ISO boot</td></tr>
           <tr><td><code>Guest exited (ecall)</code></td><td>Your program called <code>ecall</code> — normal termination</td><td>Nothing to fix; the program finished</td></tr>
@@ -117,7 +117,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.1 · MIT</span>
+  <span>iVM 0.3.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

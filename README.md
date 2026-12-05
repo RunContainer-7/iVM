@@ -44,6 +44,7 @@ iVM takes the honest interpreter route from the start and owns it:
   are listed, disabled, with the reason attached.
 - **CPU** — RV32IMA: the base set plus multiply/divide, machine-mode CSRs, traps and a
   machine timer that can interrupt a guest.
+- **Your own kernel** — a flat `.bin` or an ELF32 RISC-V executable linked at `0x8000_0000`, imported directly.
 - **Discs** — open a `.iso` or `.img` from Files and iVM inspects it before it runs: volume label, file count, El Torito entry and a verdict on whether this engine can boot it. Attached read-only. ISO 9660 volumes and El Torito boot
   catalogs are parsed on the host; the guest reads sectors through a 2 KB window at
   `0x1000_2000`. A disc can be the boot medium: with no `.bin`, its El Torito image is

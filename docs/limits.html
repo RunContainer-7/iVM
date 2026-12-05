@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What it can't do · iVM docs</title>
-<meta name="description" content="The honest capability matrix for iVM 0.3.1: ISA coverage, the ARM64 translator, missing devices, no Linux guests, no snapshots, no ARM64 engine.">
+<meta name="description" content="The honest capability matrix for iVM 0.3.2: ISA coverage, the ARM64 translator, missing devices, no Linux guests, no snapshots, no ARM64 engine.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -51,7 +51,7 @@
           <tr><td>JIT without get-task-allow</td><td class="no">no</td><td>iOS refuses executable pages; the interpreter runs and says so</td></tr>
           <tr><td>Clipboard bridge</td><td class="no">no</td><td>Bytes go to the UART, not the pasteboard</td></tr>
           <tr><td><code>.utm</code> / <code>.qcow2</code> import</td><td class="no">no</td><td>No disk layer to import into</td></tr>
-          <tr><td>Custom <code>.bin</code> boot image</td><td class="yes">yes</td><td>Loaded at <code>0x8000_0000</code>, up to 64 MB</td></tr>
+          <tr><td>Your own OS</td><td class="yes">yes, RV32IMA</td><td>A flat <code>.bin</code> or ELF32 RISC-V executable linked at <code>0x8000_0000</code>, up to 64 MB; no U-mode, MMU or SBI</td></tr>
           <tr><td>Library, console, key bar, session control</td><td class="yes">yes</td><td>Shipped</td></tr>
         </tbody>
       </table>
@@ -102,7 +102,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.1 · MIT</span>
+  <span>iVM 0.3.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -106,9 +106,12 @@ final class VMLibrary: ObservableObject {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
         let data = try Data(contentsOf: url)
-        guard !data.isEmpty else { throw BootImageError.empty }
-        guard data.count <= 64 * 1024 * 1024 else { throw BootImageError.tooLarge }
-        try data.write(to: machine.bootImageURL, options: .atomic)
+        // A flat .bin passes through; an ELF32 RISC-V executable is flattened
+        // here, so the engine always boots bytes at 0x8000_0000.
+        let image = try BootImage.flatImage(from: data)
+        guard !image.isEmpty else { throw BootImageError.empty }
+        guard image.count <= BootImage.maximumBytes else { throw BootImageError.tooLarge }
+        try Data(image).write(to: machine.bootImageURL, options: .atomic)
     }
 
     /// Copies a disc image into the machine's folder.
@@ -146,11 +149,13 @@ final class VMLibrary: ObservableObject {
 enum BootImageError: LocalizedError {
     case empty
     case tooLarge
+    case elf(String)
 
     var errorDescription: String? {
         switch self {
         case .empty: return "That file is empty."
         case .tooLarge: return "That image is larger than 64 MB."
+        case .elf(let reason): return "That ELF cannot boot here: \(reason)"
         }
     }
 }

@@ -364,7 +364,7 @@ struct CreateMachineView: View {
                     bootRow(
                         title: importedURL?.lastPathComponent ?? "Import a .bin image",
                         detail: importedURL == nil
-                            ? (mode == .simulate ? "A RISC-V program using ecall" : "Any RV32IMA binary, loaded at 0x8000_0000")
+                            ? (mode == .simulate ? "A RISC-V program using ecall" : "A flat .bin or ELF32 RISC-V build at 0x8000_0000")
                             : "Copied into this machine's folder",
                         selected: bootSource == .image,
                         accessory: importedURL == nil ? nil : "Replace",
@@ -536,7 +536,7 @@ struct CreateMachineView: View {
                 }
                 return "The bundled firmware boots. A disc, if attached, is readable by the guest."
             case .image:
-                return "Your .bin is loaded at 0x8000_0000 with the stack at the top of RAM."
+                return "Your .bin or ELF is loaded at 0x8000_0000 with the stack at the top of RAM. ELF segments are flattened; PIE and other architectures are refused."
             case .disc:
                 return "No .bin: the disc's El Torito image is loaded at 0x8000_0000 and run. A disc built for RV32IMA boots; PC media does not, and says so above."
             }

@@ -55,6 +55,7 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>bin</string>
+				<string>elf</string>
 			</array>
 		</dict>
 	</array>
@@ -96,6 +97,7 @@
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>
+				<string>public.unix-executable</string>
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
@@ -107,6 +109,7 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>bin</string>
+					<string>elf</string>
 				</array>
 			</dict>
 		</dict>

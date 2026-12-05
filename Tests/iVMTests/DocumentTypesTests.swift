@@ -44,6 +44,15 @@ final class DocumentTypesTests: XCTestCase {
             return XCTFail("the app declares no program document type")
         }
         XCTAssertTrue((program["LSItemContentTypes"] as? [String] ?? []).contains("com.compuxter.ivm.riscv-binary"))
-        XCTAssertTrue((program["CFBundleTypeExtensions"] as? [String] ?? []).contains("bin"))
+        let extensions = program["CFBundleTypeExtensions"] as? [String] ?? []
+        XCTAssertTrue(extensions.contains("bin"))
+        XCTAssertTrue(extensions.contains("elf"), "an ELF build cannot be tapped from Files")
+
+        let utis = info["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
+        let programType = utis.first { ($0["UTTypeIdentifier"] as? String) == "com.compuxter.ivm.riscv-binary" }
+        guard let programType = programType else { return XCTFail("the program UTI is not exported") }
+        let tags = programType["UTTypeTagSpecification"] as? [String: Any] ?? [:]
+        let tagged = tags["public.filename-extension"] as? [String] ?? []
+        XCTAssertTrue(tagged.contains("bin") && tagged.contains("elf"))
     }
 }

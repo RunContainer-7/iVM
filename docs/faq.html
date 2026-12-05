@@ -31,11 +31,19 @@
     is the app for that.</p>
 
     <h2 id="what-run">What can I actually run, then?</h2>
-    <p>RV32IMA machine code: the bundled demo firmware, or a flat binary you assemble yourself. Since 0.2.0 that
+    <p>RV32IMA machine code: the bundled demo firmware, a flat binary you assemble yourself, or an ELF32 RISC-V executable linked at <code>0x8000_0000</code>. Since 0.2.0 that
     includes multiply and divide, machine-mode CSRs, traps and a timer, so a program that computes or handles an
     interrupt behaves the way the ISA says it should.</p>
     <p>Simulate mode goes further in one narrow direction: a single program with <code>ecall</code> serviced by the
     app, so you can print and exit without writing any firmware at all.</p>
+
+    <h2 id="own-os">Can I run my own OS?</h2>
+    <p>If it targets bare-metal RV32IMA, yes. Link it at <code>0x8000_0000</code> and import the flat
+    <code>.bin</code> or the ELF32 executable; iVM flattens the ELF's load segments, zeroes <code>.bss</code> and
+    starts at the base. There is no OpenSBI, no supervisor mode, no MMU and no writable disk, so a kernel that
+    expects Linux-like facilities needs to bring its own or stay in machine mode. The
+    <a href="machines.html#own-os">machine contract and a clang line</a> are on the machines page.</p>
+    <p>An x86, ARM64 or 64-bit RISC-V OS cannot run: the engine decodes RV32IMA only.</p>
 
     <h2 id="jailbreak">Does it need a jailbreak or TrollStore?</h2>
     <p>No. That is the whole design constraint. iVM declares only <code>get-task-allow</code>, which a development certificate includes, so a normal free Apple ID can sign
@@ -103,7 +111,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.1 · MIT</span>
+  <span>iVM 0.3.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

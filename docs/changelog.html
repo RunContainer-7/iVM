@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.3.1 makes document opening reliable and keeps the About sheet safe; 0.3.0 opens discs from Files, ships an ARM64 JIT and adds per-machine settings.">
+<meta name="description" content="What changed in each iVM release: 0.3.2 boots your own RV32IMA OS from a flat binary or an ELF32 RISC-V executable; 0.3.1 makes document opening reliable and keeps the About sheet safe.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,22 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v032">0.3.2 — boot the OS you built</h2>
+    <p><strong>Released 5 December 2026.</strong> For a kernel linked at the RAM base, there is no conversion step left.</p>
+    <ul>
+      <li><strong>ELF32 RISC-V images import directly.</strong> iVM reads the program headers, copies every
+      <code>PT_LOAD</code> segment to its linked address, zeroes gaps and <code>.bss</code>, and boots the flat
+      result at <code>0x8000_0000</code>. PIE, 64-bit ELF, another architecture, a segment below RAM or an entry
+      point other than <code>0x8000_0000</code> is refused with the reason, not run as garbage.</li>
+      <li><strong><code>.elf</code> is a declared program type.</strong> Tapping a <code>.bin</code> or
+      <code>.elf</code> in Files reaches the create sheet; the RISC-V program UTI carries both extensions.</li>
+      <li><strong>The contract is written down.</strong> The machines page now lists the entry point, privilege
+      mode, ISA, RAM, UART, timer and disc registers, plus a clang command line — no SBI, no U-mode, no MMU.</li>
+      <li><strong>Tests boot an ELF.</strong> One test flattens a hand-built ELF with a <code>.bss</code> tail and
+      runs it through the CPU until it exits; others pin the rejection paths.</li>
+      <li><strong>Version 0.3.2, build 14.</strong> The firmware still says 0.3.</li>
+    </ul>
 
     <h2 id="v031">0.3.1 — Files gets a real handler, and About stays up</h2>
     <p><strong>Released 5 December 2026.</strong> A bug-fix release for the two things a phone showed and a simulator did not.</p>

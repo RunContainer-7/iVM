@@ -1,0 +1,138 @@
+import XCTest
+
+@testable import iVM
+
+/// A hobby OS usually builds an ELF. iVM boots flat bytes at the RAM base, so
+/// these tests pin the flattening and then run the result through the CPU.
+final class BootImageTests: XCTestCase {
+
+    func testFlatBinaryPassesThrough() throws {
+        let bytes: [UInt8] = [0x13, 0x00, 0x00, 0x00]
+        XCTAssertEqual(try BootImage.flatImage(from: Data(bytes)), bytes)
+    }
+
+    func testELFIsFlattenedAndRuns() throws {
+        // Write "hi\n" to the UART, then halt.
+        let program = encode([
+            lui(5, 0x10000),       // t0 = 0x1000_0000
+            addi(6, 0, 104),       // 'h'
+            storeByte(6, 5, 0),
+            addi(6, 0, 105),       // 'i'
+            storeByte(6, 5, 0),
+            addi(6, 0, 10),        // '\n'
+            storeByte(6, 5, 0),
+            0x0000_0073,           // ecall
+        ])
+        let elf = makeELF(program: program, memoryBytes: program.count + 16)
+        let flat = try BootImage.flatImage(from: elf)
+
+        XCTAssertEqual(flat.count, program.count + 16, "the .bss tail was not reserved")
+        XCTAssertEqual(Array(flat.prefix(program.count)), program)
+
+        let machine = RV32Machine(image: flat, memoryBytes: 4096, enableJIT: false)
+        XCTAssertEqual(machine.step(reasonFor: 100), "Guest exited (ecall)")
+        XCTAssertEqual(String(decoding: machine.takeOutput(), as: UTF8.self), "hi\n")
+    }
+
+    func testRejectsAPositionIndependentExecutable() {
+        let elf = makeELF(program: [0x73, 0x00, 0x00, 0x00], type: 3)
+        XCTAssertThrowsError(try BootImage.flatImage(from: elf)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("position-independent"), "got: \(error.localizedDescription)")
+        }
+    }
+
+    func testRejectsAnotherArchitecture() {
+        let elf = makeELF(program: [0x73, 0x00, 0x00, 0x00], machine: 62) // x86-64
+        XCTAssertThrowsError(try BootImage.flatImage(from: elf)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("not RISC-V"), "got: \(error.localizedDescription)")
+        }
+    }
+
+    func testRejectsAnEntryPointOtherThanTheRAMBase() {
+        let elf = makeELF(program: [0x73, 0x00, 0x00, 0x00], entry: BootImage.ramBase + 4)
+        XCTAssertThrowsError(try BootImage.flatImage(from: elf)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("entry point"), "got: \(error.localizedDescription)")
+        }
+    }
+
+    func testRejectsASegmentBelowRAM() {
+        let elf = makeELF(program: [0x73, 0x00, 0x00, 0x00], segmentAddress: 0x7FFF_0000)
+        XCTAssertThrowsError(try BootImage.flatImage(from: elf)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("below the RAM base"), "got: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - ELF32 builder
+
+    private func makeELF(
+        program: [UInt8],
+        memoryBytes: Int? = nil,
+        type: UInt16 = 2,
+        machine: UInt16 = 243,
+        entry: UInt32 = 0x8000_0000,
+        segmentAddress: UInt32 = 0x8000_0000
+    ) -> Data {
+        let programOffset = 52 + 32
+        let memory = UInt32(memoryBytes ?? program.count)
+        var data = Data()
+
+        data.append(contentsOf: [0x7F, 0x45, 0x4C, 0x46])
+        data.append(contentsOf: [1, 1, 1, 0])
+        data.append(contentsOf: [UInt8](repeating: 0, count: 8))
+        append(type, to: &data)
+        append(machine, to: &data)
+        append(UInt32(1), to: &data)                  // e_version
+        append(entry, to: &data)
+        append(UInt32(52), to: &data)                 // e_phoff
+        append(UInt32(0), to: &data)                  // e_shoff
+        append(UInt32(0), to: &data)                  // e_flags
+        append(UInt16(52), to: &data)                 // e_ehsize
+        append(UInt16(32), to: &data)                 // e_phentsize
+        append(UInt16(1), to: &data)                  // e_phnum
+        append(UInt16(0), to: &data)                  // e_shentsize
+        append(UInt16(0), to: &data)                  // e_shnum
+        append(UInt16(0), to: &data)                  // e_shstrndx
+
+        append(UInt32(1), to: &data)                  // PT_LOAD
+        append(UInt32(programOffset), to: &data)
+        append(segmentAddress, to: &data)
+        append(segmentAddress, to: &data)
+        append(UInt32(program.count), to: &data)
+        append(memory, to: &data)
+        append(UInt32(7), to: &data)                  // R | W | X
+        append(UInt32(4), to: &data)
+
+        data.append(contentsOf: program)
+        return data
+    }
+
+    private func append<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
+        withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+    }
+
+    // MARK: - RV32 encoding
+
+    private func encode(_ words: [UInt32]) -> [UInt8] {
+        words.flatMap { word in
+            [UInt8(truncatingIfNeeded: word),
+             UInt8(truncatingIfNeeded: word >> 8),
+             UInt8(truncatingIfNeeded: word >> 16),
+             UInt8(truncatingIfNeeded: word >> 24)]
+        }
+    }
+
+    private func lui(_ rd: UInt32, _ upper: UInt32) -> UInt32 {
+        (upper << 12) | (rd << 7) | 0x37
+    }
+
+    private func addi(_ rd: UInt32, _ rs1: UInt32, _ immediate: Int32) -> UInt32 {
+        ((UInt32(bitPattern: immediate) & 0xFFF) << 20) | (rs1 << 15) | (rd << 7) | 0x13
+    }
+
+    private func storeByte(_ rs2: UInt32, _ rs1: UInt32, _ immediate: Int32) -> UInt32 {
+        let raw = UInt32(bitPattern: immediate)
+        let high = (raw >> 5) & 0x7F
+        let low = raw & 0x1F
+        return (high << 25) | (rs2 << 20) | (rs1 << 15) | (low << 7) | 0x23
+    }
+}
