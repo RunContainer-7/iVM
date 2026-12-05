@@ -95,7 +95,11 @@ struct LibraryView: View {
             .sheet(item: $sheet, onDismiss: {
                 guard let queued = queuedFile else { return }
                 queuedFile = nil
-                sheet = .create(queued)
+                // Presenting in the same runloop as the dismissal can be
+                // dropped; one turn later the presenter is free again.
+                DispatchQueue.main.async {
+                    sheet = .create(queued)
+                }
             }) { destination in
                 switch destination {
                 case .create(let file):
