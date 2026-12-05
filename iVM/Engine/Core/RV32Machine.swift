@@ -62,7 +62,12 @@ final class RV32Machine {
     /// mapped, and reported by `step()`.
     private var invalid: String?
 
-    init(image: [UInt8], memoryBytes: Int, disc: DiscImage? = nil) {
+    /// The block translator, when the kernel allows executable pages.
+    private var jitEngine: JITEngine?
+    /// x0–x31 followed by the exit flag word, as the generated code expects.
+    private var jitState = [UInt32](repeating: 0, count: JITEngine.stateWords)
+
+    init(image: [UInt8], memoryBytes: Int, disc: DiscImage? = nil, enableJIT: Bool = true) {
         let size = max(memoryBytes, 4096)
         ram = [UInt8](repeating: 0, count: size)
         let count = min(image.count, size)
@@ -70,7 +75,13 @@ final class RV32Machine {
             ram.replaceSubrange(0..<count, with: image[0..<count])
         }
         self.disc = disc
+        if enableJIT {
+            jitEngine = JITEngine()
+        }
     }
+
+    /// True when guest blocks are translated to ARM64 on this process.
+    var jitActive: Bool { jitEngine != nil }
 
     var discInfo: DiscInfo? { disc?.info }
 
@@ -564,11 +575,71 @@ final class RV32Machine {
     }
 
     /// Runs up to `count` instructions and returns the halt reason, if any.
+    ///
+    /// With a translator available, a slice is a run of ARM64 blocks; blocks
+    /// hand back to `step()` for CSRs, system calls and any access that is not
+    /// plain RAM, so the interpreter stays the reference implementation.
     @discardableResult
-    func step(reasonFor count: Int) -> String? {
-        for _ in 0..<count {
+    func runSlice(_ count: Int) -> String? {
+        var executed = 0
+        while executed < count {
+            if let invalid = invalid { return invalid }
+
+            if let engine = jitEngine, let block = engine.block(at: pc, reader: { self.instructionWord($0) }) {
+                _ = serviceTimerTrap()
+                var next: UInt32 = pc
+                var help = false
+                jitState.withUnsafeMutableBufferPointer { state in
+                    for index in 0..<32 { state[index] = registers[index] }
+                    state[32] = 0
+                    ram.withUnsafeMutableBytes { bytes in
+                        next = block.run(
+                            state: state.baseAddress!,
+                            ramSize: UInt32(bytes.count),
+                            ram: bytes.baseAddress!
+                        )
+                    }
+                }
+                for index in 1..<32 { registers[index] = jitState[index] }
+                registers[0] = 0
+                help = jitState[32] == 1
+                pc = next
+                cycles &+= UInt64(block.instructionCount)
+                mtime &+= UInt64(block.instructionCount)
+                if mtime >= mtimeCompare { timerPending = true }
+                executed += block.instructionCount
+                if help {
+                    if let reason = step() { return reason }
+                    executed += 1
+                }
+                continue
+            }
+
             if let reason = step() { return reason }
+            executed += 1
         }
         return nil
+    }
+
+    /// The timer is taken between blocks, never in the middle of one.
+    private func serviceTimerTrap() -> Bool {
+        guard timerPending, mtvec != 0,
+              (mstatus & 0x8) != 0, (mie & 0x80) != 0 else { return false }
+        timerPending = false
+        takeTrap(code: 0x8000_0007, value: 0)
+        cycles &+= 1
+        registers[0] = 0
+        return true
+    }
+
+    /// Instruction fetch for the compiler: RAM only, no side effects, no MMIO.
+    private func instructionWord(_ address: UInt32) -> UInt32? {
+        guard address >= Self.ramBase else { return nil }
+        let offset = Int(address &- Self.ramBase)
+        guard offset >= 0, offset + 4 <= ram.count else { return nil }
+        return UInt32(ram[offset])
+            | (UInt32(ram[offset + 1]) << 8)
+            | (UInt32(ram[offset + 2]) << 16)
+            | (UInt32(ram[offset + 3]) << 24)
     }
 }

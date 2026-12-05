@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Ask to be debuggable. A sideloading tool that honours this file (or a
+	     development certificate, which includes it) can attach, and a JIT
+	     enabler such as StikDebug can then allow executable pages. -->
+	<key>get-task-allow</key>
+	<true/>
+</dict>
+</plist>

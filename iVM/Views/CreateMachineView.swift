@@ -1,6 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Build a machine. One screen, three questions: what it is, how much hardware
+/// it gets, and what it boots. An ISO opened from Files lands here with the
+/// disc already attached and inspected.
 struct CreateMachineView: View {
     @EnvironmentObject private var library: VMLibrary
     @Environment(\.dismiss) private var dismiss
@@ -12,27 +15,39 @@ struct CreateMachineView: View {
         var id: String { rawValue }
     }
 
+    private let initialFile: URL?
+
     @State private var name = ""
     @State private var memoryMB = 64
+    @State private var speed: CPUSpeed = .balanced
     @State private var mode: MachineMode = .emulate
     @State private var bootSource: BootSource = .demo
     @State private var importedURL: URL?
     @State private var discURL: URL?
+    @State private var discInfo: DiscInfo?
     @State private var discBootable = false
     @State private var pendingImport: ImportKind?
     @State private var errorMessage: String?
+    @State private var isReadingDisc = false
+    @State private var isSaving = false
+    @State private var didReadInitialFile = false
+
+    init(initialFile: URL? = nil) {
+        self.initialFile = initialFile
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    summaryCard
                     modeSection
                     nameSection
 
                     if mode == .simulate {
                         simulateSection
                     } else {
-                        memorySection
+                        hardwareSection
                     }
 
                     bootSection
@@ -58,7 +73,21 @@ struct CreateMachineView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") { create() }
                         .fontWeight(.semibold)
-                        .disabled(!canCreate)
+                        .disabled(!canCreate || isSaving || isReadingDisc)
+                }
+            }
+            .overlay {
+                if isSaving {
+                    ZStack {
+                        Color.black.opacity(0.18).ignoresSafeArea()
+                        VStack(spacing: 12) {
+                            ProgressView()
+                            Text("Copying the medium…")
+                                .font(.footnote.weight(.medium))
+                        }
+                        .padding(20)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
                 }
             }
             .fileImporter(
@@ -78,23 +107,69 @@ struct CreateMachineView: View {
                     case .boot:
                         importedURL = url
                         bootSource = .image
-                    case .disc:
-                        // Parse at attach time, not at Start: a disc with no boot
-                        // catalog must not be offered as a boot medium.
-                        let parsed = DiscImage.probe(url: url)
-                        discURL = url
-                        discBootable = parsed?.bootable == true
-                        if importedURL == nil {
-                            bootSource = discBootable ? .disc : .demo
+                        if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                            name = url.deletingPathExtension().lastPathComponent
                         }
+                    case .disc:
+                        attachDisc(url)
                     case .none:
-                        break
+                        attachDisc(url)
                     }
                 case .failure(let error):
                     errorMessage = error.localizedDescription
                 }
             }
+            .task {
+                readInitialFileIfNeeded()
+            }
+        }
+    }
 
+    // MARK: - Summary
+
+    private var summaryCard: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Theme.mint.opacity(0.18))
+                Image(systemName: mode == .simulate ? "terminal" : "cpu")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(Theme.mintDeep)
+            }
+            .frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(mode.title)
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                Text(summaryLine)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 7) {
+                    SpecChip(systemImage: "memorychip", text: "\(memoryMB) MB")
+                    SpecChip(systemImage: "speedometer", text: speed.title)
+                    SpecChip(systemImage: "cpu", text: "RV32IMA")
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .cardSurface()
+    }
+
+    private var summaryLine: String {
+        switch (mode, bootSource) {
+        case (.simulate, _):
+            return importedURL.map { "Runs \($0.lastPathComponent) with syscalls handled by the app." }
+                ?? "Needs a RISC-V program; nothing boots."
+        case (.emulate, .demo):
+            return "Boots iVM's RV32IMA demo firmware."
+        case (.emulate, .image):
+            return importedURL.map { "Boots \($0.lastPathComponent) at 0x8000_0000." } ?? "No boot image yet."
+        case (.emulate, .disc):
+            return "Boots the disc's El Torito image: \(discURL?.lastPathComponent ?? "no disc")."
+        case (.virtualise, _), (.teleoperate, _):
+            return mode.unavailableReason ?? "Not available."
         }
     }
 
@@ -123,6 +198,8 @@ struct CreateMachineView: View {
             mode = candidate
             if candidate == .simulate, importedURL == nil {
                 discURL = nil
+                discInfo = nil
+                discBootable = false
             }
         } label: {
             HStack(alignment: .top, spacing: 12) {
@@ -186,18 +263,18 @@ struct CreateMachineView: View {
         }
     }
 
-    // MARK: - Memory
+    // MARK: - Hardware
 
-    private var memorySection: some View {
+    private var hardwareSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Memory")
-            VStack(alignment: .leading, spacing: 14) {
+            SectionTitle(text: "Hardware")
+            VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(memoryMB) MB")
                         .font(.system(size: 22, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                     Spacer()
-                    Text("1 vCPU")
+                    Text("1 vCPU · RV32IMA")
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
@@ -212,6 +289,20 @@ struct CreateMachineView: View {
                 )
                 .tint(Theme.mintDeep)
 
+                Divider()
+
+                Text("Speed")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                Picker("Speed", selection: $speed) {
+                    ForEach(CPUSpeed.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Text(speed.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Text("RAM is allocated when the machine starts.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -251,7 +342,9 @@ struct CreateMachineView: View {
                             title: "Demo firmware",
                             detail: "iVM's RV32IMA image: banner, then echo",
                             selected: bootSource == .demo,
-                            action: { bootSource = .demo }
+                            accessory: nil,
+                            action: { bootSource = .demo },
+                            accessoryAction: {}
                         )
                         Divider().padding(.leading, 16)
                     }
@@ -262,7 +355,15 @@ struct CreateMachineView: View {
                             ? (mode == .simulate ? "A RISC-V program using ecall" : "Any RV32IMA binary, loaded at 0x8000_0000")
                             : "Copied into this machine's folder",
                         selected: bootSource == .image,
-                        action: { pendingImport = .boot }
+                        accessory: importedURL == nil ? nil : "Replace",
+                        action: {
+                            if importedURL == nil {
+                                pendingImport = .boot
+                            } else {
+                                bootSource = .image
+                            }
+                        },
+                        accessoryAction: { pendingImport = .boot }
                     )
 
                     if mode == .emulate, discURL != nil, discBootable {
@@ -272,7 +373,9 @@ struct CreateMachineView: View {
                             title: "The disc's El Torito image",
                             detail: "No .bin: the machine starts at the disc's boot entry",
                             selected: bootSource == .disc,
-                            action: { bootSource = .disc }
+                            accessory: nil,
+                            action: { bootSource = .disc },
+                            accessoryAction: {}
                         )
                     }
                 }
@@ -280,42 +383,7 @@ struct CreateMachineView: View {
             }
 
             if mode == .emulate {
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle(text: "Disc")
-
-                    VStack(spacing: 0) {
-                        bootRow(
-                            title: discURL?.lastPathComponent ?? "Attach a .iso / .img",
-                            detail: discURL == nil
-                                ? "Read-only, readable at 0x1000_2000"
-                                : "Copied into this machine's folder",
-                            selected: false,
-                            action: { pendingImport = .disc }
-                        )
-
-                        if discURL != nil {
-                            Divider().padding(.leading, 16)
-
-                            Button(role: .destructive) {
-                                discURL = nil
-                                discBootable = false
-                                if bootSource == .disc { bootSource = .demo }
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "minus.circle")
-                                        .font(.system(size: 15))
-                                    Text("Detach the disc")
-                                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(14)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .cardSurface()
-                }
+                discSection
             }
 
             Text(footerText)
@@ -324,6 +392,107 @@ struct CreateMachineView: View {
                 .padding(.horizontal, 4)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var discSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Disc")
+
+            VStack(alignment: .leading, spacing: 0) {
+                bootRow(
+                    title: discURL?.lastPathComponent ?? "Attach an ISO or .img",
+                    detail: discURL == nil
+                        ? "ISO 9660, El Torito and raw images · read-only at 0x1000_2000"
+                        : (discInfo == nil ? "Reading the volume…" : "Attached read-only"),
+                    selected: false,
+                    accessory: discURL == nil ? nil : "Replace",
+                    action: { pendingImport = .disc },
+                    accessoryAction: { pendingImport = .disc }
+                )
+
+                if isReadingDisc {
+                    Divider().padding(.leading, 16)
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Reading the boot catalog…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(14)
+                } else if let info = discInfo {
+                    Divider().padding(.leading, 16)
+                    discInspection(info)
+                }
+
+                if discURL != nil {
+                    Divider().padding(.leading, 16)
+
+                    Button(role: .destructive) {
+                        discURL = nil
+                        discInfo = nil
+                        discBootable = false
+                        if bootSource == .disc { bootSource = .demo }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "minus.circle")
+                                .font(.system(size: 15))
+                            Text("Detach the disc")
+                                .font(.system(size: 15, weight: .medium, design: .rounded))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .cardSurface()
+        }
+    }
+
+    private func discInspection(_ info: DiscInfo) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(info.volumeLabel)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(info.format.rawValue.uppercased()) · \(byteText(info.sectorCount * info.sectorSize))")
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 10))
+                Text("\(info.files.count) file\(info.files.count == 1 ? "" : "s") read")
+                if let boot = info.bootEntries.first(where: { $0.bootable }) {
+                    Text("· El Torito \(boot.platform) · \(byteText(info.bootImageBytes ?? 0))")
+                }
+            }
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .foregroundStyle(.secondary)
+
+            if let example = info.files.first(where: { $0.path.lowercased().contains("isolinux") || $0.path.lowercased().contains("grub") || $0.path.lowercased().contains("efi/boot") }) {
+                Text(example.path)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: info.architectureHint == .pc ? "exclamationmark.triangle.fill" : "info.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(info.architectureHint == .pc ? Color.orange : Color.secondary)
+                Text(info.bootNote)
+                    .font(.caption)
+                    .foregroundStyle(info.architectureHint == .pc ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 2)
+        }
+        .padding(14)
     }
 
     private var footerText: String {
@@ -340,37 +509,107 @@ struct CreateMachineView: View {
             case .image:
                 return "Your .bin is loaded at 0x8000_0000 with the stack at the top of RAM."
             case .disc:
-                return "No .bin: the disc's El Torito image is loaded at 0x8000_0000 and run. A disc built for RV32IMA boots; an x86 or UEFI image runs as whatever those bytes decode to."
+                return "No .bin: the disc's El Torito image is loaded at 0x8000_0000 and run. A disc built for RV32IMA boots; PC media does not, and says so above."
             }
         case .virtualise, .teleoperate:
             return mode.unavailableReason ?? ""
         }
     }
 
-    private func bootRow(title: String, detail: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 18))
-                    .foregroundStyle(selected ? Theme.mintDeep : Color.secondary.opacity(0.5))
+    private func bootRow(
+        title: String,
+        detail: String,
+        selected: Bool,
+        accessory: String?,
+        action: @escaping () -> Void,
+        accessoryAction: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Button(action: action) {
+                HStack(spacing: 12) {
+                    Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                        .font(.system(size: 18))
+                        .foregroundStyle(selected ? Theme.mintDeep : Color.secondary.opacity(0.5))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+
+                    Spacer(minLength: 0)
                 }
-
-                Spacer(minLength: 0)
+                .padding(.vertical, 14)
+                .padding(.leading, 14)
+                .contentShape(Rectangle())
             }
-            .padding(14)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            if let accessory = accessory {
+                Button(accessory, action: accessoryAction)
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .padding(.trailing, 14)
+            }
         }
-        .buttonStyle(.plain)
+    }
+
+    // MARK: - Input
+
+    private func readInitialFileIfNeeded() {
+        guard !didReadInitialFile, let url = initialFile else { return }
+        didReadInitialFile = true
+        if ["iso", "img"].contains(url.pathExtension.lowercased()) {
+            attachDisc(url)
+        } else {
+            importedURL = url
+            bootSource = .image
+            if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                name = url.deletingPathExtension().lastPathComponent
+            }
+        }
+    }
+
+    private func attachDisc(_ url: URL) {
+        discURL = url
+        discInfo = nil
+        discBootable = false
+        isReadingDisc = true
+        if name.trimmingCharacters(in: .whitespaces).isEmpty {
+            name = url.deletingPathExtension().lastPathComponent
+        }
+
+        Task {
+            let info = await Task.detached(priority: .userInitiated) {
+                DiscImage.probe(url: url)
+            }.value
+            isReadingDisc = false
+            discInfo = info
+            discBootable = info?.bootable == true
+            if let info = info, name.trimmingCharacters(in: .whitespaces).isEmpty || name == url.deletingPathExtension().lastPathComponent {
+                if info.volumeLabel != "Untitled disc" { name = info.volumeLabel }
+            }
+            if info == nil {
+                errorMessage = "That file could not be read as a disc image."
+            }
+            if bootSource != .image {
+                bootSource = discBootable ? .disc : .demo
+            }
+        }
+    }
+
+    private func byteText(_ bytes: Int) -> String {
+        if bytes >= 1024 * 1024 {
+            return String(format: "%.1f MB", Double(bytes) / (1024 * 1024))
+        }
+        if bytes >= 1024 {
+            return "\(bytes / 1024) KB"
+        }
+        return "\(bytes) B"
     }
 
     // MARK: - Actions
@@ -379,36 +618,48 @@ struct CreateMachineView: View {
         guard mode.isSupported else { return false }
         if mode == .simulate { return importedURL != nil }
         switch bootSource {
-        case .demo: return true
-        case .image: return importedURL != nil
-                case .disc:
+        case .demo:
+            return true
+        case .image:
+            return importedURL != nil
+        case .disc:
             return discURL != nil && discBootable
         }
     }
 
     private func create() {
+        guard canCreate else { return }
+        isSaving = true
+
         var spec = MachineSpec()
         spec.architecture = .riscv32
         spec.memoryMB = memoryMB
+        spec.speed = speed
         spec.mode = mode
         spec.bootSource = mode == .simulate ? .image : bootSource
         spec.usesDemoFirmware = spec.bootSource == .demo
 
         let machine = library.create(name: name, spec: spec)
+        let bootURL = importedURL
+        let discURL = self.discURL
+        let bootSource = spec.bootSource
 
-        do {
-            if let url = importedURL {
-                try library.installBootImage(from: url, for: machine)
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    if let bootURL = bootURL, bootSource != .disc {
+                        try library.installBootImage(from: bootURL, for: machine)
+                    }
+                    if let discURL = discURL {
+                        try library.installDisc(from: discURL, for: machine)
+                    }
+                }.value
+                dismiss()
+            } catch {
+                library.delete(machine)
+                errorMessage = error.localizedDescription
+                isSaving = false
             }
-            if let url = discURL {
-                try library.installDisc(from: url, for: machine)
-            }
-        } catch {
-            library.delete(machine)
-            errorMessage = error.localizedDescription
-            return
         }
-
-        dismiss()
     }
 }

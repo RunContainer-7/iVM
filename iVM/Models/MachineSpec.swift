@@ -70,11 +70,56 @@ enum BootSource: String, Codable, CaseIterable {
     case disc
 }
 
+/// How hard the emulator is allowed to work. The slice is how many guest
+/// instructions run before the console gets a turn; the sleep is what stops a
+/// spin loop from heating the phone.
+enum CPUSpeed: String, Codable, CaseIterable, Identifiable {
+    case eco
+    case balanced
+    case fast
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .eco: return "Eco"
+        case .balanced: return "Balanced"
+        case .fast: return "Fast"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .eco: return "Smaller slices, more idle time — coolest"
+        case .balanced: return "Responsive console without heating the phone"
+        case .fast: return "Largest slices, no idle sleep — hottest"
+        }
+    }
+
+    var instructionSlice: Int {
+        switch self {
+        case .eco: return 20_000
+        case .balanced: return 60_000
+        case .fast: return 240_000
+        }
+    }
+
+    var idleSleep: TimeInterval {
+        switch self {
+        case .eco: return 0.010
+        case .balanced: return 0.004
+        case .fast: return 0
+        }
+    }
+}
+
 /// What a machine is made of. Deliberately small: the knobs the engine can
-/// honour honestly are the ISA, the amount of RAM, the mode and the boot media.
+/// honour honestly are the ISA, the amount of RAM, the speed, the mode and the
+/// boot media.
 struct MachineSpec: Codable, Hashable {
     var architecture: Architecture = .riscv32
     var memoryMB: Int = 64
+    var speed: CPUSpeed = .balanced
     /// Kept for readers older than `bootSource`: 0.2.x builds decide what to
     /// boot from this field alone. It is written, never read here — decisions
     /// go through `bootSource`.
@@ -90,6 +135,7 @@ struct MachineSpec: Codable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case architecture
         case memoryMB
+        case speed
         case usesDemoFirmware
         case mode
         case bootSource
@@ -104,6 +150,7 @@ struct MachineSpec: Codable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         architecture = try container.decodeIfPresent(Architecture.self, forKey: .architecture) ?? .riscv32
         memoryMB = try container.decodeIfPresent(Int.self, forKey: .memoryMB) ?? 64
+        speed = try container.decodeIfPresent(CPUSpeed.self, forKey: .speed) ?? .balanced
         usesDemoFirmware = try container.decodeIfPresent(Bool.self, forKey: .usesDemoFirmware) ?? true
         mode = try container.decodeIfPresent(MachineMode.self, forKey: .mode) ?? .emulate
         // 0.2.x records predate `bootSource`. Their two fields already said

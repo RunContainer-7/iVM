@@ -3,6 +3,7 @@ import SwiftUI
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: VMLibrary
+    @State private var attachJITState: String?
 
     private var version: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1"
@@ -21,8 +22,8 @@ struct AboutView: View {
                         body: "iVM ships its own RV32IMA engine, written from scratch in Swift: multiply and divide, machine-mode CSRs, traps, a timer and a read-only disc device. No hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
                     )
                     section(
-                        title: "JIT",
-                        body: JITSupport.engineDetail
+                        title: "JIT and StikDebug",
+                        body: "iVM translates RISC-V basic blocks to ARM64 and runs them from executable memory. iOS refuses that memory to an ordinary app, so without help the interpreter runs instead. Sideload with a build that grants get-task-allow (SideStore, AltStore) and enable JIT with StikDebug: iVM then reports “Emulate · JIT · ARM64 blocks” and uses it. No App Store entitlement is involved."
                     )
                     section(
                         title: "Modes",
@@ -91,9 +92,34 @@ struct AboutView: View {
             Divider().padding(.leading, 16)
             factRow("Engine", "RV32IMA · interpreter")
             Divider().padding(.leading, 16)
-            factRow("JIT", JITSupport.canCreateExecutableMemory ? "pages allowed · no translator" : "refused by iOS")
+            factRow("JIT", JITSupport.canCreateExecutableMemory ? "ARM64 blocks" : "off · no executable pages")
             Divider().padding(.leading, 16)
-            factRow("Entitlements", "none required")
+            factRow("Entitlements", "get-task-allow (sideload)")
+            Divider().padding(.leading, 16)
+            Button {
+                JITSupport.refresh()
+                attachJITState = JITSupport.diagnosis.sentence
+            } label: {
+                HStack {
+                    Text("Check JIT again")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                    Spacer()
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 13))
+                }
+                .padding(14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if let attachJITState = attachJITState {
+                Divider().padding(.leading, 16)
+                Text(attachJITState)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(14)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .cardSurface()
     }

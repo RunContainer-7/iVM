@@ -7,7 +7,8 @@ import Foundation
 final class VirtualMachine: ObservableObject, Identifiable {
     let id: UUID
     let createdAt: Date
-    let spec: MachineSpec
+    /// Editable from the settings sheet. RAM changes take effect on restart.
+    @Published var spec: MachineSpec
     let folder: URL
 
     @Published var name: String

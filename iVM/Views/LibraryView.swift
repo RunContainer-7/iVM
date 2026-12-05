@@ -3,15 +3,30 @@ import SwiftUI
 struct LibraryView: View {
     @EnvironmentObject private var library: VMLibrary
 
-    @State private var showingCreate = false
-    @State private var showingAbout = false
+    /// One sheet at a time: creating, about, settings or a file opened from
+    /// Files. Two `.sheet` modifiers on one view fight over presentation.
+    private enum Sheet: Identifiable {
+        case create(URL?)
+        case about
+        case settings(VirtualMachine)
+
+        var id: String {
+            switch self {
+            case .create(let url): return "create-\(url?.path ?? "new")"
+            case .about: return "about"
+            case .settings(let machine): return "settings-\(machine.id.uuidString)"
+            }
+        }
+    }
+
+    @State private var sheet: Sheet?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 14) {
                     if library.machines.isEmpty {
-                        EmptyLibraryView { showingCreate = true }
+                        EmptyLibraryView { sheet = .create(nil) }
                             .padding(.top, 28)
                     } else {
                         ForEach(library.machines) { machine in
@@ -26,6 +41,11 @@ struct LibraryView: View {
                                     machine.session.restart()
                                 } label: {
                                     Label("Restart", systemImage: "arrow.clockwise")
+                                }
+                                Button {
+                                    sheet = .settings(machine)
+                                } label: {
+                                    Label("Settings", systemImage: "slider.horizontal.3")
                                 }
                                 Button(role: .destructive) {
                                     library.delete(machine)
@@ -53,7 +73,7 @@ struct LibraryView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
-                        showingAbout = true
+                        sheet = .about
                     } label: {
                         Image(systemName: "info.circle")
                     }
@@ -61,19 +81,30 @@ struct LibraryView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
-                        showingCreate = true
+                        sheet = .create(nil)
                     } label: {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("New machine")
                 }
             }
-            .sheet(isPresented: $showingCreate) {
-                CreateMachineView()
-                    .environmentObject(library)
+            .sheet(item: $sheet) { destination in
+                switch destination {
+                case .create(let file):
+                    CreateMachineView(initialFile: file)
+                        .environmentObject(library)
+                case .about:
+                    AboutView()
+                        .environmentObject(library)
+                case .settings(let machine):
+                    MachineSettingsView(machine: machine)
+                        .environmentObject(library)
+                }
             }
-            .sheet(isPresented: $showingAbout) {
-                AboutView()
+            .onOpenURL { url in
+                // Files, iCloud Drive and sharing extensions all land here when
+                // the user opens a .iso, .img or .bin with iVM.
+                sheet = .create(url)
             }
         }
     }
@@ -110,7 +141,7 @@ struct MachineCard: View {
                                 endPoint: .bottomTrailing
                             )
                         )
-                    Image(systemName: "shippingbox")
+                    Image(systemName: machine.session.engineKind == .jit ? "bolt.fill" : "shippingbox")
                         .font(.system(size: 20, weight: .light))
                         .foregroundStyle(Theme.tint(for: machine.id))
                 }
@@ -122,6 +153,7 @@ struct MachineCard: View {
             HStack(spacing: 8) {
                 SpecChip(systemImage: "cpu", text: machine.spec.architecture.title)
                 SpecChip(systemImage: "memorychip", text: "\(machine.spec.memoryMB) MB")
+                SpecChip(systemImage: "speedometer", text: machine.spec.speed.title)
                 Spacer(minLength: 0)
                 Text(machine.provenance)
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))

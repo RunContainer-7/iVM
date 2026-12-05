@@ -40,14 +40,17 @@ final class MachineSession: ObservableObject {
     /// capability: the probe can pass on a simulator while the interpreter is
     /// still the thing doing the work.
     enum EngineKind: Equatable {
+        case jit
         case interpreter(jitCapable: Bool)
         case simulate
         case unavailable
 
         var label: String {
             switch self {
+            case .jit:
+                return "Emulate · JIT · ARM64 blocks"
             case .interpreter(let capable):
-                return capable ? "Emulate · Interpreter · JIT capable" : "Emulate · Interpreter (no JIT)"
+                return capable ? "Emulate · Interpreter · JIT available" : "Emulate · Interpreter (no JIT)"
             case .simulate:
                 return "Simulate · syscalls"
             case .unavailable:
@@ -58,23 +61,38 @@ final class MachineSession: ObservableObject {
         var symbol: String {
             switch self {
             case .simulate: return "arrow.triangle.2.circlepath"
+            case .jit: return "bolt.fill"
             case .interpreter: return "cpu"
             case .unavailable: return "nosign"
             }
         }
     }
 
-    let engineKind: EngineKind
+    @Published private(set) var engineKind: EngineKind = .unavailable
     /// What is executing the guest, in the app's own words.
     var engineName: String { engineKind.label }
+    /// Whether the translator is actually running guest code right now.
+    var usesJIT: Bool { engineKind == .jit }
     /// The longer explanation, shown when the strip is tapped.
-    let engineNote: String
+    private(set) var engineNote: String = ""
+    /// Slice size and idle sleep, adjustable while the machine runs.
+    private var speedValue: CPUSpeed
+    var speed: CPUSpeed {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return speedValue
+        }
+        set {
+            lock.lock()
+            speedValue = newValue
+            lock.unlock()
+        }
+    }
 
     private let spec: MachineSpec
     private let bootImage: () -> [UInt8]?
     private let disc: () -> DiscImage?
-    private let instructionSlice = 60_000
-
     private var machine: RV32Machine?
     private var worker: Thread?
     /// How long a disc boot may stay silent before the session stops it. El
@@ -94,6 +112,7 @@ final class MachineSession: ObservableObject {
         self.bootImage = bootImage
         self.disc = disc
         self.quietLimit = quietLimit
+        self.speedValue = spec.speed
 
         switch spec.mode {
         case .simulate:
@@ -106,6 +125,19 @@ final class MachineSession: ObservableObject {
             engineKind = .unavailable
             engineNote = spec.mode.unavailableReason ?? "This mode is not available."
         }
+    }
+
+    /// Re-asks the kernel after the user enables JIT in StikDebug. A running
+    /// machine keeps the engine it started with; restart it to pick up JIT.
+    func recheckJIT() {
+        JITSupport.refresh()
+        guard spec.mode == .emulate || spec.mode == .simulate else { return }
+        if machine?.jitActive == true {
+            engineKind = .jit
+        } else {
+            engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
+        }
+        engineNote = JITSupport.engineDetail
     }
 
     deinit {
@@ -154,6 +186,15 @@ final class MachineSession: ObservableObject {
         let machine = RV32Machine(image: image, memoryBytes: spec.memoryBytes, disc: discImage)
         machine.simulateSyscalls = spec.mode == .simulate
         self.machine = machine
+        if spec.mode == .simulate {
+            engineKind = .simulate
+        } else if machine.jitActive {
+            engineKind = .jit
+            engineNote = "RISC-V blocks are translated to ARM64 in executable memory and run directly; CSRs, syscalls and non-RAM accesses hand back to the interpreter."
+        } else {
+            engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
+            engineNote = JITSupport.engineDetail
+        }
 
         console.clear()
         if let banner = discBanner(discImage, booting: discBoot, imageBytes: image.count) {
@@ -297,13 +338,7 @@ final class MachineSession: ObservableObject {
                 machine.receive(incoming)
             }
 
-            var halt: String?
-            for _ in 0..<instructionSlice {
-                if let haltReason = machine.step() {
-                    halt = haltReason
-                    break
-                }
-            }
+            let halt = machine.runSlice(speed.instructionSlice)
 
             let output = machine.takeOutput()
             if !output.isEmpty {
@@ -324,8 +359,9 @@ final class MachineSession: ObservableObject {
                 reason = "The disc's boot image ran for \(Int(quietLimit)) seconds before printing anything. It may not be code for this engine — Stop and try another medium."
                 break
             }
-            if incoming.isEmpty {
-                Thread.sleep(forTimeInterval: 0.004)
+            let idleSleep = speed.idleSleep
+            if incoming.isEmpty, idleSleep > 0 {
+                Thread.sleep(forTimeInterval: idleSleep)
             }
         }
 

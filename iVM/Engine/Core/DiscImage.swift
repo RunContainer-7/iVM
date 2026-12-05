@@ -33,6 +33,54 @@ struct DiscInfo: Equatable {
     var summary: String
 }
 
+/// What the disc's contents say about the machine it wants, before anything
+/// runs. El Torito's own platform byte is useless for this: it has no RISC-V
+/// id, so RISC-V images usually carry the x86 value.
+extension DiscInfo {
+    enum ArchitectureHint: Equatable {
+        case riscv
+        case pc
+        case unknown
+    }
+
+    var architectureHint: ArchitectureHint {
+        let text = ([volumeLabel] + files.map(\.path)).joined(separator: " ").lowercased()
+        if text.contains("riscv") || text.contains("rv32") || text.contains("rv64") {
+            return .riscv
+        }
+        if bootEntries.contains(where: { $0.platform == "UEFI" }) { return .pc }
+        let pcMarkers = ["isolinux/", "syslinux/", "casper/", "efi/boot/", "boot/grub/", "images/pxeboot/"]
+        if files.contains(where: { file in
+            let path = file.path.lowercased()
+            return pcMarkers.contains(where: { path.hasPrefix($0) }) || path.hasSuffix(".efi")
+        }) {
+            return .pc
+        }
+        return .unknown
+    }
+
+    /// The one sentence the create sheet shows under the disc.
+    var bootNote: String {
+        guard bootable else {
+            return "No El Torito boot catalog. The guest can read the sectors, but the disc cannot boot."
+        }
+        switch architectureHint {
+        case .riscv:
+            return "Looks like RISC-V media. iVM will try it; this engine is RV32IMA, so a 64-bit kernel still will not run."
+        case .pc:
+            return "PC/EFI boot medium (isolinux, GRUB or UEFI). The engine executes RISC-V, so this disc cannot boot here — it is attached read-only."
+        case .unknown:
+            return "El Torito cannot name a RISC-V image, so iVM tries it and stops a boot that prints nothing after 30 seconds."
+        }
+    }
+
+    /// The bytes the boot entry would load, for the detail line.
+    var bootImageBytes: Int? {
+        guard let entry = bootEntries.first(where: { $0.bootable }) else { return nil }
+        return max(Int(entry.sectorCount), 1) * 512
+    }
+}
+
 enum DiscError: LocalizedError {
     case empty
     case unreadable(String)

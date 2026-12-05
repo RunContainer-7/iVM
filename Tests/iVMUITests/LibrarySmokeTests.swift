@@ -38,12 +38,15 @@ final class LibrarySmokeTests: XCTestCase {
             NSPredicate(format: "label CONTAINS %@", "iVM core")
         ).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 30), "the firmware never printed its banner")
+        XCTAssertFalse(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "JIT capable")).firstMatch.exists,
+            "the engine strip must say whether code is translated, not that it could be"
+        )
 
-        // The strip must name the interpreter. Simulators grant executable
-        // pages, so a build that conflated "JIT is possible" with "JIT is
-        // running" would fail here.
+        // The strip must name what is actually running the guest: either the
+        // ARM64 translator or the interpreter, never a vague "JIT capable".
         let engine = app.staticTexts.containing(
-            NSPredicate(format: "label BEGINSWITH %@", "Emulate · Interpreter")
+            NSPredicate(format: "label BEGINSWITH %@", "Emulate ·")
         ).firstMatch
         XCTAssertTrue(engine.waitForExistence(timeout: 5), "the console never showed its engine")
         attach("console")

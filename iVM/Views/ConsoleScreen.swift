@@ -3,6 +3,7 @@ import SwiftUI
 /// The machine's screen: a terminal, a row of keys a phone keyboard cannot
 /// send, and controls for the session.
 struct ConsoleScreen: View {
+    @EnvironmentObject private var library: VMLibrary
     @ObservedObject var machine: VirtualMachine
 
     @ObservedObject private var session: MachineSession
@@ -10,6 +11,7 @@ struct ConsoleScreen: View {
 
     @State private var keyboardTrigger = 0
     @State private var showingEngineInfo = false
+    @State private var showingSettings = false
 
     init(machine: VirtualMachine) {
         self.machine = machine
@@ -99,6 +101,12 @@ struct ConsoleScreen: View {
                     } label: {
                         Label("Keyboard", systemImage: "keyboard")
                     }
+
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Label("Settings", systemImage: "slider.horizontal.3")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .foregroundStyle(.white)
@@ -127,9 +135,16 @@ struct ConsoleScreen: View {
             }
         }
         .alert("Engine", isPresented: $showingEngineInfo) {
+            Button("Check again") {
+                session.recheckJIT()
+            }
             Button("OK", role: .cancel) {}
         } message: {
             Text(session.engineNote)
+        }
+        .sheet(isPresented: $showingSettings) {
+            MachineSettingsView(machine: machine)
+                .environmentObject(library)
         }
     }
 
