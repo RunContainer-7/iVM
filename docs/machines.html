@@ -110,8 +110,9 @@
     <code>0x8000_0000</code>.</p>
 
     <div class="warn"><b>Your image will not boot Linux</b>
-      <p>A Linux kernel expects SBI calls, a device tree, a timer, a real memory map and at least one storage
-      device. None of that exists here yet. See <a href="engines.html#iso">ISO boot</a> for what it would take.</p>
+      <p>A Linux kernel expects supervisor mode, SBI calls, a device tree and a writable storage device. The timer,
+      the memory map and a read-only disc exist; the first three do not. See
+      <a href="engines.html#iso">ISO boot</a> for what it would take.</p>
     </div>
 
     <h2 id="discs">Discs</h2>
@@ -169,7 +170,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.6 · MIT</span>
+  <span>iVM 0.2.7 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

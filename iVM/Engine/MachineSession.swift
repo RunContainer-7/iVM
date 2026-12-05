@@ -77,6 +77,11 @@ final class MachineSession: ObservableObject {
 
     private var machine: RV32Machine?
     private var worker: Thread?
+    /// Set when the boot medium is a disc whose El Torito platform is not this
+    /// CPU's. Foreign bytes can decode as legal RISC-V and run forever, so such
+    /// a boot gets a budget instead of a guess.
+    private var foreignBootPlatform: String?
+    static let foreignBootBudget = 5_000_000
     private let lock = NSLock()
     private var stopRequested = false
     private var pauseRequested = false
@@ -138,6 +143,7 @@ final class MachineSession: ObservableObject {
            let fromDisc = discImage?.bootImage() {
             image = fromDisc.bytes
             discBoot = fromDisc.entry
+            foreignBootPlatform = fromDisc.entry.platform == "unknown" ? nil : fromDisc.entry.platform
         }
 
         guard !image.isEmpty else {
@@ -267,6 +273,9 @@ final class MachineSession: ObservableObject {
 
     private func run(_ machine: RV32Machine) {
         var reason: String?
+        var executed = 0
+        var printed = false
+        let foreignPlatform = foreignBootPlatform
 
         while true {
             lock.lock()
@@ -295,15 +304,25 @@ final class MachineSession: ObservableObject {
                     halt = haltReason
                     break
                 }
+                executed += 1
             }
 
             let output = machine.takeOutput()
             if !output.isEmpty {
+                printed = true
                 console.append(output)
             }
 
             if let halt = halt {
                 reason = halt
+                break
+            }
+
+            // A foreign boot image that has said nothing after five million
+            // instructions is not booting, and no user can tell that from a
+            // slow machine. Stop it and say why.
+            if let foreignPlatform = foreignPlatform, !printed, executed >= Self.foreignBootBudget {
+                reason = "This disc's \(foreignPlatform) boot image ran \(Self.foreignBootBudget) instructions without printing anything. The engine executes RISC-V, so that image is not booting."
                 break
             }
             if incoming.isEmpty {
@@ -319,6 +338,7 @@ final class MachineSession: ObservableObject {
         DispatchQueue.main.async {
             self.machine = nil
             self.worker = nil
+            self.foreignBootPlatform = nil
             if let reason = reason {
                 self.state = .halted(reason)
             } else {

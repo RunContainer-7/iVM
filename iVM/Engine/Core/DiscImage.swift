@@ -101,8 +101,9 @@ final class DiscImage {
     /// El Torito's 512-byte virtual sectors, so the two use different units.
     ///
     /// Nothing here checks that the image is code this CPU can execute: the
-    /// machine attempts it and the trap handler names the first instruction it
-    /// could not decode, which is more useful than a guess at parse time.
+    /// machine attempts it and runs the bytes as RISC-V. Foreign code often
+    /// stops on a word the decoder rejects, but not reliably — x86 bytes can be
+    /// legal RISC-V — which is why the session also caps a foreign disc boot.
     func bootImage() -> (entry: DiscBootEntry, bytes: [UInt8])? {
         guard let entry = info.bootEntries.first(where: { $0.bootable }) else { return nil }
         let start = Int(entry.loadLBA) * DiscImage.isoLogicalSector

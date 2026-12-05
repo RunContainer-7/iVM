@@ -44,8 +44,9 @@
     <h2 id="jit">Would JIT make it faster?</h2>
     <p>Yes in principle, and 0.2 already asks the kernel whether it is allowed: the app tries a real
     <code>mmap</code> with <code>PROT_EXEC</code> at launch and shows the answer in the console. On a normal
-    sideload the answer is no, so you get <code>Emulate · Interpreter (no JIT)</code> and it says so. Translating
-    to ARM64 is the next step; the probe and the labelled fallback are the half that ships today. See
+    sideload the answer is no, so you get <code>Emulate · Interpreter (no JIT)</code> and it says so. The roadmap's
+    next step is the only entitlement-free route to compiled code: compile the core to WebAssembly and let WebKit
+    JIT it in its own process. A native ARM64 translator behind this probe comes after that. See
     <a href="engines.html#jit-probe">the JIT probe</a>.</p>
 
     <h2 id="iso">Can it boot an ISO?</h2>
@@ -102,7 +103,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.6 · MIT</span>
+  <span>iVM 0.2.7 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

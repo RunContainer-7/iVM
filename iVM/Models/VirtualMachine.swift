@@ -39,7 +39,10 @@ final class VirtualMachine: ObservableObject, Identifiable {
     }
 
     var hasBootImage: Bool {
-        FileManager.default.fileExists(atPath: bootImageURL.path)
+        // An empty file is not an image: the loader rejects it, so the card
+        // must not claim one either.
+        let values = try? bootImageURL.resourceValues(forKeys: [.fileSizeKey])
+        return (values?.fileSize ?? 0) > 0
     }
 
     var hasDisc: Bool {

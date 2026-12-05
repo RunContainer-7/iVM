@@ -23,6 +23,21 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v027">0.2.7 — two dead ends closed</h2>
+    <p><strong>Released 5 December 2026.</strong> Both found by asking what the app does when the disc is wrong.</p>
+    <ul>
+      <li><strong>A disc is parsed when it is attached.</strong> If it has no El Torito catalog, the “disc's
+      El Torito image” boot choice is not offered and Create cannot select it; the Disc card says the file is
+      readable but not bootable, instead of failing later on Start.</li>
+      <li><strong>A foreign boot image can no longer run forever.</strong> An x86 or UEFI image whose bytes happen
+      to decode as RISC-V now stops after 5,000,000 instructions without output, with a reason that names the
+      platform. A disc built for this CPU prints long before that.</li>
+      <li><strong>An empty <code>boot.bin</code> is not an image</strong>: the card no longer says “custom image” for
+      a file the loader rejects.</li>
+      <li><strong>Docs:</strong> the Linux warning no longer claims there is no timer, memory map or storage, and the
+      JIT answer points at the WASM route the roadmap now leads with.</li>
+    </ul>
+
     <h2 id="v026">0.2.6 — the machine obeys the choice on the card</h2>
     <p><strong>Released 5 December 2026.</strong> Found by reading the seam, not the happy path.</p>
     <ul>
@@ -176,7 +191,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.6 · MIT</span>
+  <span>iVM 0.2.7 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

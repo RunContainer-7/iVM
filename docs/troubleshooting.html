@@ -56,6 +56,7 @@
           <tr><td><code>This machine has no boot image.</code></td><td>No <code>.bin</code>, no demo firmware, and no disc</td><td>Attach a disc or import an image</td></tr>
           <tr><td><code>…its disc has no boot catalog.</code></td><td>The disc is attached but has no El Torito entry to start from</td><td>Attach a bootable disc, or import a <code>.bin</code></td></tr>
           <tr><td><code>…boot catalog points outside the image file.</code></td><td>The catalog names a load address past the end of the file</td><td>The image is truncated; re-download it</td></tr>
+          <tr><td><code>This disc's x86/UEFI boot image ran 5,000,000 instructions…</code></td><td>A foreign boot image kept decoding as RISC-V without printing anything</td><td>Attach a disc built for RV32IMA, or import a <code>.bin</code></td></tr>
           <tr><td><code>Guest exited (ecall)</code></td><td>Your program called <code>ecall</code> — normal termination</td><td>Nothing to fix; the program finished</td></tr>
           <tr><td><code>Illegal instruction 0x… at 0x…</code></td><td>An opcode outside RV32I, or a jump into data</td><td>Rebuild for RV32IMA: C and F are not implemented, M is; check the entry address is <code>0x8000_0000</code></td></tr>
           <tr><td><code>Illegal load in 0x…</code></td><td>A read outside RAM and the UART</td><td>Your image is using an address this machine does not map</td></tr>
@@ -112,7 +113,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.6 · MIT</span>
+  <span>iVM 0.2.7 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

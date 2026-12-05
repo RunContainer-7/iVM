@@ -18,6 +18,7 @@ struct CreateMachineView: View {
     @State private var bootSource: BootSource = .demo
     @State private var importedURL: URL?
     @State private var discURL: URL?
+    @State private var discBootable = false
     @State private var pendingImport: ImportKind?
     @State private var errorMessage: String?
 
@@ -78,8 +79,14 @@ struct CreateMachineView: View {
                         importedURL = url
                         bootSource = .image
                     case .disc:
+                        // Parse at attach time, not at Start: a disc with no boot
+                        // catalog must not be offered as a boot medium.
+                        let parsed = try? DiscImage(url: url)
                         discURL = url
-                        if importedURL == nil { bootSource = .disc }
+                        discBootable = parsed?.info.bootable == true
+                        if importedURL == nil {
+                            bootSource = discBootable ? .disc : .demo
+                        }
                     case .none:
                         break
                     }
@@ -258,7 +265,7 @@ struct CreateMachineView: View {
                         action: { pendingImport = .boot }
                     )
 
-                    if mode == .emulate, discURL != nil {
+                    if mode == .emulate, discURL != nil, discBootable {
                         Divider().padding(.leading, 16)
 
                         bootRow(
@@ -291,6 +298,7 @@ struct CreateMachineView: View {
 
                             Button(role: .destructive) {
                                 discURL = nil
+                                discBootable = false
                                 if bootSource == .disc { bootSource = .demo }
                             } label: {
                                 HStack(spacing: 10) {
@@ -325,6 +333,9 @@ struct CreateMachineView: View {
         case .emulate:
             switch bootSource {
             case .demo:
+                if discURL != nil, !discBootable {
+                    return "The bundled firmware boots. This disc has no El Torito boot catalog, so it is readable but cannot boot."
+                }
                 return "The bundled firmware boots. A disc, if attached, is readable by the guest."
             case .image:
                 return "Your .bin is loaded at 0x8000_0000 with the stack at the top of RAM."
@@ -370,8 +381,9 @@ struct CreateMachineView: View {
         switch bootSource {
         case .demo: return true
         case .image: return importedURL != nil
-        case .disc: return discURL != nil
-        }
+                    case .disc:
+                return discURL != nil && discBootable
+            }
     }
 
     private func create() {
