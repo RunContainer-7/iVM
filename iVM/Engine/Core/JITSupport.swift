@@ -44,11 +44,6 @@ enum JITSupport {
 
     static var canCreateExecutableMemory: Bool { diagnosis.isAvailable }
 
-    /// The line under the console: what actually runs the guest.
-    static var interpreterLabel: String {
-        canCreateExecutableMemory ? "Interpreter · JIT available" : "Interpreter (no JIT)"
-    }
-
     /// The sentence shown when the engine strip is tapped.
     static var engineDetail: String { diagnosis.sentence }
 

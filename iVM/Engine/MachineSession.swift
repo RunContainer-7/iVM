@@ -71,8 +71,6 @@ final class MachineSession: ObservableObject {
     @Published private(set) var engineKind: EngineKind = .unavailable
     /// What is executing the guest, in the app's own words.
     var engineName: String { engineKind.label }
-    /// Whether the translator is actually running guest code right now.
-    var usesJIT: Bool { engineKind == .jit }
     /// The longer explanation, shown when the strip is tapped.
     private(set) var engineNote: String = ""
     /// Slice size and idle sleep, adjustable while the machine runs.
@@ -90,7 +88,10 @@ final class MachineSession: ObservableObject {
         }
     }
 
-    private let spec: MachineSpec
+    /// Read through a provider, not copied: the settings sheet edits the
+    /// machine's spec, and a restart must see the RAM it chose.
+    private let specProvider: () -> MachineSpec
+    private var spec: MachineSpec { specProvider() }
     private let bootImage: () -> [UInt8]?
     private let disc: () -> DiscImage?
     private var machine: RV32Machine?
@@ -104,17 +105,25 @@ final class MachineSession: ObservableObject {
     private var pauseRequested = false
     private var typed: [UInt8] = []
 
-    init(spec: MachineSpec,
+    convenience init(spec: MachineSpec,
+                     bootImage: @escaping () -> [UInt8]?,
+                     disc: @escaping () -> DiscImage? = { nil },
+                     quietLimit: TimeInterval = 30) {
+        self.init(specProvider: { spec }, bootImage: bootImage, disc: disc, quietLimit: quietLimit)
+    }
+
+    init(specProvider: @escaping () -> MachineSpec,
          bootImage: @escaping () -> [UInt8]?,
          disc: @escaping () -> DiscImage? = { nil },
          quietLimit: TimeInterval = 30) {
-        self.spec = spec
+        self.specProvider = specProvider
         self.bootImage = bootImage
         self.disc = disc
         self.quietLimit = quietLimit
-        self.speedValue = spec.speed
+        let initial = specProvider()
+        self.speedValue = initial.speed
 
-        switch spec.mode {
+        switch initial.mode {
         case .simulate:
             engineKind = .simulate
             engineNote = "No machine is started. Your program runs directly and ecall is handled by the app: write (64) and exit (93). There is no firmware, no RAM image and no boot."
@@ -123,7 +132,7 @@ final class MachineSession: ObservableObject {
             engineNote = JITSupport.engineDetail
         case .virtualise, .teleoperate:
             engineKind = .unavailable
-            engineNote = spec.mode.unavailableReason ?? "This mode is not available."
+            engineNote = initial.mode.unavailableReason ?? "This mode is not available."
         }
     }
 

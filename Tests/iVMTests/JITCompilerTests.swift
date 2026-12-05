@@ -126,6 +126,90 @@ final class JITCompilerTests: XCTestCase {
         XCTAssertEqual(String(decoding: machine.takeOutput(), as: UTF8.self), "ok")
     }
 
+    func testJITSignExtendsByteAndHalfLoads() throws {
+        let program = encode([
+            lui(5, 0x80000),
+            addi(5, 5, 256),
+            addi(6, 0, 0x80),
+            store(0, 6, 5, 0),         // sb 0x80
+            load(0, 10, 5, 0),         // lb  -> 0xFFFF_FF80
+            load(4, 11, 5, 0),         // lbu -> 0x0000_0080
+            lui(6, 0x8),               // 0x8000
+            store(1, 6, 5, 2),         // sh 0x8000
+            load(1, 12, 5, 2),         // lh  -> 0xFFFF_8000
+            load(5, 13, 5, 2),         // lhu -> 0x0000_8000
+            0x0000_0073,
+        ])
+        let machine = RV32Machine(image: program, memoryBytes: 4096)
+        try XCTSkipUnless(machine.jitActive, "executable pages are refused on this host")
+
+        XCTAssertEqual(machine.runSlice(200), "Guest exited (ecall)")
+        XCTAssertEqual(machine.registerValue(10), 0xFFFF_FF80, "lb must sign-extend")
+        XCTAssertEqual(machine.registerValue(11), 0x0000_0080, "lbu must zero-extend")
+        XCTAssertEqual(machine.registerValue(12), 0xFFFF_8000, "lh must sign-extend")
+        XCTAssertEqual(machine.registerValue(13), 0x0000_8000, "lhu must zero-extend")
+    }
+
+    func testJITWritesToX0AreDiscarded() throws {
+        let program = encode([
+            addi(0, 0, 5),             // addi x0, x0, 5
+            add(0, 0, 0),              // add  x0, x0, x0
+            addi(10, 0, 1),            // a0 = 1, from a zero register
+            0x0000_0073,
+        ])
+        let machine = RV32Machine(image: program, memoryBytes: 4096)
+        try XCTSkipUnless(machine.jitActive, "executable pages are refused on this host")
+
+        XCTAssertEqual(machine.runSlice(100), "Guest exited (ecall)")
+        XCTAssertEqual(machine.registerValue(0), 0, "x0 must stay zero")
+        XCTAssertEqual(machine.registerValue(10), 1)
+    }
+
+    func testJITJalrLinksAndJumps() throws {
+        let program = encode([
+            auipc(5, 0),
+            addi(5, 5, 16),            // target = 16
+            jalr(1, 5, 0),             // ra = 12, pc = 16
+            addi(10, 0, 99),           // skipped
+            addi(10, 0, 7),            // a0 = 7
+            0x0000_0073,
+        ])
+        let machine = RV32Machine(image: program, memoryBytes: 4096)
+        try XCTSkipUnless(machine.jitActive, "executable pages are refused on this host")
+
+        XCTAssertEqual(machine.runSlice(100), "Guest exited (ecall)")
+        XCTAssertEqual(machine.registerValue(10), 7, "jalr must jump to its target")
+        XCTAssertEqual(machine.registerValue(1), 12, "jalr must write pc + 4")
+    }
+
+    func testJITTimerInterruptSurvivesTranslation() throws {
+        // A machine-mode timer handler; the loop runs through generated blocks.
+        let program = encode([
+            auipc(5, 0),
+            addi(5, 5, 56),            // mtvec = 56 (the handler)
+            csrw(0x305, 5),            // mtvec
+            addi(6, 0, 0x80),
+            csrw(0x304, 6),            // mie.MTIE
+            addi(6, 0, 8),
+            csrw(0x300, 6),            // mstatus.MIE
+            lui(6, 0x02000),
+            addi(6, 6, 8),             // mtimecmp low
+            addi(7, 0, 20),
+            store(2, 7, 6, 0),
+            store(2, 0, 6, 4),         // high word = 0
+            addi(11, 11, 1),           // loop
+            jal(0, 0),                 // jump to itself
+            addi(12, 12, 1),           // handler
+            0x3020_0073,               // mret
+        ])
+        let machine = RV32Machine(image: program, memoryBytes: 4096)
+        try XCTSkipUnless(machine.jitActive, "executable pages are refused on this host")
+
+        XCTAssertNil(machine.runSlice(4_000), "the handler should keep running")
+        XCTAssertEqual(machine.controlValue(0x342), 0x8000_0007, "mcause should be the machine timer")
+        XCTAssertGreaterThanOrEqual(machine.registerValue(12), 1, "the handler never ran")
+    }
+
     // MARK: - Program encoding
 
     private func encode(_ words: [UInt32]) -> [UInt8] {
@@ -147,6 +231,27 @@ final class JITCompilerTests: XCTestCase {
 
     private func add(_ rd: UInt32, _ rs1: UInt32, _ rs2: UInt32) -> UInt32 {
         (rs2 << 20) | (rs1 << 15) | (rd << 7) | 0x33
+    }
+
+    private func auipc(_ rd: UInt32, _ upper: UInt32) -> UInt32 {
+        (upper << 12) | (rd << 7) | 0x17
+    }
+
+    private func jal(_ rd: UInt32, _ offset: Int32) -> UInt32 {
+        let raw = UInt32(bitPattern: offset)
+        let imm20 = (raw >> 20) & 1
+        let imm10to1 = (raw >> 1) & 0x3FF
+        let imm11 = (raw >> 11) & 1
+        let imm19to12 = (raw >> 12) & 0xFF
+        return (imm20 << 31) | (imm19to12 << 12) | (imm11 << 20) | (imm10to1 << 21) | (rd << 7) | 0x6F
+    }
+
+    private func jalr(_ rd: UInt32, _ rs1: UInt32, _ immediate: Int32) -> UInt32 {
+        (UInt32(bitPattern: immediate) << 20) | (rs1 << 15) | (rd << 7) | 0x67
+    }
+
+    private func csrw(_ csr: UInt32, _ rs1: UInt32) -> UInt32 {
+        (csr << 20) | (rs1 << 15) | (1 << 12) | 0x73
     }
 
     private func load(_ funct3: UInt32, _ rd: UInt32, _ rs1: UInt32, _ immediate: Int32) -> UInt32 {

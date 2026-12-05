@@ -16,7 +16,7 @@ final class VirtualMachine: ObservableObject, Identifiable {
     /// Created on first use so the boot image and disc are read lazily.
     lazy var session: MachineSession = {
         MachineSession(
-            spec: spec,
+            specProvider: { [weak self] in self?.spec ?? MachineSpec() },
             bootImage: { [weak self] in self?.loadBootImage() },
             disc: { [weak self] in self?.loadDisc() }
         )

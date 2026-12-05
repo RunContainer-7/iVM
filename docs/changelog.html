@@ -46,6 +46,13 @@
       hardware and boot medium.</li>
       <li><strong>The copy is off the main thread.</strong> Attaching or creating with a large ISO no longer
       freezes the sheet; a progress overlay covers the copy.</li>
+      <li><strong>PC media is not offered as a boot medium.</strong> An Ubuntu or Fedora disc is identified by its
+      platform, files and boot entry, attached read-only, and the demo firmware stays selected — no silent
+      30-second attempt at running x86 bytes as RISC-V.</li>
+      <li><strong>Smaller correctness fixes.</strong> The settings sheet's RAM now reaches the session on restart
+      (the session reads the live spec instead of a copy), a timer interrupt is taken before a translated block
+      runs instead of being overwritten by its exit, and translated <code>lb</code>/<code>lbu</code> and
+      <code>lh</code>/<code>lhu</code> sign-extend the way the interpreter does.</li>
       <li><strong>The firmware banner says 0.3</strong>, and no longer claims "no JIT" now that there is one.</li>
     </ul>
 

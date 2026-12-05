@@ -101,8 +101,9 @@ open iVM.xcodeproj</code></pre>
 
     <h2 id="jit">Optional: enable JIT with StikDebug</h2>
     <p>iVM's ARM64 translator needs one thing from the system: permission to map executable pages. iOS gives that
-    to a debugger-attached process with <code>get-task-allow</code>. The IPA declares the entitlement; your
-    signer decides whether to keep it.</p>
+    to a debugger-attached process with <code>get-task-allow</code>. The project declares it in
+    <code>Config/iVM.entitlements</code>, so a development-signed build carries it. The downloadable IPA is
+    unsigned and has no entitlements at all until you sign it; your signer decides whether to keep them.</p>
     <ol class="steps">
       <li><b>Install normally</b>
         <p>Sideloadly, AltStore, SideStore or Xcode with your Apple ID. A development certificate carries

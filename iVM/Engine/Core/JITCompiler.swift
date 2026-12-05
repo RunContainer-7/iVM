@@ -282,11 +282,11 @@ struct ARM64BlockCompiler {
                 }
                 addressRegister(rs1, Self.immI(instruction), width: width, helpPC: address)
                 switch funct3 {
-                case 0: emit(ARM64.ldrb(9, 10))
-                case 1: emit(ARM64.ldrsh(9, 10))
+                case 0: emit(ARM64.ldrsb(9, 10))   // lb: sign-extended
+                case 1: emit(ARM64.ldrsh(9, 10))   // lh: sign-extended
                 case 2: emit(ARM64.ldrW(9, 10))
-                case 4: emit(ARM64.ldrsb(9, 10))
-                case 5: emit(ARM64.ldrh(9, 10))
+                case 4: emit(ARM64.ldrb(9, 10))    // lbu: zero-extended
+                case 5: emit(ARM64.ldrh(9, 10))    // lhu: zero-extended
                 default: break
                 }
                 writeRegister(9, rd)
@@ -579,17 +579,13 @@ struct ARM64BlockCompiler {
 final class JITBlock {
     typealias Function = @convention(c) (UnsafeMutablePointer<UInt32>, UInt32, UnsafeMutableRawPointer) -> UInt32
 
-    let entry: UInt32
     let instructionCount: Int
     let page: UnsafeMutableRawPointer
-    let pageSize: Int
     private let function: Function
 
-    init(entry: UInt32, instructionCount: Int, page: UnsafeMutableRawPointer, pageSize: Int, bytes: Int) {
-        self.entry = entry
+    init(instructionCount: Int, page: UnsafeMutableRawPointer, bytes: Int) {
         self.instructionCount = instructionCount
         self.page = page
-        self.pageSize = pageSize
         self.function = unsafeBitCast(page, to: Function.self)
         // The CPU may still hold stale instructions for a page it has never
         // run; `sys_icache_invalidate` is the Darwin call for that (declared in
@@ -623,8 +619,6 @@ final class JITEngine {
         }
     }
 
-    var blockCount: Int { cache.count }
-
     func block(at pc: UInt32, reader: @escaping (UInt32) -> UInt32?) -> JITBlock? {
         if let cached = cache[pc] { return cached }
         var compiler = ARM64BlockCompiler(start: pc, reader: reader)
@@ -644,10 +638,8 @@ final class JITEngine {
             flush()
         }
         let block = JITBlock(
-            entry: pc,
             instructionCount: compiled.instructions,
             page: page,
-            pageSize: pageSize,
             bytes: byteCount
         )
         pages.append(page)

@@ -585,8 +585,16 @@ final class RV32Machine {
         while executed < count {
             if let invalid = invalid { return invalid }
 
+            // The timer must be taken before a block is looked up. A trap
+            // rewrites pc, and a block compiled for the old pc would run and
+            // then overwrite that pc with its own exit address, swallowing the
+            // interrupt.
+            if jitEngine != nil, serviceTimerTrap() {
+                executed += 1
+                continue
+            }
+
             if let engine = jitEngine, let block = engine.block(at: pc, reader: { self.instructionWord($0) }) {
-                _ = serviceTimerTrap()
                 var next: UInt32 = pc
                 var help = false
                 jitState.withUnsafeMutableBufferPointer { state in

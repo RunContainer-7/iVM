@@ -48,6 +48,11 @@
     lets the interpreter execute that one instruction. <strong>Not translated:</strong> division and remainder
     (their zero and overflow rules live in one place), CSRs, <code>ecall</code>, <code>mret</code> and illegal
     instructions. Those hand back to the interpreter, which stays the reference implementation.</p>
+    <p>One limit worth stating: blocks are cached by address, so a guest that rewrites code it has already run
+    would keep executing the old translation. Nothing in the firmware or boot path modifies its own code; a guest
+    that does should run with the translator off. Signed and unsigned byte and half loads are translated
+    separately, as are unaligned accesses (ARM64 permits them, and the interpreter agrees), and the tests check
+    both against the interpreter.</p>
 
     <div class="tablewrap">
       <table>

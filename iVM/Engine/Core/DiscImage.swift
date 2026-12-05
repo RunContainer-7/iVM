@@ -74,6 +74,13 @@ extension DiscInfo {
         }
     }
 
+    /// Whether this engine has any business loading the disc's boot image. PC
+    /// and EFI media is readable but not executable here, and pretending
+    /// otherwise is the "tapped an ISO, nothing happened" experience.
+    var canBootEngine: Bool {
+        bootable && architectureHint != .pc
+    }
+
     /// The bytes the boot entry would load, for the detail line.
     var bootImageBytes: Int? {
         guard let entry = bootEntries.first(where: { $0.bootable }) else { return nil }

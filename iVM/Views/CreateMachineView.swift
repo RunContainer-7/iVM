@@ -163,6 +163,9 @@ struct CreateMachineView: View {
             return importedURL.map { "Runs \($0.lastPathComponent) with syscalls handled by the app." }
                 ?? "Needs a RISC-V program; nothing boots."
         case (.emulate, .demo):
+            if let info = discInfo, info.architectureHint == .pc {
+                return "Boots the demo firmware. \(info.volumeLabel) is PC media this engine cannot boot; it stays attached read-only."
+            }
             return "Boots iVM's RV32IMA demo firmware."
         case (.emulate, .image):
             return importedURL.map { "Boots \($0.lastPathComponent) at 0x8000_0000." } ?? "No boot image yet."
@@ -380,6 +383,20 @@ struct CreateMachineView: View {
                     }
                 }
                 .cardSurface()
+
+                if let info = discInfo, info.bootable, !discBootable {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.orange)
+                        Text("This disc cannot boot here. Its boot image is \(info.bootEntries.first?.platform ?? "PC") media; the engine executes RISC-V. It is attached read-only instead.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+                }
             }
 
             if mode == .emulate {
@@ -502,6 +519,9 @@ struct CreateMachineView: View {
         case .emulate:
             switch bootSource {
             case .demo:
+                if let info = discInfo, info.architectureHint == .pc {
+                    return "The bundled firmware boots. This disc's boot image is PC/EFI media, so it is attached read-only and never selected as the boot medium."
+                }
                 if discURL != nil, !discBootable {
                     return "The bundled firmware boots. This disc has no El Torito boot catalog, so it is readable but cannot boot."
                 }
@@ -589,7 +609,7 @@ struct CreateMachineView: View {
             }.value
             isReadingDisc = false
             discInfo = info
-            discBootable = info?.bootable == true
+            discBootable = info?.canBootEngine == true
             if let info = info, name.trimmingCharacters(in: .whitespaces).isEmpty || name == url.deletingPathExtension().lastPathComponent {
                 if info.volumeLabel != "Untitled disc" { name = info.volumeLabel }
             }
@@ -597,6 +617,8 @@ struct CreateMachineView: View {
                 errorMessage = "That file could not be read as a disc image."
             }
             if bootSource != .image {
+                // PC media is never selected as the boot medium: the sheet says
+                // it cannot boot instead of starting a 30-second silence.
                 bootSource = discBootable ? .disc : .demo
             }
         }
