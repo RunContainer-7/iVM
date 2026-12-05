@@ -112,6 +112,10 @@ enum JITSupport {
             return .refused(errnoText())
         }
 
+        // The instruction fetch must see the word just written; skipping this
+        // can execute stale bytes (or SIGILL) on Apple silicon.
+        ivm_icache_invalidate(code.pointer, MemoryLayout<UInt32>.size)
+
         typealias Function = @convention(c) () -> Void
         let function = unsafeBitCast(code.pointer, to: Function.self)
         function()

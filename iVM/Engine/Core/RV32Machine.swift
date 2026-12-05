@@ -80,8 +80,10 @@ final class RV32Machine {
         }
     }
 
-    /// True when guest blocks are translated to ARM64 on this process.
-    var jitActive: Bool { jitEngine != nil }
+    /// True while guest blocks are translated to ARM64 on this process. A
+    /// mapping failure after the probe clears it, so the console can stop
+    /// claiming JIT instead of lying about the engine.
+    var jitActive: Bool { jitEngine?.usable == true }
 
     var discInfo: DiscInfo? { disc?.info }
 

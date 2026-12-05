@@ -583,12 +583,10 @@ final class JITBlock {
     typealias Function = @convention(c) (UnsafeMutablePointer<UInt32>, UInt32, UnsafeMutableRawPointer) -> UInt32
 
     let instructionCount: Int
-    let page: UnsafeMutableRawPointer
     private let function: Function
 
     init(instructionCount: Int, page: UnsafeMutableRawPointer, bytes: Int) {
         self.instructionCount = instructionCount
-        self.page = page
         self.function = unsafeBitCast(page, to: Function.self)
         // The CPU may still hold stale instructions for a page it has never
         // run; `sys_icache_invalidate` is the Darwin call for that (declared in
@@ -611,6 +609,11 @@ final class JITEngine {
     private var cache: [UInt32: JITBlock] = [:]
     private var pages: [UnsafeMutableRawPointer] = []
     private var pageSize = 16384
+    /// Set when a page could not be allocated or sealed after the probe
+    /// succeeded, so the machine can stop claiming JIT and fall back.
+    private(set) var failed = false
+
+    var usable: Bool { !failed }
 
     init?() {
         guard JITSupport.canCreateExecutableMemory else { return nil }
@@ -630,7 +633,10 @@ final class JITEngine {
         let words = compiled.words
         let byteCount = words.count * 4
         guard byteCount <= pageSize else { return nil }
-        guard let code = JITSupport.allocateCodePage(size: pageSize) else { return nil }
+        guard let code = JITSupport.allocateCodePage(size: pageSize) else {
+            failed = true
+            return nil
+        }
         let page = code.pointer
 
         let destination = page.assumingMemoryBound(to: UInt32.self)
@@ -641,6 +647,7 @@ final class JITEngine {
         // be in it first; a plain RWX page needs nothing.
         if code.needsSeal, !JITSupport.seal(page, size: pageSize) {
             JITSupport.release(page, size: pageSize)
+            failed = true
             return nil
         }
 

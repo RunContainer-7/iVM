@@ -104,6 +104,8 @@ final class MachineSession: ObservableObject {
     private var stopRequested = false
     private var pauseRequested = false
     private var typed: [UInt8] = []
+    /// Invalidates a pending restart when the user stops the machine.
+    private var restartToken = 0
 
     convenience init(spec: MachineSpec,
                      bootImage: @escaping () -> [UInt8]?,
@@ -160,6 +162,7 @@ final class MachineSession: ObservableObject {
     // MARK: - Control
 
     func start() {
+        restartToken += 1
         guard worker == nil else { return }
 
         guard spec.mode.isSupported else {
@@ -218,8 +221,9 @@ final class MachineSession: ObservableObject {
 
         state = .running
 
+        let startedWithJIT = machine.jitActive
         let thread = Thread { [weak self] in
-            self?.run(machine, discBoot: discBoot != nil)
+            self?.run(machine, discBoot: discBoot != nil, startedWithJIT: startedWithJIT)
         }
         thread.name = "ivm.riscv"
         thread.qualityOfService = .userInteractive
@@ -259,6 +263,8 @@ final class MachineSession: ObservableObject {
     }
 
     func stop() {
+        // A Stop is also a veto on any restart that is waiting for the worker.
+        restartToken += 1
         lock.lock()
         stopRequested = true
         lock.unlock()
@@ -267,19 +273,20 @@ final class MachineSession: ObservableObject {
 
     func restart() {
         stop()
-        startWhenWorkerExits(attempts: 0)
+        let token = restartToken
+        startWhenWorkerExits(attempts: 0, token: token)
     }
 
     /// `start()` refuses while the old worker is still alive. A slow slice can
     /// outlive one fixed delay, so poll until it is really gone instead of
     /// silently leaving the machine stopped.
-    private func startWhenWorkerExits(attempts: Int) {
+    private func startWhenWorkerExits(attempts: Int, token: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self = self else { return }
+            guard let self = self, token == self.restartToken else { return }
             if self.worker == nil {
                 self.start()
             } else if attempts < 30 {
-                self.startWhenWorkerExits(attempts: attempts + 1)
+                self.startWhenWorkerExits(attempts: attempts + 1, token: token)
             }
         }
     }
@@ -330,10 +337,11 @@ final class MachineSession: ObservableObject {
 
     // MARK: - Worker
 
-    private func run(_ machine: RV32Machine, discBoot: Bool) {
+    private func run(_ machine: RV32Machine, discBoot: Bool, startedWithJIT: Bool) {
         var reason: String?
         var printed = false
         var lastOutput = Date()
+        var reportedJITFailure = false
 
         while true {
             lock.lock()
@@ -359,6 +367,18 @@ final class MachineSession: ObservableObject {
             }
 
             let halt = machine.runSlice(speed.instructionSlice)
+
+            // The probe can pass and a later page mapping still fail (memory
+            // pressure, a hardened runtime). Stop claiming JIT the moment the
+            // interpreter is the engine that is really running.
+            if startedWithJIT, !reportedJITFailure, !machine.jitActive {
+                reportedJITFailure = true
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.state.isRunning else { return }
+                    self.engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
+                    self.engineNote = "A translated block could not be mapped, so the interpreter took over. Restart to try the translator again."
+                }
+            }
 
             let output = machine.takeOutput()
             if !output.isEmpty {

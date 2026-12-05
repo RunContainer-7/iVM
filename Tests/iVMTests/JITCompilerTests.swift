@@ -257,6 +257,7 @@ final class JITCompilerTests: XCTestCase {
 
         page.assumingMemoryBound(to: UInt32.self)[0] = ARM64.ret
         XCTAssertTrue(JITSupport.seal(page, size: size), "mprotect to read-execute failed")
+        ivm_icache_invalidate(page, MemoryLayout<UInt32>.size)
 
         typealias Function = @convention(c) () -> Void
         unsafeBitCast(page, to: Function.self)()
