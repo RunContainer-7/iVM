@@ -73,7 +73,7 @@
 
     <div class="note"><b>Per-machine folders are a contract</b>
       <p>The layout exists so a future engine can drop a disk image, UEFI variables or a saved state beside
-      <code>boot.bin</code> without a migration step. Nothing in 0.2.2 writes those files yet.</p>
+      <code>boot.bin</code> without a migration step. Nothing in 0.2.3 writes those files yet.</p>
     </div>
 
     <h2 id="boot-image">Boot images</h2>
@@ -122,15 +122,16 @@
       <table>
         <thead><tr><th>Disc</th><th>Console says</th><th>Guest can</th></tr></thead>
         <tbody>
-          <tr><td>ISO 9660, no boot catalog</td><td>Volume label, sector count, “not bootable”</td><td>Read every sector</td></tr>
-          <tr><td>ISO 9660, x86 El Torito</td><td>…and that this engine cannot execute an x86 boot image</td><td>Read every sector, including the boot image</td></tr>
+          <tr><td>ISO 9660 with an RV32 El Torito image</td><td>“booting the El Torito image”, platform and byte count</td><td>Execute it — the disc is the boot medium</td></tr>
+          <tr><td>ISO 9660, x86 or UEFI El Torito</td><td>…and that the image is x86/UEFI code, which this engine cannot decode</td><td>Read every sector, including the boot image</td></tr>
+          <tr><td>ISO 9660, no boot catalog</td><td>Volume label, sector count, no boot catalog</td><td>Read every sector</td></tr>
           <tr><td>Raw <code>.img</code></td><td>Size, 512-byte sectors</td><td>Read every sector</td></tr>
         </tbody>
       </table>
     </div>
     <p>The device is at <code>0x1000_1000</code>; its registers are documented on the
-    <a href="engines.html#disc">engines page</a>. Booting the disc needs an engine for the ISO's architecture — see
-    <a href="engines.html#iso">ISO boot</a>.</p>
+    <a href="engines.html#disc">engines page</a>. A disc can be the boot medium: with no <code>.bin</code>, the
+    El Torito image is what the machine starts — see <a href="engines.html#iso">ISO boot</a>.</p>
 
     <h2 id="memory">Memory</h2>
     <p>32 MB to 512 MB, in 32 MB steps. The allocation happens in the engine's initialiser, so a machine that
@@ -168,7 +169,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.2 · MIT</span>
+  <span>iVM 0.2.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

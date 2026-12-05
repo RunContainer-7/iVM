@@ -23,6 +23,19 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v023">0.2.3 — a disc can be the boot medium</h2>
+    <p><strong>Released 5 December 2026.</strong> ISO boot, in the only sense the hardware allows.</p>
+    <ul>
+      <li><strong>The El Torito image is loaded and executed.</strong> A machine with no <code>.bin</code> but a
+      bootable disc starts at the disc's boot image, loaded at <code>0x8000_0000</code> — the BIOS half of the job,
+      without firmware. A disc built for RV32IMA boots and prints.</li>
+      <li><strong>The console says which architecture it is about to run</strong>, with the platform and byte count,
+      before the guest executes anything. An x86 or UEFI image is loaded too and stops on the first word this CPU
+      cannot decode, naming it.</li>
+      <li><strong>Tests:</strong> a hand-built ISO carries a real RV32 program in its boot image; a session with no
+      <code>.bin</code> boots it and the test asserts the program's output reached the console.</li>
+    </ul>
+
     <h2 id="v022">0.2.2 — the docs agree with the binary</h2>
     <p><strong>Released 5 December 2026.</strong> The first audit of 0.2.1 found that the published site still
     described the 0.1.0 machine on four pages. This release makes the docs say what the app does.</p>
@@ -120,7 +133,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.2 · MIT</span>
+  <span>iVM 0.2.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

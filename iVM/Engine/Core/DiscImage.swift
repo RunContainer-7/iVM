@@ -96,6 +96,27 @@ final class DiscImage {
         return bytes
     }
 
+    /// The bytes El Torito says to load at power-on, if the disc has a boot
+    /// catalog. The load RBA is in ISO logical blocks; the sector count is in
+    /// El Torito's 512-byte virtual sectors, so the two use different units.
+    ///
+    /// Nothing here checks that the image is code this CPU can execute: the
+    /// machine attempts it and the trap handler names the first instruction it
+    /// could not decode, which is more useful than a guess at parse time.
+    func bootImage() -> (entry: DiscBootEntry, bytes: [UInt8])? {
+        guard let entry = info.bootEntries.first(where: { $0.bootable }) else { return nil }
+        let start = Int(entry.loadLBA) * DiscImage.isoLogicalSector
+        let length = max(Int(entry.sectorCount), 1) * 512
+        guard start >= 0, start < data.count, length > 0 else { return nil }
+
+        let end = min(start + length, data.count)
+        var bytes = [UInt8](data[data.startIndex + start ..< data.startIndex + end])
+        if bytes.count < length {
+            bytes.append(contentsOf: [UInt8](repeating: 0, count: length - bytes.count))
+        }
+        return (entry, bytes)
+    }
+
     static func looksLikeISO(_ data: Data) -> Bool {
         let signatureOffset = 16 * isoLogicalSector + 1
         guard data.count >= signatureOffset + 5 else { return false }
@@ -168,7 +189,7 @@ final class DiscImage {
         if let boot = bootEntries.first(where: { $0.bootable }) {
             return "ISO 9660 · \"\(label)\" · \(sectors) sectors · bootable (\(boot.platform) El Torito)"
         }
-        return "ISO 9660 · \"\(label)\" · \(sectors) sectors · not bootable"
+        return "ISO 9660 · \"\(label)\" · \(sectors) sectors · no boot catalog"
     }
 
     // MARK: - Directories

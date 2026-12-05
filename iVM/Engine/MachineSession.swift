@@ -123,20 +123,32 @@ final class MachineSession: ObservableObject {
             state = .halted("\(spec.architecture.title) needs an external engine, which is not bundled yet.")
             return
         }
-        guard let image = bootImage(), !image.isEmpty else {
+        let discImage = disc()
+
+        // A disc can be the boot medium: with no .bin, the El Torito image is
+        // what the machine powers on from. This is how a disc built for
+        // RV32IMA boots; a desktop ISO's x86 or UEFI image is loaded too, and
+        // the CPU halts on the first instruction it cannot decode.
+        var image = bootImage() ?? []
+        var discBoot: DiscBootEntry?
+        if image.isEmpty, spec.mode == .emulate, let fromDisc = discImage?.bootImage() {
+            image = fromDisc.bytes
+            discBoot = fromDisc.entry
+        }
+
+        guard !image.isEmpty else {
             state = .halted(spec.mode == .simulate
                 ? "Simulate mode needs a RISC-V program. Import a .bin image."
-                : "This machine has no boot image.")
+                : "This machine has no boot image and its disc has no boot catalog.")
             return
         }
 
-        let discImage = disc()
         let machine = RV32Machine(image: image, memoryBytes: spec.memoryBytes, disc: discImage)
         machine.simulateSyscalls = spec.mode == .simulate
         self.machine = machine
 
         console.clear()
-        if let banner = discBanner(discImage) {
+        if let banner = discBanner(discImage, booting: discBoot, imageBytes: image.count) {
             console.append(Array(banner.utf8))
         }
 
@@ -210,19 +222,24 @@ final class MachineSession: ObservableObject {
 
     /// What the guest cannot tell you about its own disc, printed before it
     /// boots: what the file is, and whether this engine can execute it.
-    private func discBanner(_ disc: DiscImage?) -> String? {
+    private func discBanner(_ disc: DiscImage?, booting: DiscBootEntry?, imageBytes: Int) -> String? {
         guard let disc = disc else { return nil }
         let fileCount = disc.info.files.count
         var lines = ["[disc] \(disc.info.summary)"]
         if fileCount > 0 {
             lines[0] += " · \(fileCount) file\(fileCount == 1 ? "" : "s")"
         }
-        if disc.info.bootable {
+        if let entry = booting {
+            lines.append("[disc] booting the El Torito image: \(entry.platform), \(imageBytes) bytes, loaded at 0x8000_0000.")
+            if entry.platform != "unknown" {
+                lines.append("[disc] that image is \(entry.platform) code; this engine is RV32IMA, so expect it to halt on the first instruction it cannot decode.")
+            }
+        } else if disc.info.bootable {
             let platforms = Set(disc.info.bootEntries.map { $0.platform })
             if platforms.contains("x86") || platforms.contains("UEFI") || platforms.contains("PowerPC") || platforms.contains("Mac") {
                 lines.append("[disc] boot catalog is \(platforms.sorted().joined(separator: "/")) — this engine cannot execute it. The sectors are still readable at 0x1000_2000.")
             } else {
-                lines.append("[disc] boot catalog found; sectors readable at 0x1000_2000.")
+                lines.append("[disc] boot catalog found; sectors readable at 0x1000_2000, and the machine boots its .bin instead.")
             }
         } else {
             lines.append("[disc] no El Torito boot catalog — attached read-only for the guest to read.")

@@ -11,11 +11,14 @@ final class DiscImageTests: XCTestCase {
 
     /// A 24-sector ISO 9660 image with one file and an El Torito catalog.
     ///
+    /// Optionally the boot image at LBA 20 is filled with RV32 words, which is
+    /// how the boot tests get a disc that this CPU can actually execute.
+    ///
     ///     16  primary volume descriptor
     ///     17  El Torito boot record  → catalog at 19
     ///     18  root directory         → HELLO.TXT at 20
     ///     19  boot catalog
-    private func makeISO() -> Data {
+    private func makeISO(bootProgram: [UInt32] = []) -> Data {
         let sector = 2048
         var bytes = [UInt8](repeating: 0, count: 24 * sector)
 
@@ -92,8 +95,13 @@ final class DiscImageTests: XCTestCase {
         bytes[entry] = 0x88 // bootable
         bytes[entry + 1] = 0x00 // no emulation
         put16(0x7C0, at: entry + 2)
-        put16(4, at: entry + 6)
+        let bootBytes = bootProgram.isEmpty ? 2048 : bootProgram.count * 4
+        put16(UInt16((bootBytes + 511) / 512), at: entry + 6)
         put32(20, at: entry + 8)
+
+        for (index, word) in bootProgram.enumerated() {
+            put32(word, at: 20 * sector + index * 4)
+        }
 
         return Data(bytes)
     }
@@ -136,6 +144,67 @@ final class DiscImageTests: XCTestCase {
 
         // The last sector is padded to a full logical sector.
         XCTAssertEqual(disc.sector(23).count, 2048)
+    }
+
+    // MARK: - Booting
+
+    /// lui t0, 0x10000; then a store-immediate per character of "BOOTED\n"; ecall.
+    private func bootProgram() -> [UInt32] {
+        var words: [UInt32] = [0x1000_02B7]
+        for character in Array("BOOTED\n".utf8) {
+            words.append(0x0000_0313 | (UInt32(character) << 20)) // addi t1, x0, c
+            words.append(0x0062_8023)                              // sb t1, 0(t0)
+        }
+        words.append(0x0000_0073)                                  // ecall
+        return words
+    }
+
+    func testBootImageIsTheElToritoEntry() throws {
+        let program = bootProgram()
+        let disc = try DiscImage(data: makeISO(bootProgram: program))
+        let boot = try XCTUnwrap(disc.bootImage(), "the catalog names a boot image")
+
+        XCTAssertEqual(boot.entry.loadLBA, 20)
+        XCTAssertEqual(boot.entry.sectorCount, 1, "\(program.count * 4) bytes is one virtual sector")
+        XCTAssertEqual(boot.bytes.count, 512)
+
+        let first = UInt32(boot.bytes[0]) | UInt32(boot.bytes[1]) << 8 | UInt32(boot.bytes[2]) << 16 | UInt32(boot.bytes[3]) << 24
+        XCTAssertEqual(first, program[0], "the boot image must start at its load LBA")
+    }
+
+    func testDiscWithNoCatalogHasNoBootImage() throws {
+        var bytes = [UInt8](repeating: 0, count: 24 * 2048)
+        for (index, byte) in "CD001".utf8.enumerated() {
+            bytes[16 * 2048 + 1 + index] = byte
+        }
+        let disc = try DiscImage(data: Data(bytes))
+        XCTAssertNil(disc.bootImage())
+    }
+
+    /// The whole point: no `.bin`, a disc, and the machine runs the disc's code.
+    func testMachineSessionBootsFromADisc() throws {
+        let iso = try DiscImage(data: makeISO(bootProgram: bootProgram()))
+        var spec = MachineSpec()
+        spec.mode = .emulate
+        spec.memoryMB = 32
+        spec.usesDemoFirmware = false
+
+        let session = MachineSession(
+            spec: spec,
+            bootImage: { nil },
+            disc: { iso }
+        )
+        session.start()
+
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, !session.console.text.contains("BOOTED") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        defer { session.stop() }
+
+        let output = session.console.text
+        XCTAssertTrue(output.contains("booting the El Torito image"), "the banner never explained the disc boot: \(output)")
+        XCTAssertTrue(output.contains("BOOTED"), "the disc's code never ran: \(output)")
     }
 
     func testRawImageDegradesGracefully() throws {
