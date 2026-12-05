@@ -66,6 +66,8 @@ final class RV32Machine {
     private var jitEngine: JITEngine?
     /// x0–x31 followed by the exit flag word, as the generated code expects.
     private var jitState = [UInt32](repeating: 0, count: JITEngine.stateWords)
+    /// Address set by lr.w and consumed by sc.w (single hart, so no tags).
+    private var reservationAddress: UInt32?
 
     init(image: [UInt8], memoryBytes: Int, disc: DiscImage? = nil, enableJIT: Bool = true) {
         let size = max(memoryBytes, 4096)
@@ -78,15 +80,11 @@ final class RV32Machine {
         // Boot ROM convention, and what the docs promise: a fresh machine has
         // a stack at the top of RAM, 16-byte aligned. The image may still set
         // its own before pushing anything.
-        stackPointer = (Self.ramBase &+ UInt32(size)) & ~0xF
-        registers[2] = stackPointer
+        registers[2] = (Self.ramBase &+ UInt32(size)) & ~0xF
         if enableJIT {
             jitEngine = JITEngine()
         }
     }
-
-    /// The initial stack pointer, readable so the boot contract can be tested.
-    private(set) var stackPointer: UInt32 = 0
 
     /// True while guest blocks are translated to ARM64 on this process. A
     /// mapping failure after the probe clears it, so the console can stop
@@ -231,6 +229,21 @@ final class RV32Machine {
         discSector = disc.sector(Int(discLBA))
     }
 
+    /// Atomics are supported against RAM only. Failing here is better than
+    /// letting an AMO pop a UART byte or half-write a device register.
+    private func addressIsAtomicAccessible(_ address: UInt32) -> Bool {
+        guard address & 3 == 0, address >= Self.ramBase else { return false }
+        let offset = address &- Self.ramBase
+        return Int(offset) <= ram.count - 4
+    }
+
+    private func writeWord(_ address: UInt32, _ value: UInt32) {
+        memoryWrite(address, UInt8(truncatingIfNeeded: value))
+        memoryWrite(address &+ 1, UInt8(truncatingIfNeeded: value >> 8))
+        memoryWrite(address &+ 2, UInt8(truncatingIfNeeded: value >> 16))
+        memoryWrite(address &+ 3, UInt8(truncatingIfNeeded: value >> 24))
+    }
+
     private func readWord(_ address: UInt32) -> UInt32 {
         let b0 = UInt32(memoryRead(address))
         let b1 = UInt32(memoryRead(address &+ 1))
@@ -278,7 +291,7 @@ final class RV32Machine {
     private func readCSR(_ address: UInt16) -> UInt32 {
         switch address {
         case 0x300: return mstatus
-        case 0x301: return 0x4000_1100 // misa: RV32I + M
+        case 0x301: return 0x4000_1101 // misa: RV32I + M + A
         case 0x304: return mie
         case 0x305: return mtvec
         case 0x340: return mscratch
@@ -456,6 +469,57 @@ final class RV32Machine {
                 case (5, true): setRegister(rd, UInt32(bitPattern: Int32(bitPattern: a) >> Int32(shamt)))
                 case (6, _): setRegister(rd, a | b)
                 default: setRegister(rd, a & b)
+                }
+            }
+
+        case 0x2F: // AMO (A extension): lr.w, sc.w and the amos
+            guard funct3 == 2 else {
+                return "Illegal atomic width in 0x\(String(instruction, radix: 16))"
+            }
+            if a & 3 != 0 {
+                if takeTrap(code: 6, value: a) {
+                    redirected = true
+                } else {
+                    return String(format: "Misaligned atomic access at 0x%08X", a)
+                }
+            } else if !addressIsAtomicAccessible(a) {
+                // MMIO has no atomic semantics here; RAM does.
+                return String(format: "Atomic access outside RAM at 0x%08X", a)
+            } else {
+                let funct5 = (instruction >> 27) & 0x1F
+                let old = readWord(a)
+                if let invalid = invalid { return invalid }
+
+                switch funct5 {
+                case 0x02: // lr.w
+                    reservationAddress = a
+                    setRegister(rd, old)
+                case 0x03: // sc.w
+                    if reservationAddress == a {
+                        writeWord(a, b)
+                        setRegister(rd, 0)
+                    } else {
+                        setRegister(rd, 1)
+                    }
+                    reservationAddress = nil
+                default:
+                    let stored: UInt32
+                    switch funct5 {
+                    case 0x00: stored = old &+ b                             // amoadd.w
+                    case 0x01: stored = b                                    // amoswap.w
+                    case 0x04: stored = old ^ b                              // amoxor.w
+                    case 0x08: stored = old | b                              // amoor.w
+                    case 0x0C: stored = old & b                              // amoand.w
+                    case 0x10: stored = UInt32(bitPattern: min(Int32(bitPattern: old), Int32(bitPattern: b)))
+                    case 0x14: stored = UInt32(bitPattern: max(Int32(bitPattern: old), Int32(bitPattern: b)))
+                    case 0x18: stored = min(old, b)                          // amominu.w
+                    case 0x1C: stored = max(old, b)                          // amomaxu.w
+                    default:
+                        return String(format: "Illegal atomic 0x%08X at 0x%08X", instruction, pc)
+                    }
+                    writeWord(a, stored)
+                    setRegister(rd, old)
+                    reservationAddress = nil
                 }
             }
 

@@ -195,6 +195,24 @@ final class MachineSession: ObservableObject {
             return
         }
 
+        // A boot.bin can be replaced outside the create flow (the folder is in
+        // Files), and RAM can be lowered after import. Validate here too, so a
+        // truncated kernel never runs as if it were complete.
+        if spec.bootSource == .image {
+            do {
+                image = try BootImage.flatImage(from: Data(image))
+            } catch {
+                state = .halted(error.localizedDescription)
+                return
+            }
+        }
+        do {
+            try BootImage.validateFit(imageBytes: image.count, ramBytes: spec.memoryBytes)
+        } catch {
+            state = .halted(error.localizedDescription)
+            return
+        }
+
         let machine = RV32Machine(image: image, memoryBytes: spec.memoryBytes, disc: discImage)
         machine.simulateSyscalls = spec.mode == .simulate
         self.machine = machine

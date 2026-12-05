@@ -13,6 +13,17 @@ enum BootImage {
     static let ramBase = RV32Machine.ramBase
     static let maximumBytes = 64 * 1024 * 1024
 
+    /// Rejects an image the selected RAM cannot hold. Import and session start
+    /// both use this, so lowering RAM later cannot silently truncate a kernel.
+    static func validateFit(imageBytes: Int, ramBytes: Int) throws {
+        guard imageBytes <= ramBytes else {
+            throw BootImageError.largerThanRAM(
+                imageMB: (imageBytes + 1024 * 1024 - 1) / (1024 * 1024),
+                ramMB: max(1, ramBytes / (1024 * 1024))
+            )
+        }
+    }
+
     static func flatImage(from data: Data) throws -> [UInt8] {
         guard !data.isEmpty else { throw BootImageError.empty }
 

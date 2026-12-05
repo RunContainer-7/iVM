@@ -111,12 +111,7 @@ final class VMLibrary: ObservableObject {
         // here, so the engine always boots bytes at 0x8000_0000.
         let image = try BootImage.flatImage(from: data)
         guard !image.isEmpty else { throw BootImageError.empty }
-        guard image.count <= machine.spec.memoryBytes else {
-            throw BootImageError.largerThanRAM(
-                imageMB: (image.count + 1024 * 1024 - 1) / (1024 * 1024),
-                ramMB: machine.spec.memoryMB
-            )
-        }
+        try BootImage.validateFit(imageBytes: image.count, ramBytes: machine.spec.memoryBytes)
         try Data(image).write(to: machine.bootImageURL, options: .atomic)
     }
 

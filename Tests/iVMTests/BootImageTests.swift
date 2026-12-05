@@ -31,7 +31,7 @@ final class BootImageTests: XCTestCase {
         XCTAssertEqual(Array(flat.suffix(16)), [UInt8](repeating: 0, count: 16), "the .bss tail is not zero")
 
         let machine = RV32Machine(image: flat, memoryBytes: 4096, enableJIT: false)
-        XCTAssertEqual(machine.stackPointer, 0x8000_1000, "a fresh machine does not start with a stack at the top of RAM")
+        XCTAssertEqual(machine.registerValue(2), 0x8000_1000, "a fresh machine does not start with a stack at the top of RAM")
         XCTAssertEqual(machine.step(reasonFor: 100), "Guest exited (ecall)")
         XCTAssertEqual(String(decoding: machine.takeOutput(), as: UTF8.self), "hi\n")
     }

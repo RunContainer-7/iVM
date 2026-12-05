@@ -19,7 +19,7 @@ struct AboutView: View {
                     facts
                     section(
                         title: "The engine",
-                        body: "iVM ships its own RV32IMA engine, written from scratch in Swift: multiply and divide, machine-mode CSRs, traps, a timer and a read-only disc device. No hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
+                        body: "iVM ships its own RV32IMA engine, written from scratch in Swift: multiply and divide, atomics, machine-mode CSRs, traps, a timer and a read-only disc device. No hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
                     )
                     section(
                         title: "JIT and StikDebug",

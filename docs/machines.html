@@ -91,7 +91,7 @@
           <tr><td>RAM</td><td>Grows upward from <code>0x8000_0000</code>, size = your memory setting</td></tr>
           <tr><td>Console</td><td><code>0x1000_0000</code>: <code>+0</code> RBR/THR, <code>+4</code> LSR bit 0</td></tr>
           <tr><td>Exit</td><td><code>ecall</code> halts with <em>Guest exited (ecall)</em></td></tr>
-          <tr><td>Size limit</td><td>64 MB</td></tr>
+          <tr><td>Size limit</td><td>64 MB, and no larger than the RAM you give the machine</td></tr>
         </tbody>
       </table>
     </div>
@@ -110,18 +110,18 @@
     little-endian RISC-V executable linked at <code>0x8000_0000</code> is flattened at import: its
     <code>PT_LOAD</code> segments are copied, gaps and <code>.bss</code> are zeroed, and the result is the image
     iVM runs. A PIE, a 64-bit ELF, another architecture, or an entry point anywhere other than
-    <code>0x8000_0000</code> is rejected with the reason instead of being executed as garbage. Tapping an
-    <code>.elf</code> and <code>.bin</code> are both declared for Files, so it can offer iVM when you tap one
+    <code>0x8000_0000</code> is rejected with the reason instead of being executed as garbage. Both
+    <code>.elf</code> and <code>.bin</code> are declared for Files, so it can offer iVM when you tap one
     (Share → iVM is the fallback if Files only shows Quick Look; this association is new).</p>
 
     <p>The machine contract, before you write a line of linker script:</p>
     <div class="tablewrap">
       <table>
         <tbody>
-          <tr><td>ISA</td><td>RV32IMA, <code>ilp32</code>: integer, multiply/divide, Zicsr. No C, F, D, or U-mode.</td></tr>
+          <tr><td>ISA</td><td>RV32IMA, <code>ilp32</code>: integer, multiply/divide, A (<code>lr.w</code>/<code>sc.w</code> and <code>amo*.w</code>), Zicsr. No C, F, D, or U-mode.</td></tr>
           <tr><td>Privilege</td><td>Machine mode only. No OpenSBI, no SBI calls, no MMU, no page tables.</td></tr>
           <tr><td>Entry</td><td><code>0x8000_0000</code>, one hart, <code>sp</code> at the top of RAM. Interrupts start disabled.</td></tr>
-          <tr><td>RAM</td><td><code>0x8000_0000</code> upward, 32–512 MB. The boot image may be at most 64 MB.</td></tr>
+          <tr><td>RAM</td><td><code>0x8000_0000</code> upward, 32–512 MB. The boot image may be at most 64 MB and must fit the RAM you pick.</td></tr>
           <tr><td>UART</td><td><code>0x1000_0000</code>: THR/RBR at +0, LSR at +4 (bit 0 = a byte is waiting).</td></tr>
           <tr><td>Timer</td><td><code>0x0200_0000</code>: mtime at +0 (64-bit), mtimecmp at +8 (64-bit).</td></tr>
           <tr><td>Disc</td><td><code>0x1000_1000</code>: LBA at +0, status at +4, sector size at +8, a 2 KB sector window at +0x1000 (read-only).</td></tr>
@@ -131,10 +131,28 @@
 
     <p>A clang build that produces both forms looks like this — the ELF is importable directly, and
     <code>llvm-objcopy</code> is only needed if you prefer a flat binary:</p>
-<pre><code>clang --target=riscv32 -march=rv32ima -mabi=ilp32 \
-      -nostdlib -static -Wl,-Ttext=0x80000000 -Wl,-e,_start \
+<pre><code><span class="cmt"># link.ld: put _start at the base, not the ELF headers</span>
+ENTRY(_start)
+SECTIONS {
+  . = 0x80000000;
+  .text : { *(.text.entry) *(.text*) }
+  .rodata : { *(.rodata*) }
+  .data  : { *(.data*) }
+  .bss   : { *(.bss*) *(COMMON) }
+}
+
+clang --target=riscv32 -march=rv32ima -mabi=ilp32 \
+      -nostdlib -static -no-pie -Wl,-T,link.ld \
       start.S kmain.c -o kernel.elf
 llvm-objcopy -O binary kernel.elf kernel.bin   <span class="cmt"># optional</span></code></pre>
+
+    <p>Mark the entry function <code>__attribute__((section(".text.entry")))</code> (or place it first in
+    <code>.text</code>) so the first bytes really are at <code>0x8000_0000</code>. A PIE, an entry anywhere else,
+    or a build with compressed instructions is refused at import.</p>
+
+    <p>Mark the entry function <code>__attribute__((section(".text.entry")))</code> (or place it first in
+    <code>.text</code>) so the first bytes really are at <code>0x8000_0000</code>. A PIE, an entry anywhere else,
+    or a build with compressed instructions is refused at import.</p>
 
     <p>The trap path is the other thing to know: <code>ecall</code> with <code>mtvec</code> zero halts the
     machine; with <code>mtvec</code> set it traps to your handler in machine mode. There is no host syscall layer
