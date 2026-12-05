@@ -24,8 +24,24 @@
       the difference between “it works” and “it silently did nothing”.</p>
     </header>
 
+    <h2 id="mode">Pick a mode first</h2>
+    <p>Since 0.2.0 the create sheet opens with the mode, because it changes what the rest of the form even means.
+    Two are usable:</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Mode</th><th>What you get</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Emulate</strong> <span class="pill">recommended</span></td><td>A whole modelled machine: RAM, a UART, a timer, a disc. The demo firmware boots in it.</td></tr>
+          <tr><td><strong>Simulate</strong></td><td>No machine. One RISC-V program whose <code>ecall</code> is handled by the app — <code>write</code> and <code>exit</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><strong>Virtualise</strong> and <strong>Teleoperate</strong> are in the list but disabled, each with the
+    reason written underneath. That is deliberate: a missing option teaches nobody anything. See
+    <a href="engines.html#modes">modes</a>.</p>
+
     <h2 id="create">Create a machine</h2>
-    <p>Open iVM. The library is empty the first time. Tap <strong>+</strong>.</p>
+    <p>Open iVM. The library is empty the first time. Tap <strong>+</strong>, leave the mode on Emulate.</p>
 
     <h3>Name</h3>
     <p>Anything. It defaults to <em>Untitled Machine</em> if you leave it blank, and you can rename it later
@@ -42,6 +58,8 @@
       <li><strong>Import a .bin</strong> — any RISC-V machine code, loaded at <code>0x8000_0000</code> with the
       stack at the top of RAM. Up to 64 MB. See <a href="machines.html#boot-image">boot images</a> for the
       contract your program has to honour.</li>
+      <li><strong>Attach a .iso / .img</strong> — a read-only disc the guest can read, parsed by the app before the
+      guest runs. See <a href="machines.html#discs">discs</a>. It does not replace a boot image.</li>
     </ul>
 
     <p>Tap <strong>Create</strong>. The card lands at the top of the library with its own colour, taken from
@@ -116,7 +134,7 @@ HELLO
 </div>
 
 <footer class="foot">
-  <span>iVM 0.1.0 · MIT</span>
+  <span>iVM 0.2.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

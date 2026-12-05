@@ -5,9 +5,9 @@
 (function () {
   "use strict";
 
-  var DOWNLOAD = "https://github.com/RunContainer-7/iVM/releases/download/v0.1.0/iVM-unsigned.ipa";
+  var DOWNLOAD = "https://github.com/RunContainer-7/iVM/releases/download/v0.2.0/iVM-unsigned.ipa";
   var REPO = "https://github.com/RunContainer-7/iVM";
-  var VERSION = "0.1.0";
+  var VERSION = "0.2.0";
 
   var PAGES = [
     { id: "index",          title: "Overview",       href: "index.html",           group: "Start here" },
@@ -20,7 +20,8 @@
     { id: "limits",         title: "What it can't do", href: "limits.html",        group: "Inside" },
     { id: "troubleshooting",title: "Troubleshooting",href: "troubleshooting.html", group: "Help" },
     { id: "faq",            title: "FAQ",            href: "faq.html",             group: "Help" },
-    { id: "roadmap",        title: "Roadmap",        href: "roadmap.html",         group: "Project" }
+    { id: "roadmap",        title: "Roadmap",        href: "roadmap.html",         group: "Project" },
+    { id: "changelog",      title: "Changelog",      href: "changelog.html",       group: "Project" }
   ];
 
   var page = document.body.getAttribute("data-page") || "index";

@@ -38,15 +38,30 @@ iVM takes the honest interpreter route from the start and owns it:
 ## What it does today
 
 - **Library** — create, rename, delete machines; each keeps its own colour and folder.
-- **Create flow** — name, memory (32–512 MB, really allocated), and either the bundled
-  demo firmware or your own RISC-V `.bin`.
+- **Modes** — pick before configuring. **Emulate** is a whole modelled machine; **Simulate**
+  runs one program with its `ecall` handled in-app (write, exit) and no firmware at all.
+  **Virtualise** (no hypervisor API on iOS) and **Teleoperate** (no remote transport yet)
+  are listed, disabled, with the reason attached.
+- **CPU** — RV32IMA: the base set plus multiply/divide, machine-mode CSRs, traps and a
+  machine timer that can interrupt a guest.
+- **Discs** — attach a `.iso` or `.img` read-only. ISO 9660 volumes and El Torito boot
+  catalogs are parsed on the host; the guest reads sectors through a 2 KB window at
+  `0x1000_1000`. Booting a disc still needs an engine for its architecture.
 - **Console** — a real terminal over the machine's UART: scrollback, selectable text,
-  and keys a phone keyboard cannot send (esc, tab, ⌃C, ⌃D, arrows, return).
+  keys a phone keyboard cannot send (esc, tab, ⌃C, ⌃D, arrows, return), and an engine strip
+  that says whether JIT was granted and why.
 - **Session control** — start, pause, resume, restart, stop, with a halt reason when a
   guest faults instead of a silent freeze.
 
 The bundled firmware prints a banner and echoes what you type back in upper case, which
 proves the whole path: fetch → decode → execute → RAM → UART → screen → keyboard → UART.
+
+### JIT
+
+`JITSupport` calls `mmap` with `PROT_EXEC` at launch and reports the kernel's answer. On a
+normal sideload it is refused, so the console reads `Emulate · Interpreter (no JIT)` — the
+same fallback UTM SE exists to provide, stated instead of hidden. Native code generation is
+the next step behind that probe.
 
 ## Architecture
 
@@ -56,7 +71,9 @@ iVM/
   Design/         Theme (colour, radii, surfaces)
   Models/         MachineSpec, VirtualMachine, VMLibrary (persistence)
   Engine/
-    Core/         RV32Machine — RV32I CPU, bus, UART
+    Core/         RV32Machine — RV32IMA CPU, bus, UART, timer, disc device
+                  DiscImage — ISO 9660 + El Torito parser
+                  JITSupport — runtime executable-memory probe
                   FirmwareImage — generated boot image
     ConsoleBuffer  byte stream → displayable text
     MachineSession thread, slices, input queue, lifecycle
@@ -142,9 +159,10 @@ different RV32I image — the tool checks that it still boots before it writes t
 ## Roadmap
 
 1. Snapshot and restore machine state (the folder layout already allows it).
-2. QEMU engine for ARM64 guests, sharing `MachineSession`.
-3. Virtual disk with a virtio-blk device, so a guest can keep files.
-4. Import `.utm` / `.qcow2` bundles.
+2. A measured interpreter: pre-decoded words, threaded dispatch, registers in locals.
+3. virtio-blk, so a guest can keep files instead of reading a window.
+4. Teleoperate: an outbound SSH or serial transport for the existing console.
+5. An ARM64 engine, which is what makes ISO boot meaningful.
 
 ## Licence
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What it can't do · iVM docs</title>
-<meta name="description" content="The honest capability matrix for iVM 0.1.0: ISA coverage, missing devices, no Linux guests, no snapshots, no ISO boot.">
+<meta name="description" content="The honest capability matrix for iVM 0.2.0: ISA coverage, missing devices, no Linux guests, no snapshots, no ISO boot.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -30,20 +30,25 @@
         <thead><tr><th>Capability</th><th>State</th><th>Why</th></tr></thead>
         <tbody>
           <tr><td>RV32I instructions</td><td class="yes">yes</td><td>Implemented and tested</td></tr>
-          <tr><td>Multiply / divide (M)</td><td class="no">no</td><td>Not implemented; halts with <code>Illegal instruction</code></td></tr>
-          <tr><td>Compressed instructions (C)</td><td class="no">no</td><td>Same</td></tr>
+          <tr><td>Multiply / divide (M)</td><td class="yes">yes</td><td>0.2.0, including divide-by-zero and overflow rules</td></tr>
+          <tr><td>Compressed instructions (C)</td><td class="no">no</td><td>Halts with <code>Illegal instruction</code></td></tr>
           <tr><td>Floating point (F/D)</td><td class="no">no</td><td>Same</td></tr>
-          <tr><td>CSRs, privilege levels, traps</td><td class="no">no</td><td>No S-mode, no <code>mstatus</code>, no trap vector</td></tr>
-          <tr><td>Interrupts and a timer</td><td class="no">no</td><td>Nothing can pre-empt a guest; no <code>mtime</code></td></tr>
-          <tr><td>MMU / virtual memory</td><td class="no">no</td><td>One flat address space</td></tr>
-          <tr><td>Disk (virtio-blk)</td><td class="no">no</td><td>No block device model</td></tr>
+          <tr><td>Machine mode CSRs and traps</td><td class="yes">yes</td><td><code>mstatus</code>, <code>mie</code>, <code>mtvec</code>, <code>mepc</code>, <code>mcause</code>, <code>mtval</code>, <code>mip</code></td></tr>
+          <tr><td>Supervisor mode, VM</td><td class="no">no</td><td>One privilege level; no page tables</td></tr>
+          <tr><td>Timer interrupt</td><td class="yes">yes</td><td><code>mtime</code> / <code>mtimecmp</code> at <code>0x0200_0000</code></td></tr>
+          <tr><td>Read-only disc</td><td class="yes">yes</td><td>ISO 9660 and raw sectors through a 2048-byte window</td></tr>
+          <tr><td>Writable disk (virtio-blk)</td><td class="no">no</td><td>No block device a kernel can drive</td></tr>
           <tr><td>Networking</td><td class="no">no</td><td>No NIC model, no host bridge</td></tr>
           <tr><td>Framebuffer / GPU</td><td class="no">no</td><td>Text console only</td></tr>
-          <tr><td>ISO boot</td><td class="no">no</td><td>Needs firmware, a block device and an x86/ARM engine — see <a href="engines.html#iso">ISO boot</a></td></tr>
+          <tr><td>Attach and read an ISO</td><td class="yes">yes</td><td>Parsed, mounted read-only, readable by the guest</td></tr>
+          <tr><td>Boot an ISO</td><td class="no">no</td><td>Needs firmware, a bootable architecture and a writable target — see <a href="engines.html#iso">ISO boot</a></td></tr>
           <tr><td>Linux / Windows guests</td><td class="no">no</td><td>Needs everything above</td></tr>
           <tr><td>ARM64 / x86-64 guests</td><td class="no">no</td><td>The engine slot exists; the engine does not</td></tr>
           <tr><td>Snapshots / save state</td><td class="no">no</td><td>RAM lives only in the running process</td></tr>
           <tr><td>Multiple vCPUs</td><td class="no">no</td><td>One thread, one core, by design</td></tr>
+          <tr><td>Mode picker</td><td class="yes">yes</td><td>Emulate and Simulate work; the other two explain why not</td></tr>
+          <tr><td>JIT capability probe</td><td class="yes">yes</td><td>Real <code>mmap</code> test at launch, reported in the console</td></tr>
+          <tr><td>Native code generation</td><td class="no">no</td><td>The probe is wired; the translator is not written</td></tr>
           <tr><td>Clipboard bridge</td><td class="no">no</td><td>Bytes go to the UART, not the pasteboard</td></tr>
           <tr><td><code>.utm</code> / <code>.qcow2</code> import</td><td class="no">no</td><td>No disk layer to import into</td></tr>
           <tr><td>Custom <code>.bin</code> boot image</td><td class="yes">yes</td><td>Loaded at <code>0x8000_0000</code>, up to 64 MB</td></tr>
@@ -94,7 +99,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.1.0 · MIT</span>
+  <span>iVM 0.2.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

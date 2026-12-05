@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap · iVM docs</title>
-<meta name="description" content="What comes after iVM 0.1.0: snapshots, a timer, the M extension, a virtio disk, an ARM64 engine, and the modes that depend on them.">
+<meta name="description" content="What iVM 0.2.0 shipped, and what comes next: snapshots, virtio-blk, an ARM64 engine and the remote console.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -26,54 +26,65 @@
 
     <h2 id="principles">How items get on this list</h2>
     <ul>
-      <li><strong>Verifiable.</strong> If CI cannot prove it, it is not done. The firmware self-test and the UI
-      test are the arbiters.</li>
+      <li><strong>Verifiable.</strong> If CI cannot prove it, it is not done. The firmware self-test, the unit
+      tests and the UI test are the arbiters.</li>
       <li><strong>No new entitlements.</strong> Anything that needs one is a different app with a different
       distribution story.</li>
       <li><strong>One engine at a time.</strong> A second engine lands behind <code>MachineSession</code>, not
       beside it.</li>
     </ul>
 
+    <h2 id="shipped">Shipped in 0.2.0</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Item</th><th>Proof</th></tr></thead>
+        <tbody>
+          <tr><td>M extension</td><td>Edge-case tests: divide by zero, <code>INT_MIN / -1</code>, signed and unsigned high multiply</td></tr>
+          <tr><td>Machine-mode CSRs and traps</td><td>An <code>ecall</code> reaches a handler and <code>mepc</code> points at the faulting instruction</td></tr>
+          <tr><td>Timer interrupt</td><td>A guest installs <code>mtvec</code>, enables <code>MTIE</code>, and is interrupted with <code>mcause = 0x8000_0007</code></td></tr>
+          <tr><td>Read-only disc</td><td>ISO 9660 and El Torito parsed from hand-built images; a guest reads sector 1 through the window</td></tr>
+          <tr><td>Modes</td><td>Emulate and Simulate start; Virtualise and Teleoperate refuse with a reason and a test asserts it</td></tr>
+          <tr><td>JIT probe</td><td>A real <code>mmap</code> with <code>PROT_EXEC</code>, reported in the console</td></tr>
+        </tbody>
+      </table>
+    </div>
+
     <h2 id="next">Next</h2>
 
     <h3 id="snapshots">1 · Snapshots</h3>
-    <p>Write registers and RAM to <code>Documents/iVM/&lt;uuid&gt;/state.bin</code>, restore on demand.</p>
+    <p>Write registers, CSRs and RAM to <code>Documents/iVM/&lt;uuid&gt;/state.bin</code>, restore on demand.</p>
     <p><strong>Done when:</strong> pause a booted machine, force-quit the app, relaunch, restore, and the console
     continues from the same prompt.</p>
-    <p>Why first: it is the only item that changes daily use, and the folder layout was designed for it.</p>
 
-    <h3 id="timer">2 · A timer and interrupts</h3>
-    <p>A memory-mapped <code>mtime</code> and a machine-timer interrupt, plus the trap CSRs to deliver it.</p>
-    <p><strong>Done when:</strong> a guest installs a trap handler and ticks ten times a second without polling.</p>
-    <p>Why second: nothing that resembles an operating system can run without pre-emption.</p>
-
-    <h3 id="m-extension">3 · The M extension</h3>
-    <p><code>MUL</code>, <code>MULH</code>, <code>MULHSU</code>, <code>MULHU</code>, <code>DIV</code>,
-    <code>DIVU</code>, <code>REM</code>, <code>REMU</code>, with the signed-overflow corner cases.</p>
-    <p><strong>Done when:</strong> the reference CPU and the Swift CPU agree on a table of edge cases, including
-    division by zero and <code>INT_MIN / -1</code>.</p>
-
-    <h3 id="interpreter">4 · A faster interpreter</h3>
-    <p>Pre-decoded instruction words, direct-threaded dispatch, registers in locals, a fast path for RAM reads.</p>
+    <h3 id="interpreter">2 · A measured interpreter</h3>
+    <p>Pre-decoded instruction words, direct-threaded dispatch, registers in locals, a fast path for RAM. The
+    groundwork a translator would build on.</p>
     <p><strong>Done when:</strong> there is a benchmark in the repository and the numbers are committed with it.
     No speedup gets claimed before that exists.</p>
 
+    <h3 id="virtio">3 · virtio-blk</h3>
+    <p>A writable block device and a raw disk image, so a guest can have a filesystem rather than a window.</p>
+    <p><strong>Done when:</strong> an RV32 kernel with a built-in initramfs mounts a virtio disk and writes a file
+    that survives a restart.</p>
+
+    <h3 id="teleoperate">4 · Teleoperate</h3>
+    <p>An outbound SSH or TCP serial transport feeding the existing console.</p>
+    <p><strong>Done when:</strong> the app attaches to a QEMU instance on a laptop and the key bar drives it.</p>
+
     <h2 id="later">Later</h2>
 
-    <h3 id="virtio">5 · virtio-blk</h3>
-    <p>A block device and a raw disk image, so a guest can have a filesystem.</p>
-    <p><strong>Done when:</strong> an RV32 Linux kernel with a built-in initramfs mounts a virtio disk and writes
-    a file that survives a restart.</p>
+    <h3 id="arm-engine">5 · An ARM64 engine</h3>
+    <p>The architecture the phone already speaks, and the one most images are built for. This is the item that
+    makes ISO boot meaningful.</p>
+    <p><strong>Done when:</strong> the same <code>MachineSession</code> drives it, CI boots a guest in it, and the
+    create flow stops disabling the second architecture row.</p>
 
-    <h3 id="arm-engine">6 · A second engine</h3>
-    <p>ARM64 first — it is the architecture the phone already speaks, and the one most images are built for.</p>
-    <p><strong>Done when:</strong> the same <code>MachineSession</code> drives it, the same CI test boots a guest,
-    and the create flow stops disabling the second architecture row.</p>
+    <h3 id="firmware">6 · Firmware</h3>
+    <p>UEFI or a minimal SBI plus a kernel loader, once there is an engine and a writable disk to load from.</p>
 
-    <h3 id="modes">7 · The other modes</h3>
-    <p><a href="engines.html#simulate">Simulate</a> is the cheap one: a user-mode shim for a single program, no
-    boot. <a href="engines.html#teleoperate">Teleoperate</a> is the other: an SSH or serial transport feeding the
-    existing console.</p>
+    <h3 id="translator">7 · A baseline translator</h3>
+    <p>Behind the existing JIT probe, with per-block fallback to the interpreter. Only worth building after the
+    interpreter has been measured.</p>
 
     <h2 id="never">Not on the list</h2>
     <div class="tablewrap">
@@ -81,8 +92,8 @@
         <thead><tr><th>Idea</th><th>Why not</th></tr></thead>
         <tbody>
           <tr><td>Virtualisation on iOS</td><td>No public hypervisor API. Not a matter of effort.</td></tr>
-          <tr><td>JIT by default</td><td>Needs an entitlement Apple does not grant. A runtime probe with an interpreter fallback is the honest version.</td></tr>
-          <tr><td>App Store release</td><td>Guideline 2.5.2. Would require removing the thing the app is for.</td></tr>
+          <tr><td>JIT by default</td><td>Needs an entitlement Apple does not grant. The probe and the labelled fallback are the honest version.</td></tr>
+          <tr><td>App Store release</td><td>Guideline 2.5.2. It would require removing the thing the app is for.</td></tr>
           <tr><td>Bundled model weights</td><td>Hundreds of megabytes to duplicate what the OS already provides on device.</td></tr>
         </tbody>
       </table>
@@ -104,7 +115,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.1.0 · MIT</span>
+  <span>iVM 0.2.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
