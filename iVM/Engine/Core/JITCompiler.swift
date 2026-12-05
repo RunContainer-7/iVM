@@ -430,7 +430,7 @@ struct ARM64BlockCompiler {
         var stubOffsets: [Int] = []
         for index in stubs.indices {
             stubOffsets.append(output.count)
-            materializeInto(&output, 0, stubs[index].pc)
+            Self.appendMaterialize(&output, 0, stubs[index].pc)
             if stubs[index].help {
                 output.append(ARM64.movz(9, 1))
                 output.append(ARM64.strW(9, 19, Self.flagOffset))
@@ -475,10 +475,12 @@ struct ARM64BlockCompiler {
     }
 
     private mutating func materialize(_ register: Int, _ value: UInt32) {
-        materializeInto(&body, register, value)
+        Self.appendMaterialize(&body, register, value)
     }
 
-    private mutating func materializeInto(_ output: inout [UInt32], _ register: Int, _ value: UInt32) {
+    /// Static so it can append to a local array without exclusivity clash on
+    /// `self` while the compiler is mutating.
+    private static func appendMaterialize(_ output: inout [UInt32], _ register: Int, _ value: UInt32) {
         output.append(ARM64.movz(register, UInt16(truncatingIfNeeded: value)))
         let high = UInt16(truncatingIfNeeded: value >> 16)
         if high != 0 {
