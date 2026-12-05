@@ -35,8 +35,8 @@
       <li><strong>The JIT is real.</strong> RV32IMA basic blocks are compiled to ARM64 at runtime and executed from
       executable memory: LUI/AUIPC, jumps, all branches, the integer ALU and shifts, the M-extension multiplies,
       and bounds-checked RAM loads and stores. CSRs, syscalls, division and MMIO hand back to the interpreter,
-      which remains the oracle. The probe now accepts any working mapping (plain RWX, MAP_JIT, or
-      <code>mprotect</code>) and can be re-checked after StikDebug enables JIT. <code>Config/iVM.entitlements</code>
+      which remains the oracle. The probe now proves it can write and execute a page (plain RWX, or
+      <code>mprotect</code> sealing) and can be re-checked after StikDebug enables JIT. <code>Config/iVM.entitlements</code>
       declares <code>get-task-allow</code> for sideloading.</li>
       <li><strong>Tests compare the engines.</strong> The demo firmware runs through both engines and must produce
       byte-identical output; arithmetic and RAM loads/stores are checked through generated code; the encodings are

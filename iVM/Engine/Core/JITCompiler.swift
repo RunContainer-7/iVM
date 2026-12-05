@@ -509,7 +509,10 @@ struct ARM64BlockCompiler {
         materialize(10, immediate)
         emit(ARM64.addReg32(11, 11, 10))
         emit(ARM64.subReg32(10, 11, 22))
-        emit(ARM64.subImm32(12, 20, UInt32(width - 1)))
+        // w12 = ramSize - width: the highest valid first byte for this access.
+        // Using width - 1 here lets an access start in the last bytes of RAM
+        // and run one byte past the buffer.
+        emit(ARM64.subImm32(12, 20, UInt32(width)))
         emit(ARM64.cmpReg32(10, 12))
         let help = stub(helpPC, help: true)
         branchToStub(help, condition: ARM64.hi)
@@ -627,11 +630,18 @@ final class JITEngine {
         let words = compiled.words
         let byteCount = words.count * 4
         guard byteCount <= pageSize else { return nil }
-        guard let page = JITSupport.mapExecutable(size: pageSize) else { return nil }
+        guard let code = JITSupport.allocateCodePage(size: pageSize) else { return nil }
+        let page = code.pointer
 
         let destination = page.assumingMemoryBound(to: UInt32.self)
         for (index, word) in words.enumerated() {
             destination[index] = word
+        }
+        // A page that needed sealing is read-only once sealed, so the code must
+        // be in it first; a plain RWX page needs nothing.
+        if code.needsSeal, !JITSupport.seal(page, size: pageSize) {
+            JITSupport.release(page, size: pageSize)
+            return nil
         }
 
         if cache.count >= Self.maxBlocks {

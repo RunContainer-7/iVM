@@ -210,6 +210,58 @@ final class JITCompilerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(machine.registerValue(12), 1, "the handler never ran")
     }
 
+    func testJITStopsAtTheEndOfRAM() throws {
+        // The last word fits: base + size - 4.
+        let lastWord = encode([
+            lui(5, 0x80001),
+            addi(5, 5, -4),
+            addi(6, 0, 7),
+            store(2, 6, 5, 0),
+            load(2, 7, 5, 0),
+            0x0000_0073,
+        ])
+        let tail = RV32Machine(image: lastWord, memoryBytes: 4096)
+        try XCTSkipUnless(tail.jitActive, "executable pages are refused on this host")
+        XCTAssertEqual(tail.runSlice(100), "Guest exited (ecall)")
+        XCTAssertEqual(tail.registerValue(7), 7)
+
+        // A word starting three bytes before the end does not.
+        let overrun = encode([
+            lui(5, 0x80001),
+            addi(5, 5, -3),
+            addi(6, 0, 7),
+            store(2, 6, 5, 0),
+            0x0000_0073,
+        ])
+        let wordPast = RV32Machine(image: overrun, memoryBytes: 4096)
+        let wordReason = wordPast.runSlice(100)
+        XCTAssertTrue(wordReason?.contains("Segmentation fault") == true, "got: \(wordReason ?? "nil")")
+
+        // And a byte exactly at the end does not either.
+        let bytePast = RV32Machine(image: encode([
+            lui(5, 0x80001),
+            addi(6, 0, 7),
+            store(0, 6, 5, 0),
+            0x0000_0073,
+        ]), memoryBytes: 4096)
+        let byteReason = bytePast.runSlice(100)
+        XCTAssertTrue(byteReason?.contains("Segmentation fault") == true, "got: \(byteReason ?? "nil")")
+    }
+
+    func testSealedReadWritePageExecutes() throws {
+        let size = 4096
+        guard let page = JITSupport.mapReadWrite(size: size) else {
+            throw XCTSkip("the host refused a read-write page")
+        }
+        defer { JITSupport.release(page, size: size) }
+
+        page.assumingMemoryBound(to: UInt32.self)[0] = ARM64.ret
+        XCTAssertTrue(JITSupport.seal(page, size: size), "mprotect to read-execute failed")
+
+        typealias Function = @convention(c) () -> Void
+        unsafeBitCast(page, to: Function.self)()
+    }
+
     // MARK: - Program encoding
 
     private func encode(_ words: [UInt32]) -> [UInt8] {

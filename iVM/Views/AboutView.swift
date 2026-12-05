@@ -39,7 +39,7 @@ struct AboutView: View {
                     )
                     section(
                         title: "Sideloading",
-                        body: "Grab the unsigned IPA from the GitHub Actions run, then install it with TrollStore, SideStore, AltStore or Sideloadly. Because nothing here needs a special entitlement, re-signing does not break the app."
+                        body: "Grab the unsigned IPA from the GitHub Actions run, then install it with TrollStore, SideStore, AltStore or Sideloadly. The interpreter needs no entitlement, so re-signing does not break the app; the ARM64 translator needs get-task-allow, which a development signature carries."
                     )
                     Text("Machines live in the app's Documents folder and are visible in the Files app.")
                         .font(.footnote)
@@ -90,7 +90,7 @@ struct AboutView: View {
         VStack(spacing: 0) {
             factRow("Machines", "\(library.machines.count)")
             Divider().padding(.leading, 16)
-            factRow("Engine", "RV32IMA · interpreter")
+            factRow("Engine", "RV32IMA interpreter + ARM64 translator")
             Divider().padding(.leading, 16)
             factRow("JIT", JITSupport.canCreateExecutableMemory ? "ARM64 blocks" : "off · no executable pages")
             Divider().padding(.leading, 16)

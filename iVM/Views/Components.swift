@@ -37,6 +37,8 @@ struct SpecChip: View {
                 .font(.system(size: 10, weight: .semibold))
             Text(text)
                 .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)

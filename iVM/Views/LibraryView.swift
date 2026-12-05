@@ -151,15 +151,17 @@ struct MachineCard: View {
             Divider().opacity(0.5)
 
             HStack(spacing: 8) {
-                SpecChip(systemImage: "cpu", text: machine.spec.architecture.title)
+                SpecChip(systemImage: "cpu", text: "RV32IMA")
                 SpecChip(systemImage: "memorychip", text: "\(machine.spec.memoryMB) MB")
                 SpecChip(systemImage: "speedometer", text: machine.spec.speed.title)
                 Spacer(minLength: 0)
-                Text(machine.provenance)
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
             }
+
+            Text(machine.provenance)
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
         .background(

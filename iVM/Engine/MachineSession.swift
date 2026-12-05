@@ -267,9 +267,20 @@ final class MachineSession: ObservableObject {
 
     func restart() {
         stop()
-        // Give the worker a moment to notice the flag before starting again.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
-            self?.start()
+        startWhenWorkerExits(attempts: 0)
+    }
+
+    /// `start()` refuses while the old worker is still alive. A slow slice can
+    /// outlive one fixed delay, so poll until it is really gone instead of
+    /// silently leaving the machine stopped.
+    private func startWhenWorkerExits(attempts: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self = self else { return }
+            if self.worker == nil {
+                self.start()
+            } else if attempts < 30 {
+                self.startWhenWorkerExits(attempts: attempts + 1)
+            }
         }
     }
 
