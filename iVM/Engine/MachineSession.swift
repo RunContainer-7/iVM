@@ -131,19 +131,17 @@ final class MachineSession: ObservableObject {
         // its bytes simply run as RISC-V.
         var image = bootImage() ?? []
         var discBoot: DiscBootEntry?
-        if image.isEmpty, spec.mode == .emulate, let fromDisc = discImage?.bootImage() {
+        // Only a machine that was told to boot its disc does so. Otherwise a
+        // missing boot.bin would silently start the attached disc while the
+        // library card still said "no boot image".
+        if image.isEmpty, spec.mode == .emulate, spec.bootSource == .disc,
+           let fromDisc = discImage?.bootImage() {
             image = fromDisc.bytes
             discBoot = fromDisc.entry
         }
 
         guard !image.isEmpty else {
-            state = .halted(spec.mode == .simulate
-                ? "Simulate mode needs a RISC-V program. Import a .bin image."
-                : (discImage == nil
-                    ? "This machine has no boot image."
-                    : (discImage?.info.bootable == true
-                        ? "This machine has no boot image, and the disc's boot catalog points outside the image file."
-                        : "This machine has no boot image and its disc has no boot catalog.")))
+            state = .halted(missingBootReason(discImage))
             return
         }
 
@@ -172,6 +170,20 @@ final class MachineSession: ObservableObject {
         thread.stackSize = 512 * 1024
         worker = thread
         thread.start()
+    }
+
+    /// Why the machine could not power on, in the terms the create sheet used.
+    private func missingBootReason(_ disc: DiscImage?) -> String {
+        if spec.mode == .simulate {
+            return "Simulate mode needs a RISC-V program. Import a .bin image."
+        }
+        guard spec.bootSource == .disc, let disc = disc else {
+            return "This machine has no boot image."
+        }
+        guard disc.info.bootable else {
+            return "This machine has no boot image and its disc has no boot catalog."
+        }
+        return "This machine has no boot image, and the disc's boot catalog points outside the image file."
     }
 
     func pause() {

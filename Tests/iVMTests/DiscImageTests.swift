@@ -18,7 +18,7 @@ final class DiscImageTests: XCTestCase {
     ///     17  El Torito boot record  → catalog at 19
     ///     18  root directory         → HELLO.TXT at 20
     ///     19  boot catalog
-    private func makeISO(bootProgram: [UInt32] = []) -> Data {
+    private func makeISO(bootProgram: [UInt32] = [], bootLBA: UInt32 = 20) -> Data {
         let sector = 2048
         var bytes = [UInt8](repeating: 0, count: 24 * sector)
 
@@ -97,10 +97,13 @@ final class DiscImageTests: XCTestCase {
         put16(0x7C0, at: entry + 2)
         let bootBytes = bootProgram.isEmpty ? 2048 : bootProgram.count * 4
         put16(UInt16((bootBytes + 511) / 512), at: entry + 6)
-        put32(20, at: entry + 8)
+        put32(bootLBA, at: entry + 8)
 
-        for (index, word) in bootProgram.enumerated() {
-            put32(word, at: 20 * sector + index * 4)
+        let imageStart = Int(bootLBA) * sector
+        if imageStart >= 0, imageStart + bootProgram.count * 4 <= bytes.count {
+            for (index, word) in bootProgram.enumerated() {
+                put32(word, at: imageStart + index * 4)
+            }
         }
 
         return Data(bytes)
@@ -170,6 +173,49 @@ final class DiscImageTests: XCTestCase {
 
         let first = UInt32(boot.bytes[0]) | UInt32(boot.bytes[1]) << 8 | UInt32(boot.bytes[2]) << 16 | UInt32(boot.bytes[3]) << 24
         XCTAssertEqual(first, program[0], "the boot image must start at its load LBA")
+    }
+
+    func testBootImageRejectsACatalogPastTheEnd() throws {
+        let disc = try DiscImage(data: makeISO(bootProgram: bootProgram(), bootLBA: 9999))
+        XCTAssertTrue(disc.info.bootable, "the catalog is still readable")
+        XCTAssertNil(disc.bootImage(), "an LBA past EOF is not an image")
+    }
+
+    /// The card said "no boot image", so the machine must not quietly boot the
+    /// disc it happens to have attached.
+    func testImageMachineWithAMissingBinDoesNotBootItsDisc() throws {
+        let iso = try DiscImage(data: makeISO(bootProgram: bootProgram()))
+        var spec = MachineSpec()
+        spec.mode = .emulate
+        spec.memoryMB = 32
+        spec.bootSource = .image
+
+        let session = MachineSession(spec: spec, bootImage: { nil }, disc: { iso })
+        session.start()
+        defer { session.stop() }
+
+        guard case .halted(let reason) = session.state else {
+            return XCTFail("expected a halt, got \(session.state)")
+        }
+        XCTAssertEqual(reason, "This machine has no boot image.")
+        XCTAssertFalse(session.console.text.contains("booting the El Torito image"), "it booted a medium the user did not choose")
+    }
+
+    func testOutOfRangeCatalogIsNamedNotBlamedOnAMissingCatalog() throws {
+        let iso = try DiscImage(data: makeISO(bootProgram: bootProgram(), bootLBA: 9999))
+        var spec = MachineSpec()
+        spec.mode = .emulate
+        spec.memoryMB = 32
+        spec.bootSource = .disc
+
+        let session = MachineSession(spec: spec, bootImage: { nil }, disc: { iso })
+        session.start()
+        defer { session.stop() }
+
+        guard case .halted(let reason) = session.state else {
+            return XCTFail("expected a halt, got \(session.state)")
+        }
+        XCTAssertTrue(reason.contains("outside the image file"), "unexpected reason: \(reason)")
     }
 
     func testDiscWithNoCatalogHasNoBootImage() throws {

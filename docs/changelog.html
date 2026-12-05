@@ -23,6 +23,18 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v026">0.2.6 — the machine obeys the choice on the card</h2>
+    <p><strong>Released 5 December 2026.</strong> Found by reading the seam, not the happy path.</p>
+    <ul>
+      <li><strong>A <code>.bin</code> machine with a missing image no longer boots an attached disc.</strong> The
+      session's disc fallback now requires <code>bootSource == .disc</code>; otherwise the card said “no boot image”
+      while the machine started the disc anyway. Two tests pin it: the wrong-medium case halts instead of booting,
+      and an out-of-range catalog gets its own reason.</li>
+      <li><strong>The firmware banner says RV32IMA</strong>, because that is what the CPU is.</li>
+      <li><strong>Halt reasons follow the create sheet</strong>: no image, a disc with no catalog, and a catalog that
+      points past the end of the file are three separate sentences, each documented and now each tested.</li>
+    </ul>
+
     <h2 id="v025">0.2.5 — the boot plan is tested, and the guide teaches it</h2>
     <p><strong>Released 5 December 2026.</strong> A release about the seam between the record and the engine.</p>
     <ul>
@@ -164,7 +176,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.5 · MIT</span>
+  <span>iVM 0.2.6 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

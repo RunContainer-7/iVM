@@ -1,6 +1,6 @@
 window.IVM_SEARCH = [
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.2.5 unsigned download" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.2.6 unsigned download" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },
 
   { t: "Sideloading with Sideloadly", s: "Install · Windows", u: "install.html#sideloadly", k: "windows itunes icloud usb apple id sign trust" },
@@ -54,7 +54,7 @@ window.IVM_SEARCH = [
 
   { t: "Roadmap", s: "Project · Roadmap", u: "roadmap.html", k: "next snapshots qemu virtio import utm bundles" },
 
-  { t: "What changed in 0.2.5", s: "Changelog", u: "changelog.html#v020", k: "release notes modes discs traps timer jit probe icon" },
+  { t: "What changed in 0.2.6", s: "Changelog", u: "changelog.html#v020", k: "release notes modes discs traps timer jit probe icon" },
   { t: "0.1.0 release notes", s: "Changelog", u: "changelog.html#v010", k: "first release rv32i console" },
 
   { t: "Attaching an ISO or disc image", s: "Machines · Discs", u: "machines.html#discs", k: "iso img cdrom iso9660 el torito read only" },

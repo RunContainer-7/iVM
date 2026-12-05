@@ -316,7 +316,7 @@ class Assembler:
 
 BANNER = (
     "\n"
-    "iVM core 0.2  \xc2\xb7  RISC-V RV32I\n"
+    "iVM core 0.2  \xc2\xb7  RISC-V RV32IMA\n"
     "a machine, not an emulator of one\n"
     "\n"
     "no JIT, no entitlements, just a CPU.\n"
