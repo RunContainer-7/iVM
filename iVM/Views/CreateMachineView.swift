@@ -145,11 +145,6 @@ struct CreateMachineView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 7) {
-                    SpecChip(systemImage: "memorychip", text: "\(memoryMB) MB")
-                    SpecChip(systemImage: "speedometer", text: speed.title)
-                    SpecChip(systemImage: "cpu", text: "RV32IMA")
-                }
             }
             Spacer(minLength: 0)
         }
@@ -178,17 +173,30 @@ struct CreateMachineView: View {
 
     // MARK: - Mode
 
+    /// Supported modes first. The two that cannot run are still shown, because
+    /// hiding them would hide the answer to "why not?", but they do not get to
+    /// push Emulate down the sheet.
+    private static let modeOrder: [MachineMode] = [.emulate, .simulate, .virtualise, .teleoperate]
+
     private var modeSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Mode")
 
             VStack(spacing: 0) {
-                ForEach(Array(MachineMode.allCases.indices), id: \.self) { index in
+                ForEach(Array(Self.modeOrder.indices), id: \.self) { index in
                     if index > 0 { Divider().padding(.leading, 56) }
-                    modeRow(MachineMode.allCases[index])
+                    modeRow(Self.modeOrder[index])
                 }
             }
             .cardSurface()
+        }
+    }
+
+    private func shortReason(_ candidate: MachineMode) -> String {
+        switch candidate {
+        case .virtualise: return "iOS has no hypervisor API."
+        case .teleoperate: return "Remote transport not built yet."
+        default: return candidate.detail
         }
     }
 
@@ -225,9 +233,10 @@ struct CreateMachineView: View {
                             .background(badgeColor(candidate).opacity(0.12), in: Capsule())
                     }
 
-                    Text(enabled ? candidate.detail : (candidate.unavailableReason ?? candidate.detail))
+                    Text(enabled ? candidate.detail : shortReason(candidate))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(enabled ? 3 : 1)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }

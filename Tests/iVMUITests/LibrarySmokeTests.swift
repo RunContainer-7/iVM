@@ -61,6 +61,26 @@ final class LibrarySmokeTests: XCTestCase {
         attach("echo")
     }
 
+    /// The document route, driven through the same queue the scene uses. A UI
+    /// test cannot tap a file in Files, but it can hand the app the URL.
+    func testFileOpenRouteShowsTheCreateSheet() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-IVMOpenURL", "file:///tmp/ivm-missing-disc.iso"]
+        app.launch()
+
+        XCTAssertTrue(
+            app.navigationBars["New Machine"].waitForExistence(timeout: 10),
+            "the opened file never reached the create sheet"
+        )
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "could not be read as a disc image"))
+                .firstMatch.waitForExistence(timeout: 5),
+            "the sheet did not report the unreadable file"
+        )
+        attach("open-route")
+        app.buttons["Cancel"].tap()
+    }
+
     /// The info button used to be the one screen nothing opened: a crash there
     /// would never show up in the create flow.
     func testAboutSheetOpens() {

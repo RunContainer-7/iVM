@@ -143,7 +143,7 @@ final class MachineSession: ObservableObject {
     func recheckJIT() {
         JITSupport.refresh()
         guard spec.mode == .emulate || spec.mode == .simulate else { return }
-        if machine?.jitActive == true {
+        if machine?.jitHasRun == true {
             engineKind = .jit
         } else {
             engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
@@ -201,8 +201,10 @@ final class MachineSession: ObservableObject {
         if spec.mode == .simulate {
             engineKind = .simulate
         } else if machine.jitActive {
-            engineKind = .jit
-            engineNote = "RISC-V blocks are translated to ARM64 in executable memory and run directly; CSRs, syscalls and non-RAM accesses hand back to the interpreter."
+            // Do not claim JIT until a translated block has actually run. The
+            // strip flips in the worker below on the first block.
+            engineKind = .interpreter(jitCapable: true)
+            engineNote = "Executable pages are available. The first translated block switches this machine to the ARM64 translator; until then the interpreter runs."
         } else {
             engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
             engineNote = JITSupport.engineDetail
@@ -342,6 +344,7 @@ final class MachineSession: ObservableObject {
         var printed = false
         var lastOutput = Date()
         var reportedJITFailure = false
+        var reportedJITStart = false
 
         while true {
             lock.lock()
@@ -367,6 +370,15 @@ final class MachineSession: ObservableObject {
             }
 
             let halt = machine.runSlice(speed.instructionSlice)
+
+            if startedWithJIT, !reportedJITStart, machine.jitHasRun {
+                reportedJITStart = true
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.state.isRunning else { return }
+                    self.engineKind = .jit
+                    self.engineNote = "RISC-V blocks are translated to ARM64 in executable memory and run directly; CSRs, syscalls and non-RAM accesses hand back to the interpreter."
+                }
+            }
 
             // The probe can pass and a later page mapping still fail (memory
             // pressure, a hardened runtime). Stop claiming JIT the moment the

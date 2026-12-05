@@ -85,6 +85,10 @@ final class RV32Machine {
     /// claiming JIT instead of lying about the engine.
     var jitActive: Bool { jitEngine?.usable == true }
 
+    /// Set once a translated block has actually run. The console waits for
+    /// this before it says JIT: a mapping is not the same as execution.
+    private(set) var jitHasRun = false
+
     var discInfo: DiscInfo? { disc?.info }
 
     // MARK: - Console plumbing
@@ -613,6 +617,7 @@ final class RV32Machine {
                 for index in 1..<32 { registers[index] = jitState[index] }
                 registers[0] = 0
                 help = jitState[32] == 1
+                jitHasRun = true
                 pc = next
                 cycles &+= UInt64(block.instructionCount)
                 mtime &+= UInt64(block.instructionCount)

@@ -28,7 +28,8 @@
     <ul>
       <li><strong>ISO taps have a handler again.</strong> The disc document type now claims the system's
       <code>public.iso-image</code> and <code>public.disk-image</code> types, keeps <code>.iso</code> and
-      <code>.img</code> as explicit extensions, and is owned by iVM. The open URL is delivered at the scene root
+      <code>.img</code> as explicit extensions, and ranks as a default handler. A small exported type gives
+      <code>.img</code> a concrete owner, because the system's disk-image type is abstract. The open URL is delivered at the scene root
       and queued, so a tap that arrives before the library is on screen (or while another sheet is up) is not
       dropped.</li>
       <li><strong>About cannot crash on a probe.</strong> Tapping the info button used to build the About sheet,

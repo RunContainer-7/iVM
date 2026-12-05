@@ -19,12 +19,22 @@ final class DocumentTypesTests: XCTestCase {
         let contentTypes = disc["LSItemContentTypes"] as? [String] ?? []
         XCTAssertTrue(contentTypes.contains("public.iso-image"), "ISO images are not claimed")
         XCTAssertTrue(contentTypes.contains("public.disk-image"), "disk images are not claimed")
+        XCTAssertTrue(contentTypes.contains("com.compuxter.ivm.disc"), "the .img type is not claimed")
 
         let extensions = disc["CFBundleTypeExtensions"] as? [String] ?? []
         XCTAssertTrue(extensions.contains("iso"), "the .iso extension is missing")
         XCTAssertTrue(extensions.contains("img"), "the .img extension is missing")
 
-        XCTAssertEqual(disc["LSHandlerRank"] as? String, "Owner")
+        XCTAssertEqual(disc["LSHandlerRank"] as? String, "Default")
+
+        // The custom type is what gives .img a concrete owner; public.disk-image
+        // is abstract and does not carry an extension tag of its own.
+        let utis = info["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
+        let img = utis.first { ($0["UTTypeIdentifier"] as? String) == "com.compuxter.ivm.disc" }
+        guard let img = img else { return XCTFail("the .img UTI is not exported") }
+        XCTAssertTrue((img["UTTypeConformsTo"] as? [String] ?? []).contains("public.disk-image"))
+        let tags = img["UTTypeTagSpecification"] as? [String: Any] ?? [:]
+        XCTAssertTrue((tags["public.filename-extension"] as? [String] ?? []).contains("img"))
     }
 
     func testRiscvProgramsAreDeclared() {

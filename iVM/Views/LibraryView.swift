@@ -21,6 +21,8 @@ struct LibraryView: View {
     }
 
     @State private var sheet: Sheet?
+    /// Makes a delayed presentation drop out if a newer file arrives first.
+    @State private var openToken = 0
 
     var body: some View {
         NavigationStack {
@@ -114,11 +116,14 @@ struct LibraryView: View {
     /// SwiftUI will not present a second sheet on top of one that is still
     /// dismissing, so an ISO tapped with Settings open waits one beat.
     private func present(file url: URL) {
+        openToken += 1
+        let token = openToken
         if sheet == nil {
             sheet = .create(url)
         } else {
             sheet = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                guard openToken == token else { return }
                 sheet = .create(url)
             }
         }
