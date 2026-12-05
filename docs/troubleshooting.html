@@ -52,11 +52,11 @@
       <table>
         <thead><tr><th>Reason</th><th>Meaning</th><th>Fix</th></tr></thead>
         <tbody>
-          <tr><td><code>This machine has no boot image.</code></td><td>Created without demo firmware and never imported a <code>.bin</code></td><td>Import an image, or create a new machine with the demo firmware</td></tr>
-          <tr><td><code>This machine has no boot image.</code></td><td>No <code>.bin</code>, no demo firmware, and no disc</td><td>Attach a disc or import an image</td></tr>
-          <tr><td><code>…its disc has no boot catalog.</code></td><td>The disc is attached but has no El Torito entry to start from</td><td>Attach a bootable disc, or import a <code>.bin</code></td></tr>
+          <tr><td><code>This machine has no boot image.</code></td><td>Created without demo firmware and never imported a boot image</td><td>Import an image, or create a new machine with the demo firmware</td></tr>
+          <tr><td><code>This machine has no boot image.</code></td><td>No boot image, no demo firmware, and no disc</td><td>Attach a disc or import an image</td></tr>
+          <tr><td><code>…its disc has no boot catalog.</code></td><td>The disc is attached but has no El Torito entry to start from</td><td>Attach a bootable disc, or import a <code>.bin</code> or ELF</td></tr>
           <tr><td><code>…boot catalog points outside the image file.</code></td><td>The catalog names a load address past the end of the file</td><td>The image is truncated; re-download it</td></tr>
-          <tr><td><code>The disc's boot image ran for 30 seconds before printing anything…</code></td><td>The image is silent, which is indistinguishable from a hang; El Torito cannot name its architecture</td><td>Attach a disc built for RV32IMA, or import a <code>.bin</code></td></tr>
+          <tr><td><code>The disc's boot image ran for 30 seconds before printing anything…</code></td><td>The image is silent, which is indistinguishable from a hang; El Torito cannot name its architecture</td><td>Attach a disc built for RV32IMA, or import a <code>.bin</code> or ELF</td></tr>
           <tr><td><code>Tapping the info button closed the app.</code></td><td>About asked for executable memory while the sheet was built; a device that maps the page but faults on the first call could crash there</td><td>Update to 0.3.2: About reads only a cached answer, and the probe no longer jumps into generated code</td></tr>
           <tr><td><code>I tapped an ISO and nothing happened.</code></td><td>Builds before 0.3.1 declared no document type, so Files had no app to open it with</td><td>Update to 0.3.2, then tap the ISO and choose iVM; or Share → iVM</td></tr>
           <tr><td><code>The engine strip says (no JIT).</code></td><td>The kernel refused executable pages: the signature lacks get-task-allow, or no JIT enabler attached</td><td>Sign with a development certificate, enable JIT in StikDebug, then tap the strip → Check again and restart</td></tr>

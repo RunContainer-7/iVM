@@ -28,8 +28,10 @@ final class BootImageTests: XCTestCase {
 
         XCTAssertEqual(flat.count, program.count + 16, "the .bss tail was not reserved")
         XCTAssertEqual(Array(flat.prefix(program.count)), program)
+        XCTAssertEqual(Array(flat.suffix(16)), [UInt8](repeating: 0, count: 16), "the .bss tail is not zero")
 
         let machine = RV32Machine(image: flat, memoryBytes: 4096, enableJIT: false)
+        XCTAssertEqual(machine.stackPointer, 0x8000_1000, "a fresh machine does not start with a stack at the top of RAM")
         XCTAssertEqual(machine.step(reasonFor: 100), "Guest exited (ecall)")
         XCTAssertEqual(String(decoding: machine.takeOutput(), as: UTF8.self), "hi\n")
     }
@@ -62,6 +64,42 @@ final class BootImageTests: XCTestCase {
         }
     }
 
+    func testRejectsAnELFWithoutBytesAtTheEntryPoint() {
+        // The entry is right, but the only loadable segment starts later, so
+        // booting would execute zeros.
+        let elf = makeELF(program: [0x73, 0x00, 0x00, 0x00], segmentAddress: BootImage.ramBase + 0x100)
+        XCTAssertThrowsError(try BootImage.flatImage(from: elf)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("entry point"), "got: \(error.localizedDescription)")
+        }
+    }
+
+    func testRejectsCompressedInstructions() {
+        let elf = makeELF(program: [0x73, 0x00, 0x00, 0x00], flags: 0x1)
+        XCTAssertThrowsError(try BootImage.flatImage(from: elf)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("compressed"), "got: \(error.localizedDescription)")
+        }
+    }
+
+    func testRejectsAHardwareFloatABI() {
+        let elf = makeELF(program: [0x73, 0x00, 0x00, 0x00], flags: 0x4)
+        XCTAssertThrowsError(try BootImage.flatImage(from: elf)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("floating-point"), "got: \(error.localizedDescription)")
+        }
+    }
+
+    func testFlattensTwoSegments() throws {
+        let code: [UInt8] = [0x73, 0x00, 0x00, 0x00]
+        let data: [UInt8] = [1, 2, 3, 4]
+        let elf = makeELF(program: code, secondSegment: data)
+        let flat = try BootImage.flatImage(from: elf)
+
+        XCTAssertEqual(flat.count, 0x1004, "the gap between segments was not preserved")
+        XCTAssertEqual(Array(flat[0..<code.count]), code)
+        XCTAssertEqual(Array(flat[0x1000..<0x1004]), data)
+        XCTAssertEqual(flat[code.count..<0x1000].count, 0x1000 - code.count)
+        XCTAssertTrue(flat[code.count..<0x1000].allSatisfy { $0 == 0 }, "the gap was not zeroed")
+    }
+
     // MARK: - ELF32 builder
 
     private func makeELF(
@@ -70,9 +108,12 @@ final class BootImageTests: XCTestCase {
         type: UInt16 = 2,
         machine: UInt16 = 243,
         entry: UInt32 = 0x8000_0000,
-        segmentAddress: UInt32 = 0x8000_0000
+        segmentAddress: UInt32 = 0x8000_0000,
+        flags: UInt32 = 0,
+        secondSegment: [UInt8]? = nil
     ) -> Data {
-        let programOffset = 52 + 32
+        let headerCount = secondSegment == nil ? 1 : 2
+        let programOffset = 52 + 32 * headerCount
         let memory = UInt32(memoryBytes ?? program.count)
         var data = Data()
 
@@ -85,10 +126,10 @@ final class BootImageTests: XCTestCase {
         append(entry, to: &data)
         append(UInt32(52), to: &data)                 // e_phoff
         append(UInt32(0), to: &data)                  // e_shoff
-        append(UInt32(0), to: &data)                  // e_flags
+        append(flags, to: &data)                      // e_flags
         append(UInt16(52), to: &data)                 // e_ehsize
         append(UInt16(32), to: &data)                 // e_phentsize
-        append(UInt16(1), to: &data)                  // e_phnum
+        append(UInt16(headerCount), to: &data)        // e_phnum
         append(UInt16(0), to: &data)                  // e_shentsize
         append(UInt16(0), to: &data)                  // e_shnum
         append(UInt16(0), to: &data)                  // e_shstrndx
@@ -102,7 +143,21 @@ final class BootImageTests: XCTestCase {
         append(UInt32(7), to: &data)                  // R | W | X
         append(UInt32(4), to: &data)
 
+        if let secondSegment = secondSegment {
+            append(UInt32(1), to: &data)              // PT_LOAD
+            append(UInt32(programOffset + program.count), to: &data)
+            append(UInt32(0x8000_1000), to: &data)
+            append(UInt32(0x8000_1000), to: &data)
+            append(UInt32(secondSegment.count), to: &data)
+            append(UInt32(secondSegment.count), to: &data)
+            append(UInt32(6), to: &data)              // R | W
+            append(UInt32(4), to: &data)
+        }
+
         data.append(contentsOf: program)
+        if let secondSegment = secondSegment {
+            data.append(contentsOf: secondSegment)
+        }
         return data
     }
 

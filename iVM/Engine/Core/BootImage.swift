@@ -9,7 +9,8 @@ import Foundation
 /// executable linked at the RAM base is accepted: iVM has no dynamic loader,
 /// no MMU and no way to honour a different entry point.
 enum BootImage {
-    static let ramBase: UInt32 = 0x8000_0000
+    /// One owner for the address both the loader and the CPU call home.
+    static let ramBase = RV32Machine.ramBase
     static let maximumBytes = 64 * 1024 * 1024
 
     static func flatImage(from data: Data) throws -> [UInt8] {
@@ -45,6 +46,17 @@ enum BootImage {
         let machine = reader.u16(18) ?? 0
         guard machine == 243 else {
             throw BootImageError.elf("it is built for machine \(machine), not RISC-V (243). iVM executes RV32IMA only.")
+        }
+
+        let flags = reader.u32(36) ?? 0
+        guard flags & 0x1 == 0 else {
+            throw BootImageError.elf("it uses compressed instructions (RVC). Build with -march=rv32ima; iVM decodes 32-bit RV32IMA only.")
+        }
+        guard flags & 0x8 == 0 else {
+            throw BootImageError.elf("it targets RV32E. Build with -march=rv32ima -mabi=ilp32.")
+        }
+        guard flags & 0x6 == 0 else {
+            throw BootImageError.elf("it uses a hardware floating-point ABI. Build with -march=rv32ima -mabi=ilp32 (soft float).")
         }
 
         let entry = reader.u32(24) ?? 0
@@ -101,6 +113,12 @@ enum BootImage {
             segments.append(Segment(offset: offset, address: address, fileBytes: fileBytes, memoryBytes: memoryBytes))
         }
 
+        guard segments.contains(where: {
+            $0.address <= ramBase && UInt64($0.address) + UInt64($0.fileBytes) >= UInt64(ramBase) + 4
+        }) else {
+            throw BootImageError.elf("it has no file bytes at the entry point 0x8000_0000. The first instruction must be loaded there.")
+        }
+
         guard let highest = segments.map({ UInt64($0.address) + UInt64($0.memoryBytes) }).max(),
               highest > UInt64(ramBase) else {
             throw BootImageError.elf("it has no loadable data")
@@ -117,6 +135,26 @@ enum BootImage {
             image.replaceSubrange(destination ..< destination + segment.fileBytes, with: bytes)
         }
         return image
+    }
+}
+
+enum BootImageError: LocalizedError {
+    case empty
+    case tooLarge
+    case elf(String)
+    case largerThanRAM(imageMB: Int, ramMB: Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .empty:
+            return "That file is empty."
+        case .tooLarge:
+            return "That image is larger than 64 MB."
+        case .elf(let reason):
+            return "That ELF cannot boot here: \(reason)"
+        case .largerThanRAM(let imageMB, let ramMB):
+            return "That image needs \(imageMB) MB but this machine has \(ramMB) MB of RAM. Give the machine more memory and try again."
+        }
     }
 }
 

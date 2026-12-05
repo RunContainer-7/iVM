@@ -111,7 +111,8 @@
     <code>PT_LOAD</code> segments are copied, gaps and <code>.bss</code> are zeroed, and the result is the image
     iVM runs. A PIE, a 64-bit ELF, another architecture, or an entry point anywhere other than
     <code>0x8000_0000</code> is rejected with the reason instead of being executed as garbage. Tapping an
-    <code>.elf</code> or <code>.bin</code> in Files opens iVM the same way a disc does.</p>
+    <code>.elf</code> and <code>.bin</code> are both declared for Files, so it can offer iVM when you tap one
+    (Share → iVM is the fallback if Files only shows Quick Look; this association is new).</p>
 
     <p>The machine contract, before you write a line of linker script:</p>
     <div class="tablewrap">

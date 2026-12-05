@@ -362,7 +362,7 @@ struct CreateMachineView: View {
                     }
 
                     bootRow(
-                        title: importedURL?.lastPathComponent ?? "Import a .bin image",
+                        title: importedURL?.lastPathComponent ?? "Import a .bin or ELF",
                         detail: importedURL == nil
                             ? (mode == .simulate ? "A RISC-V program using ecall" : "A flat .bin or ELF32 RISC-V build at 0x8000_0000")
                             : "Copied into this machine's folder",

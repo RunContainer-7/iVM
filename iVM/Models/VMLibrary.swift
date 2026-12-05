@@ -97,7 +97,8 @@ final class VMLibrary: ObservableObject {
         save()
     }
 
-    /// Copies a user-supplied `.bin` into the machine's folder.
+    /// Copies a user-supplied boot image into the machine's folder, flattening
+    /// an ELF first and refusing one that cannot fit the machine's RAM.
     ///
     /// Called from the create flow, where the file is still outside the app
     /// sandbox, so the security scope has to be opened around the copy.
@@ -110,7 +111,12 @@ final class VMLibrary: ObservableObject {
         // here, so the engine always boots bytes at 0x8000_0000.
         let image = try BootImage.flatImage(from: data)
         guard !image.isEmpty else { throw BootImageError.empty }
-        guard image.count <= BootImage.maximumBytes else { throw BootImageError.tooLarge }
+        guard image.count <= machine.spec.memoryBytes else {
+            throw BootImageError.largerThanRAM(
+                imageMB: (image.count + 1024 * 1024 - 1) / (1024 * 1024),
+                ramMB: machine.spec.memoryMB
+            )
+        }
         try Data(image).write(to: machine.bootImageURL, options: .atomic)
     }
 
@@ -144,20 +150,6 @@ final class VMLibrary: ObservableObject {
     /// The iVM folder, exposed so machines can be inspected over the Files app
     /// (the app declares `UIFileSharingEnabled`).
     var storageRoot: URL { root }
-}
-
-enum BootImageError: LocalizedError {
-    case empty
-    case tooLarge
-    case elf(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .empty: return "That file is empty."
-        case .tooLarge: return "That image is larger than 64 MB."
-        case .elf(let reason): return "That ELF cannot boot here: \(reason)"
-        }
-    }
 }
 
 enum DiscImportError: LocalizedError {

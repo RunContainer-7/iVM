@@ -75,10 +75,18 @@ final class RV32Machine {
             ram.replaceSubrange(0..<count, with: image[0..<count])
         }
         self.disc = disc
+        // Boot ROM convention, and what the docs promise: a fresh machine has
+        // a stack at the top of RAM, 16-byte aligned. The image may still set
+        // its own before pushing anything.
+        stackPointer = (Self.ramBase &+ UInt32(size)) & ~0xF
+        registers[2] = stackPointer
         if enableJIT {
             jitEngine = JITEngine()
         }
     }
+
+    /// The initial stack pointer, readable so the boot contract can be tested.
+    private(set) var stackPointer: UInt32 = 0
 
     /// True while guest blocks are translated to ARM64 on this process. A
     /// mapping failure after the probe clears it, so the console can stop
