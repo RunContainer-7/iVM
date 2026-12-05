@@ -179,7 +179,7 @@ final class JITCompilerTests: XCTestCase {
 
         XCTAssertEqual(machine.runSlice(100), "Guest exited (ecall)")
         XCTAssertEqual(machine.registerValue(10), 7, "jalr must jump to its target")
-        XCTAssertEqual(machine.registerValue(1), 12, "jalr must write pc + 4")
+        XCTAssertEqual(machine.registerValue(1), RV32Machine.ramBase + 12, "jalr must write pc + 4")
     }
 
     func testJITTimerInterruptSurvivesTranslation() throws {
