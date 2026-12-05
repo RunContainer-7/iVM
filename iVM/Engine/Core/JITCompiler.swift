@@ -425,6 +425,9 @@ struct ARM64BlockCompiler {
             ARM64.movReg64(21, 2),
             ARM64.movz(22, 0x8000, shift: 16)
         ]
+        // Branch sites are recorded in body coordinates; everything below is
+        // laid out in output coordinates. The prologue shifts the two apart.
+        let bodyOffset = output.count
         output.append(contentsOf: body)
 
         var stubOffsets: [Int] = []
@@ -445,15 +448,16 @@ struct ARM64BlockCompiler {
         output.append(ARM64.ret)
 
         for site in branchSites {
-            let delta = stubOffsets[site.stub] - site.index
-            output[site.index] = site.condition.map { ARM64.bCond($0, delta) } ?? ARM64.b(delta)
+            let delta = stubOffsets[site.stub] - (site.index + bodyOffset)
+            output[site.index + bodyOffset] = site.condition.map { ARM64.bCond($0, delta) } ?? ARM64.b(delta)
         }
         for stub in stubs {
             let delta = epilogue - stub.branch
             output[stub.branch] = ARM64.b(delta)
         }
         for site in epilogueSites {
-            output[site] = ARM64.b(epilogue - site)
+            let index = site + bodyOffset
+            output[index] = ARM64.b(epilogue - index)
         }
 
         return (output, instructionCount)
