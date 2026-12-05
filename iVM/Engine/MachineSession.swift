@@ -252,7 +252,7 @@ final class MachineSession: ObservableObject {
             lines[0] += " · \(fileCount) file\(fileCount == 1 ? "" : "s")"
         }
         if let entry = booting {
-            lines.append("[disc] booting the El Torito image: \(entry.platform), \(imageBytes) bytes, loaded at 0x8000_0000.")
+            lines.append("[disc] booting the El Torito image: \(imageBytes) bytes, loaded at 0x8000_0000.")
             lines.append("[disc] the catalog cannot say which architecture this image is for, so it runs as RISC-V; if nothing appears within \(Int(quietLimit)) seconds the session stops it.")
         } else if disc.info.bootable {
             let platforms = Set(disc.info.bootEntries.map { $0.platform })
@@ -287,6 +287,8 @@ final class MachineSession: ObservableObject {
                 break
             }
             if shouldPause {
+                // Paused time is not silence: the guest is not running.
+                lastOutput = Date()
                 Thread.sleep(forTimeInterval: 0.02)
                 continue
             }
@@ -319,7 +321,7 @@ final class MachineSession: ObservableObject {
             // indistinguishable from a hang, and the catalog cannot tell us
             // whether it is code for this CPU. Stop it and say why.
             if discBoot, !printed, Date().timeIntervalSince(lastOutput) > quietLimit {
-                reason = "The disc's boot image has run for \(Int(quietLimit)) seconds without printing anything. It may not be code for this engine — Stop and try another medium."
+                reason = "The disc's boot image ran for \(Int(quietLimit)) seconds before printing anything. It may not be code for this engine — Stop and try another medium."
                 break
             }
             if incoming.isEmpty {

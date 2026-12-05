@@ -124,7 +124,7 @@
         <thead><tr><th>Disc</th><th>Console says</th><th>Guest can</th></tr></thead>
         <tbody>
           <tr><td>ISO 9660 with an RV32 El Torito image</td><td>“booting the El Torito image”, platform and byte count</td><td>Execute it — the disc is the boot medium</td></tr>
-          <tr><td>ISO 9660 with a boot entry</td><td>“booting the El Torito image”, byte count, and that a silent image is stopped after 30 seconds</td><td>Execute it as RISC-V; read every sector</td></tr>
+          <tr><td>ISO 9660 with a boot entry</td><td>“booting the El Torito image”, byte count, and that an image with no first output within 30 seconds is stopped</td><td>Execute it as RISC-V; read every sector</td></tr>
           <tr><td>ISO 9660, no boot catalog</td><td>Volume label, sector count, no boot catalog</td><td>Read every sector</td></tr>
           <tr><td>Raw <code>.img</code></td><td>Size, 512-byte sectors</td><td>Read every sector</td></tr>
         </tbody>
@@ -170,7 +170,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.8 · MIT</span>
+  <span>iVM 0.2.9 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

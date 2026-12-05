@@ -23,6 +23,19 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v029">0.2.9 — pause is not silence</h2>
+    <p><strong>Released 5 December 2026.</strong> Two things the 30-second guard got wrong.</p>
+    <ul>
+      <li><strong>Pausing a disc boot no longer counts against it.</strong> The silence clock was wall-clock time,
+      so pause a disc boot for half a minute, resume, and it halted instantly with “ran for 30 seconds”. Paused
+      time is now excluded.</li>
+      <li><strong>The banner stopped naming a platform it cannot know.</strong> It printed “booting the El Torito
+      image: x86” and then said the catalog cannot say which architecture the image is for. It now reports only the
+      byte count.</li>
+      <li>The guard is documented as what it is: no output <em>before the first print</em>, not a general stall
+      detector — a guest that prints and then computes is left alone.</li>
+    </ul>
+
     <h2 id="v028">0.2.8 — the disc path works for files people actually pick</h2>
     <p><strong>Released 5 December 2026.</strong> 0.2.7's attach-time check read the file outside the document
     picker's security scope, so it failed silently and the disc-boot choice never appeared. This release makes the
@@ -206,7 +219,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.8 · MIT</span>
+  <span>iVM 0.2.9 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
