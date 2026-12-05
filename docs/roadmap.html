@@ -82,9 +82,16 @@
     <h3 id="firmware">6 · Firmware</h3>
     <p>UEFI or a minimal SBI plus a kernel loader, once there is an engine and a writable disk to load from.</p>
 
-    <h3 id="translator">7 · A baseline translator</h3>
-    <p>Behind the existing JIT probe, with per-block fallback to the interpreter. Only worth building after the
-    interpreter has been measured.</p>
+    <h3 id="wasm">7 · A WASM engine in a WKWebView</h3>
+    <p>The only entitlement-free route to compiled guest code on iOS: WebKit JIT-compiles WebAssembly in its own
+    process. Compile the core to WASM, keep guest RAM in <code>WebAssembly.Memory</code>, and drive it behind
+    <code>MachineSession</code>.</p>
+    <p><strong>Done when:</strong> a benchmark in the repository shows the same firmware running measurably faster
+    than the interpreter, on the same device, with byte-identical output.</p>
+
+    <h3 id="translator">8 · A baseline ARM64 translator</h3>
+    <p>Behind the existing JIT probe, with per-block fallback, for the builds where executable pages are granted.
+    Only worth building after the interpreter has been measured.</p>
 
     <h2 id="never">Not on the list</h2>
     <div class="tablewrap">

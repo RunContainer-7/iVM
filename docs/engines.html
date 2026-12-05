@@ -70,6 +70,17 @@
     All of it works on a stock, unentitled app — and all of it is measurable, which is the only way a speedup claim
     should be made.</p>
 
+    <h3>The one entitlement-free JIT on iOS</h3>
+    <p>There is a second route, and it is the only one that reaches real just-in-time compilation on a stock
+    iPhone: WebKit. A <code>WKWebView</code> runs its JavaScript and WebAssembly engine in a separate, entitled
+    process, so WASM there is JIT-compiled even though the app itself may not create executable pages.</p>
+    <p>That makes a concrete plan: compile this RV32IMA core to WebAssembly, keep guest RAM in a
+    <code>WebAssembly.Memory</code>, and bridge the console over <code>WKScriptMessageHandler</code>. The
+    interpreter stays as the fallback and the oracle; the WASM engine becomes an accelerator behind the same
+    <code>MachineSession</code> seam. It is a multi-week change — a second toolchain, a message protocol and a
+    benchmark — which is why 0.2.x does not claim it. It is written down because “JIT on iOS” has exactly two
+    honest answers: an entitlement Apple does not grant, or WebKit doing the compiling.</p>
+
     <h2 id="modes">The four modes</h2>
     <p>A mode is a promise about how faithfully you are reproducing a machine. They are not four skins on one
     engine; they are four different engineering trades.</p>

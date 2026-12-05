@@ -25,6 +25,7 @@ window.IVM_SEARCH = [
   { t: "Memory settings", s: "Machines · Memory", u: "machines.html#memory", k: "32 512 mb ram allocation" },
 
   { t: "Engines: interpreter vs JIT", s: "Engines · JIT", u: "engines.html#jit-probe", k: "jit dynamic-codesigning entitlement faster block cache" },
+  { t: "The one entitlement-free JIT: WASM in WebKit", s: "Engines · JIT", u: "engines.html#jit-probe", k: "wasm webkit wkwebview webassembly compiled translator plan" },
   { t: "Virtualise mode", s: "Engines · Modes", u: "engines.html#virtualise", k: "hypervisor hypervisor.framework mac only greyed out" },
   { t: "Emulate mode", s: "Engines · Modes", u: "engines.html#emulate", k: "full system emulation recommended" },
   { t: "Simulate mode", s: "Engines · Modes", u: "engines.html#simulate", k: "user mode syscall shim instant boot" },
