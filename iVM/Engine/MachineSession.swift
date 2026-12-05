@@ -143,7 +143,7 @@ final class MachineSession: ObservableObject {
     func recheckJIT() {
         JITSupport.refresh()
         guard spec.mode == .emulate || spec.mode == .simulate else { return }
-        if machine?.jitHasRun == true {
+        if machine?.jitActive == true, machine?.jitHasRun == true {
             engineKind = .jit
         } else {
             engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)

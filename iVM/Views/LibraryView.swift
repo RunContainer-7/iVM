@@ -21,8 +21,9 @@ struct LibraryView: View {
     }
 
     @State private var sheet: Sheet?
-    /// Makes a delayed presentation drop out if a newer file arrives first.
-    @State private var openToken = 0
+    /// The newest file that arrived while another sheet was up. Presenting it
+    /// waits for the real dismissal instead of guessing a delay.
+    @State private var queuedFile: URL?
 
     var body: some View {
         NavigationStack {
@@ -91,7 +92,11 @@ struct LibraryView: View {
                     .accessibilityLabel("New machine")
                 }
             }
-            .sheet(item: $sheet) { destination in
+            .sheet(item: $sheet, onDismiss: {
+                guard let queued = queuedFile else { return }
+                queuedFile = nil
+                sheet = .create(queued)
+            }) { destination in
                 switch destination {
                 case .create(let file):
                     CreateMachineView(initialFile: file)
@@ -116,16 +121,13 @@ struct LibraryView: View {
     /// SwiftUI will not present a second sheet on top of one that is still
     /// dismissing, so an ISO tapped with Settings open waits one beat.
     private func present(file url: URL) {
-        openToken += 1
-        let token = openToken
         if sheet == nil {
+            queuedFile = nil
             sheet = .create(url)
         } else {
+            // Dismiss what is up, then let onDismiss present the newest file.
+            queuedFile = url
             sheet = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                guard openToken == token else { return }
-                sheet = .create(url)
-            }
         }
     }
 }
