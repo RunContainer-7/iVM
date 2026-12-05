@@ -225,7 +225,7 @@ final class DiscImageTests: XCTestCase {
         }
 
         let text = try XCTUnwrap(reason, "a silent disc boot was never stopped")
-        XCTAssertTrue(text.contains("without printing anything"), "unexpected reason: \(text)")
+        XCTAssertTrue(text.contains("before printing anything"), "unexpected reason: \(text)")
     }
 
     func testOutOfRangeCatalogIsNamedNotBlamedOnAMissingCatalog() throws {
