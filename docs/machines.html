@@ -117,7 +117,9 @@
 
     <h2 id="open-disc">Open an ISO from Files</h2>
     <p>Tap a <code>.iso</code> or <code>.img</code> in Files and choose <strong>iVM</strong> (or Share → iVM). The
-    app declares the disc type, so this works from iCloud Drive, a download, or a share sheet. The create sheet
+    app claims the system's ISO and disk-image types (plus the <code>.iso</code> and <code>.img</code>
+extensions), so Files has a handler to offer; the open request is queued at the scene root and the sheet opens
+with the disc attached. This works from iCloud Drive, a download, or a share sheet. The create sheet
     opens with the disc already attached and read, and the name taken from the volume label.</p>
     <p>Before anything runs, the sheet shows what the file is: volume label and format, sector count and size,
     how many files the app could read, and the El Torito entry — its platform byte, load LBA and how many bytes
@@ -192,7 +194,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.0 · MIT</span>
+  <span>iVM 0.3.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

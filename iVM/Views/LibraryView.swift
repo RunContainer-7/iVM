@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LibraryView: View {
     @EnvironmentObject private var library: VMLibrary
+    @EnvironmentObject private var openRequests: OpenRequests
 
     /// One sheet at a time: creating, about, settings or a file opened from
     /// Files. Two `.sheet` modifiers on one view fight over presentation.
@@ -101,9 +102,23 @@ struct LibraryView: View {
                         .environmentObject(library)
                 }
             }
-            .onOpenURL { url in
-                // Files, iCloud Drive and sharing extensions all land here when
-                // the user opens a .iso, .img or .bin with iVM.
+            .task(id: openRequests.pending) {
+                guard let url = openRequests.pending else { return }
+                present(file: url)
+                openRequests.clear()
+            }
+        }
+    }
+
+    /// Show the create sheet for a file, replacing whatever is already up.
+    /// SwiftUI will not present a second sheet on top of one that is still
+    /// dismissing, so an ISO tapped with Settings open waits one beat.
+    private func present(file url: URL) {
+        if sheet == nil {
+            sheet = .create(url)
+        } else {
+            sheet = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 sheet = .create(url)
             }
         }

@@ -92,7 +92,7 @@ struct AboutView: View {
             Divider().padding(.leading, 16)
             factRow("Engine", "RV32IMA interpreter + ARM64 translator")
             Divider().padding(.leading, 16)
-            factRow("JIT", JITSupport.canCreateExecutableMemory ? "ARM64 blocks" : "off · no executable pages")
+            factRow("JIT", jitFact)
             Divider().padding(.leading, 16)
             factRow("Entitlements", "get-task-allow (sideload)")
             Divider().padding(.leading, 16)
@@ -122,6 +122,12 @@ struct AboutView: View {
             }
         }
         .cardSurface()
+    }
+
+    /// Read the cached answer only, so opening About cannot trigger a probe.
+    private var jitFact: String {
+        guard let diagnosis = JITSupport.lastDiagnosis else { return "not checked yet" }
+        return diagnosis.isAvailable ? "ARM64 blocks" : "off · no executable pages"
     }
 
     private func factRow(_ title: String, _ value: String) -> some View {

@@ -14,9 +14,11 @@ import Foundation
 ///  1. a plain read-write-execute anonymous page, writable while it runs,
 ///  2. a read-write page that is sealed with `mprotect` once the code is in it.
 ///
-/// The probe exercises the path it would really use: it writes a `ret`, seals
-/// the page when the strategy needs it, and calls it. A page that cannot be
-/// written is not a JIT, so it is not reported as one.
+/// The probe exercises the path it would really use: it writes a `ret` and
+/// seals the page when the strategy needs it. It deliberately does not jump
+/// into the page: the probe runs from UI code, and a device that grants the
+/// mapping but faults on the first call would crash the app just for opening
+/// About. Executing generated code is the engine's job, tested in CI.
 enum JITSupport {
     enum Diagnosis: Equatable {
         case available
@@ -51,6 +53,14 @@ enum JITSupport {
     }
 
     static var canCreateExecutableMemory: Bool { diagnosis.isAvailable }
+
+    /// The last answer, without asking the kernel. UI that merely displays the
+    /// state must not run a probe (or any generated code) while it draws.
+    static var lastDiagnosis: Diagnosis? {
+        lock.lock()
+        defer { lock.unlock() }
+        return cached
+    }
 
     /// The sentence shown when the engine strip is tapped.
     static var engineDetail: String { diagnosis.sentence }
@@ -112,13 +122,11 @@ enum JITSupport {
             return .refused(errnoText())
         }
 
-        // The instruction fetch must see the word just written; skipping this
-        // can execute stale bytes (or SIGILL) on Apple silicon.
-        ivm_icache_invalidate(code.pointer, MemoryLayout<UInt32>.size)
-
-        typealias Function = @convention(c) () -> Void
-        let function = unsafeBitCast(code.pointer, to: Function.self)
-        function()
+        // Read the word back: a page that accepted the mapping but silently
+        // dropped the write is not usable either.
+        guard code.pointer.assumingMemoryBound(to: UInt32.self)[0] == ARM64.ret else {
+            return .refused("the executable page did not keep the code written to it")
+        }
         return .available
     }
 

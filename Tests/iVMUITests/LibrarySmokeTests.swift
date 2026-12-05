@@ -61,6 +61,30 @@ final class LibrarySmokeTests: XCTestCase {
         attach("echo")
     }
 
+    /// The info button used to be the one screen nothing opened: a crash there
+    /// would never show up in the create flow.
+    func testAboutSheetOpens() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let info = app.buttons["About iVM"]
+        XCTAssertTrue(info.waitForExistence(timeout: 10), "the info button never appeared")
+        info.tap()
+
+        XCTAssertTrue(
+            app.navigationBars["About iVM"].waitForExistence(timeout: 5),
+            "tapping info did not present About"
+        )
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "iOS Virtual Machine")).firstMatch.exists,
+            "About opened without its version line"
+        )
+        attach("about")
+
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["iVM"].waitForExistence(timeout: 5), "About did not dismiss")
+    }
+
     /// The mode picker is the app's honest answer to "why can't it do what UTM
     /// does". The unavailable rows have to be visible and genuinely disabled.
     func testModePickerShowsDisabledModes() {

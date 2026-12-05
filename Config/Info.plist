@@ -26,13 +26,18 @@
 			<key>CFBundleTypeName</key>
 			<string>Disc image</string>
 			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
+			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Default</string>
+			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.compuxter.ivm.disc</string>
 				<string>public.iso-image</string>
+				<string>public.disk-image</string>
+			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>iso</string>
+				<string>img</string>
 			</array>
 		</dict>
 		<dict>
@@ -45,6 +50,10 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.compuxter.ivm.riscv-binary</string>
+			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>bin</string>
 			</array>
 		</dict>
 	</array>
@@ -65,25 +74,6 @@
 	<true/>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.iso-image</string>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Disc image</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.compuxter.ivm.disc</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>iso</string>
-					<string>img</string>
-				</array>
-			</dict>
-		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>

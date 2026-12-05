@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.3.0 opens discs from Files, ships an ARM64 JIT and adds per-machine settings.">
+<meta name="description" content="What changed in each iVM release: 0.3.1 makes document opening reliable and keeps the About sheet safe; 0.3.0 opens discs from Files, ships an ARM64 JIT and adds per-machine settings.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,23 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v031">0.3.1 — Files actually finds iVM, and About stays up</h2>
+    <p><strong>Released 5 December 2026.</strong> A bug-fix release for the two things a phone showed and a simulator did not.</p>
+    <ul>
+      <li><strong>ISO taps have a handler again.</strong> The disc document type now claims the system's
+      <code>public.iso-image</code> and <code>public.disk-image</code> types, keeps <code>.iso</code> and
+      <code>.img</code> as explicit extensions, and is owned by iVM. The open URL is delivered at the scene root
+      and queued, so a tap that arrives before the library is on screen (or while another sheet is up) is not
+      dropped.</li>
+      <li><strong>About cannot crash on a probe.</strong> Tapping the info button used to build the About sheet,
+      which asked the kernel for executable memory — and on a device that grants the mapping but faults on the
+      first call, that could take the app down. The probe now writes and seals a page without jumping into it,
+      About reads the cached answer instead of probing while it draws, and <strong>Check JIT again</strong> is an
+      explicit button. A new UI test opens and closes About on every CI run.</li>
+      <li><strong>Version 0.3.1, build 13.</strong> The firmware still says 0.3; this release changes the app, not
+      the guest.</li>
+    </ul>
 
     <h2 id="v030">0.3.0 — the disc opens, the JIT runs, the machine has settings</h2>
     <p><strong>Released 5 December 2026.</strong> The release that answers "I tapped my ISO and nothing happened",

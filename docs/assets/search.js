@@ -1,6 +1,6 @@
 window.IVM_SEARCH = [
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.3.0 unsigned download" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.3.1 unsigned download" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },
 
   { t: "Sideloading with Sideloadly", s: "Install · Windows", u: "install.html#sideloadly", k: "windows itunes icloud usb apple id sign trust" },
