@@ -293,6 +293,43 @@ final class EngineFeatureTests: XCTestCase {
         XCTAssertNil(MachineMode.emulate.unavailableReason)
     }
 
+    /// The loader is the seam between the record and the session: if it picks
+    /// the wrong medium, the machine boots the wrong thing and no other test
+    /// would notice.
+    func testVirtualMachineLoadsTheSelectedBootSource() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        var spec = MachineSpec()
+        spec.mode = .emulate
+        spec.bootSource = .demo
+        let demo = VirtualMachine(id: UUID(), name: "demo", createdAt: Date(), spec: spec, folder: folder)
+        XCTAssertEqual(demo.loadBootImage(), FirmwareImage.program)
+        XCTAssertEqual(demo.provenance, "demo firmware")
+
+        try Data([0xAA, 0xBB, 0xCC, 0xDD]).write(to: demo.bootImageURL)
+
+        spec.bootSource = .image
+        let image = VirtualMachine(id: UUID(), name: "image", createdAt: Date(), spec: spec, folder: folder)
+        XCTAssertEqual(image.loadBootImage(), [0xAA, 0xBB, 0xCC, 0xDD])
+        XCTAssertEqual(image.provenance, "custom image")
+
+        spec.bootSource = .disc
+        let disc = VirtualMachine(id: UUID(), name: "disc", createdAt: Date(), spec: spec, folder: folder)
+        XCTAssertNil(disc.loadBootImage(), "a disc machine must not silently boot boot.bin")
+
+        // Simulate runs the program whatever the boot source says.
+        spec.mode = .simulate
+        spec.bootSource = .demo
+        let simulate = VirtualMachine(id: UUID(), name: "sim", createdAt: Date(), spec: spec, folder: folder)
+        XCTAssertEqual(simulate.loadBootImage(), [0xAA, 0xBB, 0xCC, 0xDD], "Simulate must run the program, not firmware")
+
+        try FileManager.default.removeItem(at: demo.bootImageURL)
+        XCTAssertNil(simulate.loadBootImage(), "Simulate with no program must not fall back to firmware")
+    }
+
     func testLegacyRecordsGetTheRightBootSource() throws {
         let decoder = JSONDecoder()
 

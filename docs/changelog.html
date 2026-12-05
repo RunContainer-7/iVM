@@ -23,6 +23,21 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v025">0.2.5 — the boot plan is tested, and the guide teaches it</h2>
+    <p><strong>Released 5 December 2026.</strong> A release about the seam between the record and the engine.</p>
+    <ul>
+      <li><strong><code>VirtualMachine.loadBootImage()</code> has tests for every source</strong>: demo firmware, an
+      imported <code>.bin</code>, and disc-only (which must not silently fall back to a leftover image). Simulate is
+      covered too, including the case with no program at all.</li>
+      <li><strong><code>first-boot.html</code> now teaches the “What boots” card</strong> instead of claiming a disc
+      cannot replace a boot image — it has been able to since 0.2.3.</li>
+      <li><strong>Halt reasons are distinct:</strong> no disc, a disc with no catalog, and a catalog that points past
+      the end of the file used to share one sentence. All three are in the troubleshooting table now.</li>
+      <li><strong>Wording made consistent:</strong> an x86 image is not “undecodable” — its bytes are run as RISC-V
+      — and two dead search anchors (<code>install.html#trust</code>, <code>engines.html#jit</code>) point at real
+      sections again.</li>
+    </ul>
+
     <h2 id="v024">0.2.4 — a disc-only machine you can actually create</h2>
     <p><strong>Released 5 December 2026.</strong> 0.2.3 taught the engine to boot a disc, then the create sheet made
     it impossible to ask for one. This release fixes that at the source.</p>
@@ -149,7 +164,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.4 · MIT</span>
+  <span>iVM 0.2.5 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

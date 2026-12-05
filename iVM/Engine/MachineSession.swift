@@ -128,7 +128,7 @@ final class MachineSession: ObservableObject {
         // A disc can be the boot medium: with no .bin, the El Torito image is
         // what the machine powers on from. This is how a disc built for
         // RV32IMA boots; a desktop ISO's x86 or UEFI image is loaded too, and
-        // the CPU halts on the first instruction it cannot decode.
+        // its bytes simply run as RISC-V.
         var image = bootImage() ?? []
         var discBoot: DiscBootEntry?
         if image.isEmpty, spec.mode == .emulate, let fromDisc = discImage?.bootImage() {
@@ -141,7 +141,9 @@ final class MachineSession: ObservableObject {
                 ? "Simulate mode needs a RISC-V program. Import a .bin image."
                 : (discImage == nil
                     ? "This machine has no boot image."
-                    : "This machine has no boot image and its disc has no boot catalog."))
+                    : (discImage?.info.bootable == true
+                        ? "This machine has no boot image, and the disc's boot catalog points outside the image file."
+                        : "This machine has no boot image and its disc has no boot catalog.")))
             return
         }
 
@@ -239,7 +241,7 @@ final class MachineSession: ObservableObject {
         } else if disc.info.bootable {
             let platforms = Set(disc.info.bootEntries.map { $0.platform })
             if platforms.contains("x86") || platforms.contains("UEFI") || platforms.contains("PowerPC") || platforms.contains("Mac") {
-                lines.append("[disc] boot catalog is \(platforms.sorted().joined(separator: "/")) — this engine cannot execute it. The sectors are still readable at 0x1000_2000.")
+                lines.append("[disc] boot catalog is \(platforms.sorted().joined(separator: "/")): those bytes would run as RISC-V, not as the program on the disc. Sectors are readable at 0x1000_2000.")
             } else {
                 lines.append("[disc] boot catalog found; sectors readable at 0x1000_2000, and the machine boots its .bin instead.")
             }

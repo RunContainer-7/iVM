@@ -1,13 +1,13 @@
 window.IVM_SEARCH = [
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.2.4 unsigned download" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.2.5 unsigned download" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },
 
   { t: "Sideloading with Sideloadly", s: "Install · Windows", u: "install.html#sideloadly", k: "windows itunes icloud usb apple id sign trust" },
   { t: "Installing with AltStore or SideStore", s: "Install · AltStore", u: "install.html#altstore", k: "altstore sidestore refresh 7 days" },
   { t: "Installing with TrollStore", s: "Install · TrollStore", u: "install.html#trollstore", k: "trollstore permanent no expiry" },
   { t: "Installing with Xcode", s: "Install · Xcode", u: "install.html#xcode", k: "xcodegen developer mode free provisioning" },
-  { t: "Developer Mode and trusting the profile", s: "Install · Trust", u: "install.html#trust", k: "developer mode vpn device management untrusted" },
+  { t: "Developer Mode and trusting the profile", s: "Install · Trust", u: "install.html#sideloadly", k: "developer mode vpn device management untrusted" },
   { t: "Install requirements", s: "Install · Requirements", u: "install.html#requirements", k: "ios 16 arm64 iphone ipad storage" },
 
   { t: "Create your first machine", s: "First boot · Create", u: "first-boot.html#create", k: "new machine library name memory" },
@@ -24,7 +24,7 @@ window.IVM_SEARCH = [
   { t: "Renaming and deleting", s: "Machines · Editing", u: "machines.html#editing", k: "rename delete folder remove" },
   { t: "Memory settings", s: "Machines · Memory", u: "machines.html#memory", k: "32 512 mb ram allocation" },
 
-  { t: "Engines: interpreter vs JIT", s: "Engines · JIT", u: "engines.html#jit", k: "jit dynamic-codesigning entitlement faster block cache" },
+  { t: "Engines: interpreter vs JIT", s: "Engines · JIT", u: "engines.html#jit-probe", k: "jit dynamic-codesigning entitlement faster block cache" },
   { t: "Virtualise mode", s: "Engines · Modes", u: "engines.html#virtualise", k: "hypervisor hypervisor.framework mac only greyed out" },
   { t: "Emulate mode", s: "Engines · Modes", u: "engines.html#emulate", k: "full system emulation recommended" },
   { t: "Simulate mode", s: "Engines · Modes", u: "engines.html#simulate", k: "user mode syscall shim instant boot" },
@@ -54,7 +54,7 @@ window.IVM_SEARCH = [
 
   { t: "Roadmap", s: "Project · Roadmap", u: "roadmap.html", k: "next snapshots qemu virtio import utm bundles" },
 
-  { t: "What changed in 0.2.4", s: "Changelog", u: "changelog.html#v020", k: "release notes modes discs traps timer jit probe icon" },
+  { t: "What changed in 0.2.5", s: "Changelog", u: "changelog.html#v020", k: "release notes modes discs traps timer jit probe icon" },
   { t: "0.1.0 release notes", s: "Changelog", u: "changelog.html#v010", k: "first release rv32i console" },
 
   { t: "Attaching an ISO or disc image", s: "Machines · Discs", u: "machines.html#discs", k: "iso img cdrom iso9660 el torito read only" },

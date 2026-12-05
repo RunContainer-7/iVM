@@ -75,6 +75,9 @@ enum BootSource: String, Codable, CaseIterable {
 struct MachineSpec: Codable, Hashable {
     var architecture: Architecture = .riscv32
     var memoryMB: Int = 64
+    /// Kept for readers older than `bootSource`: 0.2.x builds decide what to
+    /// boot from this field alone. It is written, never read here — decisions
+    /// go through `bootSource`.
     var usesDemoFirmware: Bool = true
     var mode: MachineMode = .emulate
     var bootSource: BootSource = .demo
