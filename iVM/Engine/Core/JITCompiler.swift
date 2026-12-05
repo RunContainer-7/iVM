@@ -269,9 +269,9 @@ struct ARM64BlockCompiler {
                 load(rs2, into: 10)
                 emit(ARM64.cmpReg32(9, 10))
                 let taken = stub(address &+ Self.immB(instruction), help: false)
-                let fallthrough = stub(address &+ 4, help: false)
+                let fallThrough = stub(address &+ 4, help: false)
                 branchToStub(taken, condition: condition)
-                branchToStub(fallthrough)
+                branchToStub(fallThrough)
                 finished = true
 
             case 0x03: // LOAD
@@ -585,9 +585,10 @@ final class JITBlock {
         self.page = page
         self.pageSize = pageSize
         self.function = unsafeBitCast(page, to: Function.self)
-        // Darwin exposes this for exactly this purpose: the CPU may still hold
-        // stale instructions for a page it has never run.
-        sys_icache_invalidate(page, bytes)
+        // The CPU may still hold stale instructions for a page it has never
+        // run; `sys_icache_invalidate` is the Darwin call for that (declared in
+        // JITShims.swift, because it is a C symbol, not a Swift function).
+        ivm_icache_invalidate(page, bytes)
     }
 
     /// Runs the block. Returns the next guest PC; a flag word of 1 in the state
@@ -618,7 +619,7 @@ final class JITEngine {
 
     var blockCount: Int { cache.count }
 
-    func block(at pc: UInt32, reader: (UInt32) -> UInt32?) -> JITBlock? {
+    func block(at pc: UInt32, reader: @escaping (UInt32) -> UInt32?) -> JITBlock? {
         if let cached = cache[pc] { return cached }
         var compiler = ARM64BlockCompiler(start: pc, reader: reader)
         guard let compiled = compiler.compile() else { return nil }
