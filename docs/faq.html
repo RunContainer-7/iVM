@@ -30,7 +30,7 @@
     is the app for that.</p>
 
     <h2 id="what-run">What can I actually run, then?</h2>
-    <p>RV32IMA machine code: the bundled demo firmware, or a flat binary you assemble yourself. Since 0.2.0 that
+    <p>RV32IMA machine code: the bundled demo firmware, or a flat binary you assemble yourself. Since 0.2.1 that
     includes multiply and divide, machine-mode CSRs, traps and a timer, so a program that computes or handles an
     interrupt behaves the way the ISA says it should.</p>
     <p>Simulate mode goes further in one narrow direction: a single program with <code>ecall</code> serviced by the
@@ -41,7 +41,7 @@
     it, and re-signing cannot break it. TrollStore just removes the seven-day expiry.</p>
 
     <h2 id="jit">Would JIT make it faster?</h2>
-    <p>Yes in principle, and 0.2.0 already asks the kernel whether it is allowed: the app tries a real
+    <p>Yes in principle, and 0.2.1 already asks the kernel whether it is allowed: the app tries a real
     <code>mmap</code> with <code>PROT_EXEC</code> at launch and shows the answer in the console. On a normal
     sideload the answer is no, so you get <code>Emulate · Interpreter (no JIT)</code> and it says so. Translating
     to ARM64 is the next step; the probe and the labelled fallback are the half that ships today. See
@@ -98,7 +98,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.0 · MIT</span>
+  <span>iVM 0.2.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

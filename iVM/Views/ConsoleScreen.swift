@@ -140,7 +140,7 @@ struct ConsoleScreen: View {
             showingEngineInfo = true
         } label: {
             HStack(spacing: 7) {
-                Image(systemName: session.engineName.hasPrefix("Emulate · JIT") ? "bolt.fill" : "cpu")
+                Image(systemName: session.engineKind.symbol)
                     .font(.system(size: 9.5, weight: .semibold))
                 Text(session.engineName)
                     .font(.system(size: 10, weight: .medium, design: .monospaced))

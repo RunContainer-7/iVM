@@ -67,10 +67,6 @@ struct MachineSpec: Codable, Hashable {
 
     var memoryBytes: Int { memoryMB * 1024 * 1024 }
 
-    var summary: String {
-        "\(architecture.title) · \(memoryMB) MB"
-    }
-
     private enum CodingKeys: String, CodingKey {
         case architecture
         case memoryMB
@@ -79,13 +75,6 @@ struct MachineSpec: Codable, Hashable {
     }
 
     init() {}
-
-    init(architecture: Architecture, memoryMB: Int, usesDemoFirmware: Bool, mode: MachineMode) {
-        self.architecture = architecture
-        self.memoryMB = memoryMB
-        self.usesDemoFirmware = usesDemoFirmware
-        self.mode = mode
-    }
 
     // Machine records written by 0.1.0 have no `mode` key. Decoding them must
     // not fail: an older library opens as Emulate machines, which is what they

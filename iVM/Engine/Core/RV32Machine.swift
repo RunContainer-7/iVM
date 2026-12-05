@@ -452,6 +452,12 @@ final class RV32Machine {
                         return "Guest hit a breakpoint"
                     }
                     redirected = true
+                } else if instruction == 0x3020_0073 {
+                    // mret: return from a trap. MIE <- MPIE, MPIE <- 1, PC <- mepc.
+                    let previous = (mstatus >> 7) & 1
+                    mstatus = (mstatus & ~UInt32(0x88)) | (previous << 3)
+                    pc = mepc
+                    redirected = true
                 } else {
                     return "Unsupported system instruction 0x\(String(instruction, radix: 16))"
                 }

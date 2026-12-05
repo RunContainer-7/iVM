@@ -111,10 +111,6 @@ final class VMLibrary: ObservableObject {
         try data.write(to: machine.bootImageURL, options: .atomic)
     }
 
-    func removeBootImage(for machine: VirtualMachine) {
-        try? FileManager.default.removeItem(at: machine.bootImageURL)
-    }
-
     /// Copies a disc image into the machine's folder.
     ///
     /// ISO files are large, so this moves bytes with the file system instead of
@@ -134,6 +130,8 @@ final class VMLibrary: ObservableObject {
 
     func removeDisc(for machine: VirtualMachine) {
         try? FileManager.default.removeItem(at: machine.discURL)
+        // No caller removes a disc on its own yet; keep the path in one place
+        // so a future "detach disc" action is a one-liner.
     }
 
     func folder(for id: UUID) -> URL {

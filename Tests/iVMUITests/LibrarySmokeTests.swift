@@ -38,6 +38,14 @@ final class LibrarySmokeTests: XCTestCase {
             NSPredicate(format: "label CONTAINS %@", "iVM core")
         ).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 30), "the firmware never printed its banner")
+
+        // The strip must name the interpreter. Simulators grant executable
+        // pages, so a build that conflated "JIT is possible" with "JIT is
+        // running" would fail here.
+        let engine = app.staticTexts.containing(
+            NSPredicate(format: "label BEGINSWITH %@", "Emulate · Interpreter")
+        ).firstMatch
+        XCTAssertTrue(engine.waitForExistence(timeout: 5), "the console never showed its engine")
         attach("console")
 
         // 4. Type, and expect the echo back in upper case.
@@ -48,6 +56,37 @@ final class LibrarySmokeTests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(echo.waitForExistence(timeout: 30), "typed input never came back")
         attach("echo")
+    }
+
+    /// The mode picker is the app's honest answer to "why can't it do what UTM
+    /// does". The unavailable rows have to be visible and genuinely disabled.
+    func testModePickerShowsDisabledModes() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let newMachine = app.buttons["New machine"]
+        XCTAssertTrue(newMachine.waitForExistence(timeout: 10))
+        newMachine.tap()
+
+        let virtualise = app.buttons.containing(
+            NSPredicate(format: "label BEGINSWITH %@", "Virtualise")
+        ).firstMatch
+        XCTAssertTrue(virtualise.waitForExistence(timeout: 10), "Virtualise is missing from the mode list")
+        XCTAssertFalse(virtualise.isEnabled, "Virtualise must not be selectable on iOS")
+
+        let teleoperate = app.buttons.containing(
+            NSPredicate(format: "label BEGINSWITH %@", "Teleoperate")
+        ).firstMatch
+        XCTAssertTrue(teleoperate.exists, "Teleoperate is missing from the mode list")
+        XCTAssertFalse(teleoperate.isEnabled)
+
+        let simulate = app.buttons.containing(
+            NSPredicate(format: "label BEGINSWITH %@", "Simulate")
+        ).firstMatch
+        XCTAssertTrue(simulate.isEnabled, "Simulate is implemented and must be selectable")
+
+        attach("modes")
+        app.buttons["Cancel"].tap()
     }
 
     private func attach(_ name: String) {

@@ -144,18 +144,24 @@ final class EngineFeatureTests: XCTestCase {
         XCTAssertEqual(machine.registerValue(Int(a0)), 0x1234_5678)
     }
 
-    func testEcallTrapsToMTvecWhenAHandlerIsInstalled() {
-        // Program layout (word → byte):
-        //   0 → 0    lui  t0, 0x80000
-        //   1 → 4    addi t0, t0, 28      (handler at byte 28)
+    func testEcallTrapsAndMretResumesTheGuest() {
+        // A real handler: record that it ran, skip the ecall, clear mtvec so
+        // the *next* ecall halts, then mret. If mret were missing, execution
+        // would never reach the addi at byte 16.
+        //
+        //   0 → 0    lui   t0, 0x80000
+        //   1 → 4    addi  t0, t0, 28    handler at byte 28
         //   2 → 8    csrrw mtvec, t0
-        //   3 → 12   ecall                (traps here)
-        //   4 → 16   addi a0, x0, 1       (must be skipped)
-        //   5 → 20   ecall                (must not run)
-        //   6 → 24   ecall                (padding)
-        //   7 → 28   addi a1, x0, 9       (handler)
-        //   8 → 32   csrrw mtvec, x0
-        //   9 → 36   ecall
+        //   3 → 12   ecall               traps: mepc = 12
+        //   4 → 16   addi  a0, x0, 1    runs only after a successful mret
+        //   5 → 20   ecall               mtvec is 0 by now, so this halts
+        //   6 → 24   nop
+        //   7 → 28   addi  a1, x0, 9     handler
+        //   8 → 32   csrrw t1, mepc, x0
+        //   9 → 36   addi  t1, t1, 4
+        //  10 → 40   csrrw mepc, t1
+        //  11 → 44   csrrw mtvec, x0
+        //  12 → 48   mret
         let program = words([
             lui(t0, 0x80000),
             addi(t0, t0, 28),
@@ -163,17 +169,19 @@ final class EngineFeatureTests: XCTestCase {
             ecall,
             addi(a0, 0, 1),
             ecall,
-            ecall,
+            0x0000_0013,
             addi(a1, 0, 9),
+            csr(1, 0x341, 0, t1),
+            addi(t1, t1, 4),
+            csr(1, 0x341, t1, 0),
             csr(1, 0x305, 0, 0),
-            ecall,
+            0x3020_0073,
         ])
         let machine = RV32Machine(image: program, memoryBytes: 4096)
 
-        XCTAssertEqual(machine.step(reasonFor: 40), "Guest exited (ecall)")
+        XCTAssertEqual(machine.step(reasonFor: 60), "Guest exited (ecall)")
         XCTAssertEqual(machine.registerValue(Int(a1)), 9, "the trap handler never ran")
-        XCTAssertEqual(machine.registerValue(Int(a0)), 0, "execution did not resume after the ecall")
-        XCTAssertEqual(machine.controlValue(0x341), 0x8000_000C, "mepc should point at the ecall")
+        XCTAssertEqual(machine.registerValue(Int(a0)), 1, "mret did not resume at the instruction after the ecall")
         XCTAssertEqual(machine.controlValue(0x342), 11, "mcause should be M-mode ecall")
     }
 

@@ -23,6 +23,24 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v021">0.2.1 — the engine tells the truth</h2>
+    <p><strong>Released 5 December 2026.</strong> A patch release for one sentence.</p>
+    <ul>
+      <li><strong>The strip can no longer say "JIT" while interpreting.</strong> Capability and execution are now
+      separate: the app always names the interpreter, and appends <em>· JIT capable</em> only when the kernel would
+      actually hand out executable pages. On a simulator that is the case, which is exactly how the old label was
+      caught being wrong.</li>
+      <li><strong><code>mret</code> exists.</strong> A trap handler can now return: <code>MIE</code> is restored from
+      <code>MPIE</code> and the PC comes from <code>mepc</code>. The trap test drives a handler that skips the
+      <code>ecall</code>, clears <code>mtvec</code> and returns, then asserts the instruction after the fault ran.</li>
+      <li><strong>The firmware banner says 0.2</strong>, because it is 0.2.</li>
+      <li><strong>Disc banner</strong> reports how many files the ISO's directory tree actually contained.</li>
+      <li><strong>A UI test for the mode picker</strong>: the locked rows must be present and disabled, Simulate must
+      be selectable, and the console must read <em>Emulate · Interpreter</em> on a simulator.</li>
+      <li>Dead code removed from <code>MachineSpec</code> and <code>JITSupport</code>; the About screen reports
+      capability instead of claiming a translator.</li>
+    </ul>
+
     <h2 id="v020">0.2.0 — modes, discs and a real machine</h2>
     <p><strong>Released 5 December 2026.</strong> The release that turns a CPU into a machine.</p>
 
@@ -60,7 +78,7 @@
 
     <h3>Tests</h3>
     <ul>
-      <li>15 new unit tests: M extension edge cases, CSR round trips, ecall traps, timer interrupts, the disc window, simulate syscalls, mode availability and legacy record decoding.</li>
+      <li>17 new unit tests: M extension edge cases, CSR round trips, ecall traps, timer interrupts, the disc window, simulate syscalls, mode availability and legacy record decoding.</li>
       <li>5 new disc tests on hand-built ISO images — including a truncated one, which must degrade rather than throw.</li>
       <li>The UI test still creates a machine, boots it, types and asserts the echo.</li>
     </ul>
@@ -88,7 +106,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.0 · MIT</span>
+  <span>iVM 0.2.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

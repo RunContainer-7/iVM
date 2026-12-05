@@ -11,23 +11,25 @@ import Foundation
 /// `PROT_EXEC`; when it fails the answer is an interpreter, and the UI says so
 /// rather than quietly running slowly.
 enum JITSupport {
-    /// True when executable pages can be created, i.e. a translator could run.
-    static var isAvailable: Bool { probe() == nil }
+    /// True when the kernel will hand out executable pages, i.e. a translator
+    /// *could* exist here. Separate from whether one does: 0.2.x ships no code
+    /// generator, so this must never be rendered as "running JIT".
+    static var canCreateExecutableMemory: Bool { probe() == nil }
 
-    /// Why it is not available, in one line, or nil when it is.
+    /// Why it cannot, in one line, or nil when it can.
     static var unavailableReason: String? { probe() }
 
-    /// The short label the console shows.
-    static var engineLabel: String {
-        isAvailable ? "JIT" : "Interpreter"
+    /// What is actually executing the guest, in the console's words.
+    static var interpreterLabel: String {
+        canCreateExecutableMemory ? "Interpreter · JIT capable" : "Interpreter (no JIT)"
     }
 
-    /// The sentence shown when someone asks why.
+    /// The sentence shown when someone taps the engine strip.
     static var engineDetail: String {
         if let reason = probe() {
-            return "JIT unavailable — \(reason). Running the interpreter instead, exactly like UTM SE."
+            return "JIT unavailable — \(reason). The interpreter runs instead, exactly like UTM SE."
         }
-        return "Executable pages granted: this build could translate guest code to ARM64."
+        return "The kernel allows executable pages here, so a translator could run on this device. No translator ships in 0.2.x, so the interpreter still does the work."
     }
 
     // MARK: - Probe

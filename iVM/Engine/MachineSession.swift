@@ -36,9 +36,37 @@ final class MachineSession: ObservableObject {
     @Published private(set) var state: State = .stopped
     let console = ConsoleBuffer()
 
-    /// What is executing the guest, in the app's own words. Shown in the
-    /// console so a slow run is never a mystery.
-    let engineName: String
+    /// What is actually executing the guest. Deliberately not derived from
+    /// capability: the probe can pass on a simulator while the interpreter is
+    /// still the thing doing the work.
+    enum EngineKind: Equatable {
+        case interpreter(jitCapable: Bool)
+        case simulate
+        case unavailable
+
+        var label: String {
+            switch self {
+            case .interpreter(let capable):
+                return capable ? "Emulate · Interpreter · JIT capable" : "Emulate · Interpreter (no JIT)"
+            case .simulate:
+                return "Simulate · syscalls"
+            case .unavailable:
+                return "Unavailable"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .simulate: return "arrow.triangle.2.circlepath"
+            case .interpreter: return "cpu"
+            case .unavailable: return "nosign"
+            }
+        }
+    }
+
+    let engineKind: EngineKind
+    /// What is executing the guest, in the app's own words.
+    var engineName: String { engineKind.label }
     /// The longer explanation, shown when the strip is tapped.
     let engineNote: String
 
@@ -63,13 +91,13 @@ final class MachineSession: ObservableObject {
 
         switch spec.mode {
         case .simulate:
-            engineName = "Simulate · syscalls"
+            engineKind = .simulate
             engineNote = "No machine is started. Your program runs directly and ecall is handled by the app: write (64) and exit (93). There is no firmware, no RAM image and no boot."
         case .emulate:
-            engineName = JITSupport.isAvailable ? "Emulate · JIT" : "Emulate · Interpreter (no JIT)"
+            engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
             engineNote = JITSupport.engineDetail
         case .virtualise, .teleoperate:
-            engineName = spec.mode.title
+            engineKind = .unavailable
             engineNote = spec.mode.unavailableReason ?? "This mode is not available."
         }
     }
@@ -184,7 +212,11 @@ final class MachineSession: ObservableObject {
     /// boots: what the file is, and whether this engine can execute it.
     private func discBanner(_ disc: DiscImage?) -> String? {
         guard let disc = disc else { return nil }
+        let fileCount = disc.info.files.count
         var lines = ["[disc] \(disc.info.summary)"]
+        if fileCount > 0 {
+            lines[0] += " · \(fileCount) file\(fileCount == 1 ? "" : "s")"
+        }
         if disc.info.bootable {
             let platforms = Set(disc.info.bootEntries.map { $0.platform })
             if platforms.contains("x86") || platforms.contains("UEFI") || platforms.contains("PowerPC") || platforms.contains("Mac") {

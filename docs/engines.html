@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.2.0: an RV32IMA interpreter, a real JIT capability probe, four modes with honest status, and a read-only disc device.">
+<meta name="description" content="What executes the guest in iVM 0.2.1: an RV32IMA interpreter, a real JIT capability probe, four modes with honest status, and a read-only disc device.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -34,7 +34,7 @@
     <p>Fetch a 32-bit word from the bus, decode it with a switch on the opcode, execute, advance the program
     counter. No instruction cache, no basic blocks, no register allocation — every instruction is decoded again
     on every pass.</p>
-    <p>0.2.0 widened the ISA to RV32IMA: the M extension for multiply and divide, machine-mode CSRs, traps, and a
+    <p>0.2.1 widened the ISA to RV32IMA: the M extension for multiply and divide, machine-mode CSRs, traps, and a
     machine timer that can interrupt the guest. The demo firmware still spends its life polling a UART, so none of
     that shows up in its speed — but a guest that computes now gets the right answers.</p>
 
@@ -47,7 +47,7 @@
       <table>
         <thead><tr><th>Probe result</th><th>What the console says</th><th>What runs</th></tr></thead>
         <tbody>
-          <tr><td>Executable pages granted</td><td><code>Emulate · JIT</code></td><td>Interpreter, with the path to a translator open</td></tr>
+          <tr><td>Executable pages granted</td><td><code>Emulate · Interpreter · JIT capable</code></td><td>Interpreter, with the path to a translator open</td></tr>
           <tr><td>Refused (every normal sideload)</td><td><code>Emulate · Interpreter (no JIT)</code></td><td>The interpreter, exactly like UTM SE</td></tr>
         </tbody>
       </table>
@@ -80,7 +80,7 @@
         <tbody>
           <tr><td>Virtualise</td><td>the real CPU, under a hypervisor</td><td>instant</td><td class="no">impossible on iOS</td></tr>
           <tr><td>Emulate</td><td>a modelled CPU in software</td><td>instant for RV32IMA</td><td class="yes">shipped</td></tr>
-          <tr><td>Simulate</td><td>the real CPU, as a plain program</td><td>no boot at all</td><td class="yes">shipped in 0.2.0</td></tr>
+          <tr><td>Simulate</td><td>the real CPU, as a plain program</td><td>no boot at all</td><td class="yes">shipped in 0.2.1</td></tr>
           <tr><td>Teleoperate</td><td>another computer</td><td>network latency</td><td class="part">designed, not built</td></tr>
         </tbody>
       </table>
@@ -167,7 +167,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.0 · MIT</span>
+  <span>iVM 0.2.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

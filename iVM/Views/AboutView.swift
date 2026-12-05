@@ -89,7 +89,9 @@ struct AboutView: View {
         VStack(spacing: 0) {
             factRow("Machines", "\(library.machines.count)")
             Divider().padding(.leading, 16)
-            factRow("Engine", JITSupport.isAvailable ? "RV32IMA · JIT" : "RV32IMA · interpreter")
+            factRow("Engine", "RV32IMA · interpreter")
+            Divider().padding(.leading, 16)
+            factRow("JIT", JITSupport.canCreateExecutableMemory ? "pages allowed · no translator" : "refused by iOS")
             Divider().padding(.leading, 16)
             factRow("Entitlements", "none required")
         }
