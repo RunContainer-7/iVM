@@ -179,7 +179,7 @@ final class EngineFeatureTests: XCTestCase {
 
     func testTimerInterruptIsDelivered() {
         // Layout, byte offset in brackets:
-        //   [0]  lui  t0, 0x20000        timer base
+        //   [0]  lui  t0, 0x02000        timer base (0x0200_0000, not 0x2000_0000)
         //   [4]  addi t1, x0, 4          mtimecmp = 4
         //   [8]  sw   t1, 8(t0)
         //   [12] sw   x0, 12(t0)
@@ -196,7 +196,7 @@ final class EngineFeatureTests: XCTestCase {
         //   [56] csrrw mtvec, x0
         //   [60] ecall
         let program = words([
-            lui(t0, 0x20000),
+            lui(t0, 0x02000),
             addi(t1, 0, 4),
             storeWord(t1, t0, 8),
             storeWord(0, t0, 12),
