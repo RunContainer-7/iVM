@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ · iVM docs</title>
+<meta name="description" content="Short answers: can iVM run Linux, does it need a jailbreak, is it on the App Store, why RISC-V, does it phone home.">
+<meta name="theme-color" content="#0b0f11">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="faq">
+<a class="skip" href="#main">Skip to content</a>
+<div data-chrome="header"></div>
+
+<div class="layout">
+  <div data-chrome="sidebar"></div>
+
+  <main id="main">
+    <header class="page-head">
+      <p class="eyebrow">Help</p>
+      <h1>FAQ</h1>
+      <p class="lede">The questions that come up first, answered without marketing.</p>
+    </header>
+
+    <h2 id="linux">Can it run Linux?</h2>
+    <p>No. It cannot run any operating system. The engine has one CPU mode, no CSRs, no timer, no interrupts and
+    no disk — a kernel would fault before it printed anything. See
+    <a href="limits.html#guests">why “no Linux” is not a bug report</a>. If you need Linux on iOS today, UTM SE
+    is the app for that.</p>
+
+    <h2 id="what-run">What can I actually run, then?</h2>
+    <p>RV32I machine code: the bundled demo firmware, or a flat binary you assemble yourself. It is a real CPU, so
+    a program you write for it runs. The console round trip — fetch, decode, execute, UART, keyboard, back — is the
+    product.</p>
+
+    <h2 id="jailbreak">Does it need a jailbreak or TrollStore?</h2>
+    <p>No. That is the whole design constraint. iVM declares no entitlements, so a normal free Apple ID can sign
+    it, and re-signing cannot break it. TrollStore just removes the seven-day expiry.</p>
+
+    <h2 id="jit">Would JIT make it faster?</h2>
+    <p>For compute-heavy guests, yes in principle — but iOS only allows executable memory for apps with an Apple
+    entitlement, a jailbreak or a debugger. The plan is to probe for it at runtime and fall back to the interpreter
+    with a visible label, the way UTM SE does. The full reasoning is on
+    <a href="engines.html#jit">engines</a>.</p>
+
+    <h2 id="app-store">Why isn't it on the App Store?</h2>
+    <p>App Review guideline 2.5.2 restricts apps that execute downloaded code, and a virtual machine is the
+    canonical example. iVM is built for sideloading, which is also why it can ship with zero entitlements and a
+    929 KB binary.</p>
+
+    <h2 id="riscv">Why RISC-V instead of ARM?</h2>
+    <p>Three reasons. It is small enough to implement correctly — about forty instructions in one reviewable file.
+    It is open, so there is no licensing question about modelling it. And it is honest about being an emulator:
+    nobody confuses RV32I with the phone's own CPU, which keeps the “this is not virtualisation” distinction
+    obvious.</p>
+
+    <h2 id="offline">Does it need an internet connection?</h2>
+    <p>No. The app has no networking code, no analytics, no crash reporter, no accounts. Every machine is local
+    files. The only network access in the whole project is you downloading the IPA.</p>
+
+    <h2 id="storage">Where do my machines live?</h2>
+    <p><code>Documents/iVM/</code> inside the app's container, exposed to the Files app. Each machine is a folder
+    with a config record in <code>library.json</code>. Deleting the app deletes them; see
+    <a href="machines.html#storage">storage</a>.</p>
+
+    <h2 id="ipad">Does it work on iPad?</h2>
+    <p>Yes — the target supports iPhone and iPad, all orientations. A hardware keyboard on an iPad is the best way
+    to use the console. The UI has been exercised in CI on an iPhone simulator; iPad layout has not been
+    screenshot-verified yet.</p>
+
+    <h2 id="size">Why is it only 929 KB?</h2>
+    <p>Because it is one app target, a handful of Swift files, one icon and no dependencies. There is no QEMU, no
+    framework bundle, no model weights. A virtual machine that fits in an email attachment is a feature.</p>
+
+    <h2 id="utm-fork">Is it a fork of UTM?</h2>
+    <p>No. It shares no code with UTM. The comparison exists because UTM is the app people know, and the
+    difference — interpreter-first, entitlement-free — is the point of building another one.</p>
+
+    <h2 id="contribute">Can I contribute?</h2>
+    <p>The repository is public and MIT licensed: <a href="https://github.com/RunContainer-7/iVM">RunContainer-7/iVM</a>.
+    The most useful contributions right now are a timer device, the M extension, and snapshot support — each of
+    them has a clear definition of done and a test that can prove it.</p>
+
+    <nav data-chrome="pager"></nav>
+  </main>
+
+  <div data-chrome="toc"></div>
+</div>
+
+<footer class="foot">
+  <span>iVM 0.1.0 · MIT</span>
+  <a href="https://github.com/RunContainer-7/iVM">Source</a>
+  <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
+  <a href="limits.html">Limits</a>
+  <span class="spacer"></span>
+  <span>Built by GitHub Actions on macOS</span>
+</footer>
+
+<script src="assets/search.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

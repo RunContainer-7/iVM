@@ -18,7 +18,19 @@ struct AboutView: View {
                     facts
                     section(
                         title: "The engine",
-                        body: "iVM ships its own RV32I interpreter, written from scratch in Swift. No JIT, no hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
+                        body: "iVM ships its own RV32IMA engine, written from scratch in Swift: multiply and divide, machine-mode CSRs, traps, a timer and a read-only disc device. No hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
+                    )
+                    section(
+                        title: "JIT",
+                        body: JITSupport.engineDetail
+                    )
+                    section(
+                        title: "Modes",
+                        body: "Emulate runs a whole modelled machine. Simulate runs one program with its syscalls handled here — no firmware, no boot. Virtualise is impossible on iOS (there is no hypervisor API) and Teleoperate needs a remote transport; both are listed, disabled, with the reason attached."
+                    )
+                    section(
+                        title: "Discs",
+                        body: "A .iso or .img is attached read-only: ISO 9660 volumes are parsed, the El Torito catalog is read, and the sectors are mapped for the guest at 0x1000_1000. Executing an x86 or ARM boot image still needs an engine for that architecture."
                     )
                     section(
                         title: "What is not here yet",
@@ -77,7 +89,7 @@ struct AboutView: View {
         VStack(spacing: 0) {
             factRow("Machines", "\(library.machines.count)")
             Divider().padding(.leading, 16)
-            factRow("Engine", "RV32I interpreter")
+            factRow("Engine", JITSupport.isAvailable ? "RV32IMA · JIT" : "RV32IMA · interpreter")
             Divider().padding(.leading, 16)
             factRow("Entitlements", "none required")
         }

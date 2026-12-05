@@ -115,6 +115,27 @@ final class VMLibrary: ObservableObject {
         try? FileManager.default.removeItem(at: machine.bootImageURL)
     }
 
+    /// Copies a disc image into the machine's folder.
+    ///
+    /// ISO files are large, so this moves bytes with the file system instead of
+    /// reading them into memory. The cap is a phone-storage decision, not a
+    /// format one.
+    func installDisc(from url: URL, for machine: VirtualMachine) throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size > 0 else { throw DiscImportError.empty }
+        guard size <= DiscImportError.maximumBytes else { throw DiscImportError.tooLarge }
+
+        try? FileManager.default.removeItem(at: machine.discURL)
+        try FileManager.default.copyItem(at: url, to: machine.discURL)
+    }
+
+    func removeDisc(for machine: VirtualMachine) {
+        try? FileManager.default.removeItem(at: machine.discURL)
+    }
+
     func folder(for id: UUID) -> URL {
         root.appendingPathComponent(id.uuidString, isDirectory: true)
     }
@@ -132,6 +153,20 @@ enum BootImageError: LocalizedError {
         switch self {
         case .empty: return "That file is empty."
         case .tooLarge: return "That image is larger than 64 MB."
+        }
+    }
+}
+
+enum DiscImportError: LocalizedError {
+    static let maximumBytes = 4 * 1024 * 1024 * 1024
+
+    case empty
+    case tooLarge
+
+    var errorDescription: String? {
+        switch self {
+        case .empty: return "That disc image is empty."
+        case .tooLarge: return "That disc image is larger than 4 GB."
         }
     }
 }

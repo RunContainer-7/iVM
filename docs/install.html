@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install · iVM docs</title>
+<meta name="description" content="Install iVM on an iPhone or iPad from an unsigned IPA: Sideloadly, AltStore, SideStore, TrollStore or Xcode. Requirements, trust settings and re-signing.">
+<meta name="theme-color" content="#0b0f11">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="install">
+<a class="skip" href="#main">Skip to content</a>
+<div data-chrome="header"></div>
+
+<div class="layout">
+  <div data-chrome="sidebar"></div>
+
+  <main id="main">
+    <header class="page-head">
+      <p class="eyebrow">Get started</p>
+      <h1>Install</h1>
+      <p class="lede">iVM ships as an unsigned IPA. That is a feature: it carries no entitlements, so any
+      certificate can sign it and nothing Apple reserves can break it. You need one computer for ten
+      minutes, and an Apple ID.</p>
+    </header>
+
+    <h2 id="requirements">Requirements</h2>
+    <div class="tablewrap">
+      <table>
+        <tbody>
+          <tr><th>Device</th><td>iPhone or iPad, <strong>iOS / iPadOS 16.0 or later</strong>, arm64</td></tr>
+          <tr><th>File</th><td><code>iVM-unsigned.ipa</code>, 951,554 bytes, version 0.1.0</td></tr>
+          <tr><th>Bundle ID</th><td><code>com.compuxter.ivm</code></td></tr>
+          <tr><th>Signing</th><td>None. Bring your own Apple ID.</td></tr>
+          <tr><th>Space</th><td>About 4 MB installed, plus whatever machines you make</td></tr>
+          <tr><th>Network</th><td>Only to download the file. The app never phones home.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p><a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.1.0/iVM-unsigned.ipa">Download iVM-unsigned.ipa <span class="sz">929 KB</span></a></p>
+
+    <div class="warn"><b>Do not tap this link on your phone and expect an install</b>
+      <p>iOS refuses to install an IPA that is not signed with a provisioning profile. Tapping the link
+      downloads the file into Files and stops there. Sign it on a computer first — the steps below.</p>
+    </div>
+
+    <h2 id="sideloadly">Windows: Sideloadly</h2>
+    <p>The least fussy route on a PC, and the one that works with both free and paid Apple IDs.</p>
+
+    <h3>Before you start</h3>
+    <ul>
+      <li><strong>iTunes</strong> from <a href="https://www.apple.com/itunes/download/win64">apple.com/itunes/download/win64</a>. Use Apple's download, <em>not</em> the Microsoft Store build — the Store version does not install the Apple Mobile Device drivers Sideloadly needs.</li>
+      <li><strong>iCloud for Windows</strong> from Apple, same rule.</li>
+      <li><strong>Sideloadly</strong> from <a href="https://sideloadly.io">sideloadly.io</a>. Free.</li>
+      <li>A USB cable that carries data.</li>
+    </ul>
+
+    <ol class="steps">
+      <li><b>Install the three tools</b>
+        <p>iTunes, then iCloud, then Sideloadly. Reboot if iTunes asks.</p></li>
+      <li><b>Connect the iPhone</b>
+        <p>Unlock it, plug it in, tap <strong>Trust This Computer</strong>, and enter the passcode.</p></li>
+      <li><b>Drop the IPA into Sideloadly</b>
+        <p>The bundle ID field reads <code>com.compuxter.ivm</code>. Leave it exactly as it is if you plan to
+        update in place later.</p></li>
+      <li><b>Enter your Apple ID</b>
+        <p>A free Apple ID works. With two-factor on, Sideloadly asks for an app-specific password or a code.</p></li>
+      <li><b>Press Start</b>
+        <p>It signs the bundle, uploads it, and installs. A minute or two on USB.</p></li>
+      <li><b>Trust the developer</b>
+        <p>On the phone: <strong>Settings → General → VPN &amp; Device Management</strong> → your Apple ID →
+        <strong>Trust</strong>.</p></li>
+      <li><b>Turn on Developer Mode</b>
+        <p><strong>Settings → Privacy &amp; Security → Developer Mode</strong> → on → <strong>Restart</strong> →
+        confirm after the reboot. Required on iOS 16 and later; the app will not launch without it the first time.</p></li>
+    </ol>
+
+    <p>iVM appears on the home screen. Open it, and continue to <a href="first-boot.html">first boot</a>.</p>
+
+    <h2 id="altstore">Mac or Windows: AltStore / SideStore</h2>
+    <p>Same idea, different wrapper. Install <strong>AltServer</strong> on the computer, use it to install
+    AltStore (or SideStore) on the phone, then open the IPA from the Files app with AltStore.</p>
+    <p>Both tools exist to solve the seven-day expiry: they refresh apps in the background while the computer
+    can reach the phone. On a free Apple ID they still count against the three-app limit.</p>
+
+    <h2 id="trollstore">TrollStore, if your iOS version allows it</h2>
+    <p>TrollStore installs the IPA permanently, with no signing and no expiry, on the specific iOS versions
+    where CoreTrust can be abused. Drop the file in and you are done.</p>
+    <p>On other versions it is not an option — do not install random "TrollStore installers" from
+    search results. Check the project's own compatibility table first.</p>
+
+    <h2 id="xcode">Mac: Xcode</h2>
+    <p>Best if you want to read the code while it runs, or use the simulator.</p>
+<pre><code>brew install xcodegen
+xcodegen generate
+open iVM.xcodeproj</code></pre>
+    <p>Pick the <strong>iVM</strong> scheme, select your phone or a simulator, set your team under
+    Signing &amp; Capabilities, and press run. Nothing else to configure: no entitlements file, no capabilities,
+    no Info.plist surgery.</p>
+
+    <h2 id="expiry">What signing costs you</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Limit</th><th>Free Apple ID</th><th>Paid developer, $99/yr</th></tr></thead>
+        <tbody>
+          <tr><td>How long the app runs</td><td>7 days</td><td>up to 1 year</td></tr>
+          <tr><td>Sideloaded apps at once</td><td>3</td><td>no limit</td></tr>
+          <tr><td>App IDs per week</td><td>10</td><td>no limit</td></tr>
+          <tr><td>Refresh</td><td>re-sign, or automatic with Sideloadly / AltStore</td><td>once a year</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Expiry is a property of your certificate, never of iVM. Re-sign with the same Apple ID and the same
+    bundle ID and the app updates in place: your machines stay, because they live in the app's Documents folder.</p>
+
+    <h2 id="updating">Updating to a new version</h2>
+    <p>Install the new IPA over the old one with the same Apple ID and the same bundle ID.
+    iOS treats it as an upgrade. Deleting the app first deletes your machines with it.</p>
+
+    <div class="tip"><b>If you only read one thing</b>
+      <p>Use Apple's iTunes, not the Microsoft Store one. Nine out of ten “Sideloadly cannot detect my
+      device” reports are that single detail.</p>
+    </div>
+
+    <nav data-chrome="pager"></nav>
+  </main>
+
+  <div data-chrome="toc"></div>
+</div>
+
+<footer class="foot">
+  <span>iVM 0.1.0 · MIT</span>
+  <a href="https://github.com/RunContainer-7/iVM">Source</a>
+  <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
+  <a href="limits.html">Limits</a>
+  <span class="spacer"></span>
+  <span>Built by GitHub Actions on macOS</span>
+</footer>
+
+<script src="assets/search.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

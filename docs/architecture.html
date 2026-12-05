@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture · iVM docs</title>
+<meta name="description" content="The iVM core: RV32I execution, the memory map, the session thread, the generated firmware and the CI that proves it boots.">
+<meta name="theme-color" content="#0b0f11">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="architecture">
+<a class="skip" href="#main">Skip to content</a>
+<div data-chrome="header"></div>
+
+<div class="layout">
+  <div data-chrome="sidebar"></div>
+
+  <main id="main">
+    <header class="page-head">
+      <p class="eyebrow">Inside</p>
+      <h1>Architecture</h1>
+      <p class="lede">Three layers, one thread, and a memory map small enough to memorise.</p>
+    </header>
+
+    <h2 id="tree">The shape of the app</h2>
+
+<pre><code>iVM/
+  App/            iVMApp            <span class="cmt">// entry point</span>
+  Design/         Theme             <span class="cmt">// one accent, one radius, no overrides</span>
+  Models/         MachineSpec       <span class="cmt">// what a machine is made of</span>
+                  VirtualMachine    <span class="cmt">// record + lazy runtime session</span>
+                  VMLibrary         <span class="cmt">// Documents/iVM, JSON on disk</span>
+  Engine/
+    Core/         RV32Machine       <span class="cmt">// CPU, bus, UART</span>
+                  FirmwareImage     <span class="cmt">// generated, never hand-edited</span>
+    ConsoleBuffer                   <span class="cmt">// bytes → text, bounded</span>
+    MachineSession                  <span class="cmt">// thread, slices, input queue, state</span>
+  Views/          Library, Create, Console, KeyCapture, About</code></pre>
+
+    <p>The rule that keeps it honest: the engine does not import SwiftUI, and the views do not know what an
+    instruction is. <code>MachineSession</code> is the seam.</p>
+
+    <h2 id="core">The CPU</h2>
+    <p>Thirty-two registers, a program counter, a byte-addressed bus and a UART. No pipeline, no MMU, no
+    interrupts, no privilege levels. Thirty-two-bit only.</p>
+
+    <h3>Memory map</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Range</th><th>What</th></tr></thead>
+        <tbody>
+          <tr><td><code>0x1000_0000</code></td><td>UART — <code>+0x00</code> RBR/THR, <code>+0x04</code> LSR (bit 0 = readable)</td></tr>
+          <tr><td><code>0x8000_0000</code>…</td><td>RAM, sized by the machine's memory setting</td></tr>
+          <tr><td>everything else</td><td>unmapped; the access faults and the session halts with a reason</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Instruction coverage</h3>
+    <p>The RV32I base set: <code>LUI</code>, <code>AUIPC</code>, <code>JAL</code>, <code>JALR</code>, the six
+    branches, loads and stores, the ALU-immediate and ALU-register groups, <code>FENCE</code> as a no-op, and
+    <code>ECALL</code>.</p>
+    <p>There is no M extension (no hardware multiply or divide), no A, no F/D, no compressed instructions, and
+    no CSR instructions. <code>ECALL</code> is treated as an exit: <code>0x0000_0073</code> halts the machine
+    with <em>Guest exited (ecall)</em>.</p>
+    <p>Anything else halts with <code>Illegal instruction 0x… at 0x…</code>. That is deliberate: a guest that
+    uses an unimplemented instruction should say which one, and where, rather than compute a wrong answer
+    quietly.</p>
+
+    <h3>Why only RV32I</h3>
+    <p>Because it is small enough to be correct. The whole core fits in one file you can read in a sitting, which
+    makes it reviewable — and the firmware self-test exercises it end to end on every push. An architecture you
+    cannot verify is not a feature.</p>
+
+    <h2 id="session">The session thread</h2>
+    <p>Starting a machine spawns a <code>Thread</code> at user-interactive QoS with a 512 KB stack. Its loop:</p>
+
+<pre><code>while true {
+    take the stop / pause flags and drain typed input   <span class="cmt">// under a lock</span>
+    feed input to the UART
+    execute up to 60,000 instructions
+    hand any output to the console buffer
+    if the guest halted, remember why and break
+    if there was no input, sleep 4 ms
+}</code></pre>
+
+    <p>The slice is a responsiveness dial, not a speed dial: 60,000 instructions is short enough that a pause
+    request is noticed in milliseconds and long enough that the lock is not the hot path. The 4 ms sleep matters
+    more than it looks — the demo firmware spins on the UART status register, so without it a guest doing nothing
+    would still keep a core busy and drain the battery.</p>
+
+    <p>Output crosses to the main thread once per slice, in one <code>append</code>, because SwiftUI re-laying out
+    text per byte would be the actual performance problem.</p>
+
+    <h2 id="firmware">The firmware is generated</h2>
+    <p><code>FirmwareImage.swift</code> is not source you edit. It is emitted by
+    <code>Tools/assemble_firmware.py</code>, which assembles the demo program and then <strong>boots it on a
+    Python CPU that mirrors the Swift one</strong>, asserting the console output byte for byte. Only then does it
+    write the Swift file.</p>
+
+<pre><code>python3 Tools/assemble_firmware.py          <span class="cmt"># rewrite FirmwareImage.swift</span>
+python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, boot, assert</span></code></pre>
+
+    <p>That gives two independent implementations of the same ISA that have to agree, which is how the
+    mis-encoded shift in an early test was caught: the halves disagreed and one of them was wrong.</p>
+
+    <h2 id="ci">How a build is proven</h2>
+    <p>Three jobs on every push, tag and pull request:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Job</th><th>Runner</th><th>What it proves</th></tr></thead>
+        <tbody>
+          <tr><td><code>firmware</code></td><td>ubuntu</td><td>The image assembles and boots identically in the reference CPU</td></tr>
+          <tr><td><code>simulator</code></td><td>macos-15</td><td>Unit tests on the CPU, plus an XCUITest that creates a machine, boots it, types and asserts the echo</td></tr>
+          <tr><td><code>ipa</code></td><td>macos-15</td><td><code>xcodegen</code> → <code>xcodebuild</code> for <code>iphoneos</code> with signing disabled → a zipped <code>Payload/iVM.app</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Failure reasons are turned into build annotations, because a job log needs admin rights to download on
+    a public repository. Screenshots from the UI test are published to a <code>ci-shots</code> branch.</p>
+
+    <p>Tagging <code>v*</code> attaches the IPA to a GitHub Release. That is how 0.1.0 exists.</p>
+
+    <h2 id="decisions">Three decisions worth naming</h2>
+    <h3>No QEMU</h3>
+    <p>Bundling QEMU means a 100 MB+ static build, a device model surface nobody on this project can test on a
+    phone, and the JIT question coming back. An interpreter you own is smaller, re-signs cleanly, and can be
+    verified. The QEMU engine is a slot, not a dependency.</p>
+
+    <h3>No entitlements</h3>
+    <p>Every entitlement is a way for a re-signed build to break. Zero entitlements means any certificate works,
+    including the free one in someone's pocket.</p>
+
+    <h3>No App Store</h3>
+    <p>Guideline 2.5.2 restricts executing downloaded code, and a virtual machine is the example everyone cites.
+    iVM is for sideloading: that is not a limitation to work around, it is the distribution model it was designed
+    for.</p>
+
+    <nav data-chrome="pager"></nav>
+  </main>
+
+  <div data-chrome="toc"></div>
+</div>
+
+<footer class="foot">
+  <span>iVM 0.1.0 · MIT</span>
+  <a href="https://github.com/RunContainer-7/iVM">Source</a>
+  <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
+  <a href="limits.html">Limits</a>
+  <span class="spacer"></span>
+  <span>Built by GitHub Actions on macOS</span>
+</footer>
+
+<script src="assets/search.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

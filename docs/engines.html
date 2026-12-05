@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engines &amp; modes · iVM docs</title>
+<meta name="description" content="How iVM executes guests, what JIT would require on iOS, and the four machine modes: virtualise, emulate, simulate, teleoperate. Plus what ISO boot actually needs.">
+<meta name="theme-color" content="#0b0f11">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="engines">
+<a class="skip" href="#main">Skip to content</a>
+<div data-chrome="header"></div>
+
+<div class="layout">
+  <div data-chrome="sidebar"></div>
+
+  <main id="main">
+    <header class="page-head">
+      <p class="eyebrow">Inside</p>
+      <h1>Engines &amp; modes</h1>
+      <p class="lede">What “emulate” means when there is no hypervisor, why JIT on iOS is a licensing problem
+      before it is a performance problem, and what each proposed mode would really cost.</p>
+    </header>
+
+    <h2 id="slot">The engine slot</h2>
+    <p><code>MachineSession</code> owns the thread, the console, the input queue and the state machine. It asks
+    an engine for one thing: run this many instructions, tell me if you halted. Nothing in the UI knows what an
+    instruction is.</p>
+    <p>That is why a second engine is a feature and not a rewrite: implement the loop, keep the console. Today
+    there is exactly one engine, and it is an interpreter.</p>
+
+    <h2 id="interpreter">What runs now</h2>
+    <p>Fetch a 32-bit word from the bus, decode it with a switch on the opcode, execute, advance the program
+    counter. No instruction cache, no basic blocks, no register allocation — every instruction is decoded again
+    on every pass.</p>
+    <p>For the demo firmware this is irrelevant: the guest spends its life polling a UART. For a compute-heavy
+    image it is the whole cost. A plain switch-dispatch interpreter is roughly 5–20× slower than native host
+    code depending on the workload, and this one is not yet tuned.</p>
+
+    <h2 id="jit">JIT, honestly</h2>
+    <p>A JIT would translate guest basic blocks into host machine code and cache them, so the second execution
+    of a loop costs one branch instead of a decode. On a phone that means writing ARM64 into memory and jumping
+    to it — which iOS does not allow a normal app to do.</p>
+
+    <h3>Why it is blocked</h3>
+    <ul>
+      <li>Executable memory pages require either <code>MAP_JIT</code> with the <code>dynamic-codesigning</code>
+      entitlement, or a process the kernel has marked as debuggable.</li>
+      <li><code>dynamic-codesigning</code> is not granted to ordinary development profiles. It comes from Apple
+      specifically, or from a jailbreak / TrollStore, or from launching under a debugger.</li>
+      <li>Which is exactly the situation UTM is in: its full build needs one of those three, and its App Store
+      build is UTM SE, the interpreter.</li>
+    </ul>
+
+    <h3>What a correct implementation looks like here</h3>
+    <ol class="steps">
+      <li><b>Probe, never assume</b>
+        <p>At start, try to allocate a small executable page with <code>MAP_JIT</code> and write one
+        <code>ret</code> to it. If the call fails, or the entitlement is absent, the answer is no — and the app
+        says so in the machine strip instead of silently running slower.</p></li>
+      <li><b>Two engines behind one interface</b>
+        <p>A baseline translator for the hot blocks, the existing interpreter for everything else, and the same
+        <code>MachineSession</code> above both.</p></li>
+      <li><b>Fall back like UTM SE, and name it</b>
+        <p>No JIT available → interpreter, with a badge that reads <em>Interpreter · JIT unavailable</em> and a
+        line explaining why. A VM that quietly degrades is worse than one that tells you.</p></li>
+    </ol>
+
+    <div class="note"><b>No performance numbers yet</b>
+      <p>There is no benchmark in this repository, so this page will not invent one. The claim that is safe:
+      block caching removes repeated decode work, and that is where the time goes. How much it buys on an
+      A-series phone for a given guest has to be measured before it is promised.</p>
+    </div>
+
+    <h3>Faster without JIT</h3>
+    <p>Before reaching for executable memory, the interpreter has room: pre-decoded instruction words, a
+    direct-threaded dispatch table, keeping the hot registers in locals rather than a struct lookup, and
+    skipping the bus indirection for RAM. All of it works on a stock, unentitled app. That is the honest first
+    step, and it is a far smaller change than a code generator.</p>
+
+    <h2 id="modes">The four modes</h2>
+    <p>A mode is a promise about how faithfully you are reproducing a machine. They are not four skins on one
+    engine; they are four different engineering trades.</p>
+
+    <h3 id="virtualise">Virtualise</h3>
+    <p><strong>Greyed out on iOS, permanently.</strong> Virtualisation means running guest code directly on the
+    physical CPU under a hypervisor. Apple exposes that only on Apple silicon Macs, through
+    <code>Virtualization.framework</code> (macOS 11+). iOS ships no public hypervisor API to third-party apps —
+    there is no <code>Hypervisor.framework</code> you can link against, entitled or not.</p>
+    <p>So the option belongs in the picker with a one-line reason attached, disabled, rather than missing and
+    leaving people to wonder. On a Mac build it would become real; on iOS it cannot.</p>
+
+    <h3 id="emulate">Emulate</h3>
+    <p><strong>The default, and the only one implemented.</strong> Full-system emulation: a CPU model, RAM, a
+    bus, devices. The guest believes it is a machine. Costs are honest — instruction-by-instruction execution,
+    and the guest only sees the devices you modelled.</p>
+    <p>This is the mode with the clearest next step: finish a device model (timer, virtio-blk), add the
+    supervisor-mode CSRs, and a real kernel can boot.</p>
+
+    <h3 id="simulate">Simulate</h3>
+    <p>The word already has a precise meaning in computing, and it is not “fake”. <em>Simulation</em> models a
+    system's behaviour without reproducing its hardware; in emulator terms the useful split is:</p>
+    <ul>
+      <li><strong>Full-system emulation</strong> — a whole machine, firmware, boot, devices.</li>
+      <li><strong>User-mode simulation</strong> — one program, no machine. The guest's privileged instructions
+      are trapped and handled by the host: a syscall written in Swift instead of a kernel.</li>
+    </ul>
+    <p>That second one is what “Simulate” should mean here, and it is genuinely attractive on a phone: no
+    bootloader, no RAM image, no firmware. Start to first output in microseconds, a couple of megabytes of
+    overhead, instant reset. You would run a single RISC-V Linux binary against a shim that implements
+    <code>read</code>, <code>write</code>, <code>exit</code> and maybe <code>open</code>.</p>
+    <p>It cannot run a kernel, and that is the point — it is the fast lane for “I have one program and I want
+    to see what it does”.</p>
+
+    <h3 id="teleoperate">Teleoperate</h3>
+    <p>A remote console, not a local machine. The same terminal UI, attached over the network to a machine
+    running somewhere else — a QEMU instance on a laptop, a serial port on a dev board, a box in a rack.</p>
+    <p>The tractable version on iOS is outbound: an SSH client, or a plain TCP serial bridge, feeding bytes
+    into the existing console and key bar. Inbound listening is possible but needs local-network permission and
+    a reason; outbound needs neither.</p>
+    <p>It is the cheapest of the four to build well, because the console already exists. It is also the one that
+    most changes what the app is for: a window onto machines, not a machine of its own.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Mode</th><th>Guest runs on</th><th>Boot time</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Virtualise</td><td>the real CPU, under a hypervisor</td><td>instant</td><td class="no">impossible on iOS</td></tr>
+          <tr><td>Emulate</td><td>a modelled CPU in software</td><td>instant for RV32I</td><td class="yes">shipped</td></tr>
+          <tr><td>Simulate</td><td>the real CPU, as a plain process</td><td>no boot at all</td><td class="part">designed, not built</td></tr>
+          <tr><td>Teleoperate</td><td>another computer</td><td>network latency</td><td class="part">designed, not built</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="iso">Booting an ISO</h2>
+    <p>An ISO is a filesystem image of an optical disc. Booting one is not “open the file” — it is a chain of
+    four things, and iVM has none of them yet:</p>
+    <ol>
+      <li><strong>A guest architecture the engine can run.</strong> Practically every desktop ISO is x86-64 or
+      ARM64. The built-in engine is RV32I, so an Ubuntu ISO is not slow here — it is unreadable.</li>
+      <li><strong>Firmware.</strong> An ISO boots because firmware (UEFI, or a BIOS) reads El Torito boot
+      records and hands control to a bootloader. Saying “boot the ISO” means shipping EDK2 or SeaBIOS.</li>
+      <li><strong>A block device and a filesystem.</strong> A virtio-blk or virtio-scsi device the guest can
+      enumerate, plus enough of ISO 9660 to be believed.</li>
+      <li><strong>Somewhere to install to.</strong> Live images want to write. Without a writable disk, most
+      installers stop at the first step.</li>
+    </ol>
+
+    <p>So the order that actually works:</p>
+    <ol>
+      <li>A second engine for ARM64 / x86-64. There is no way around this one.</li>
+      <li>A virtio-blk device and a raw disk image format — this is what makes Linux possible at all, ISO or not.</li>
+      <li>Firmware, at which point ISO and disk images both become “attach and boot”.</li>
+    </ol>
+
+    <p>Attaching an ISO can be added to the UI in an afternoon. It would be a lie until the other three exist.
+    That is why the create flow offers <code>.bin</code> and nothing else: it is the only format the machine can
+    actually honour.</p>
+
+    <div class="tip"><b>The shortcut worth taking</b>
+      <p>Before ISO, before firmware: a virtio-blk device plus the S-mode CSRs and a timer is enough to boot a
+      Linux kernel with a built-in initramfs. That is a smaller, testable step that unlocks the same engine work
+      and does not pretend to be UEFI.</p>
+    </div>
+
+    <nav data-chrome="pager"></nav>
+  </main>
+
+  <div data-chrome="toc"></div>
+</div>
+
+<footer class="foot">
+  <span>iVM 0.1.0 · MIT</span>
+  <a href="https://github.com/RunContainer-7/iVM">Source</a>
+  <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
+  <a href="limits.html">Limits</a>
+  <span class="spacer"></span>
+  <span>Built by GitHub Actions on macOS</span>
+</footer>
+
+<script src="assets/search.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

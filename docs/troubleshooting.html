@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting · iVM docs</title>
+<meta name="description" content="Fixes for installing iVM, Sideloadly not finding the phone, machines that halt, blank consoles and expired signatures.">
+<meta name="theme-color" content="#0b0f11">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="troubleshooting">
+<a class="skip" href="#main">Skip to content</a>
+<div data-chrome="header"></div>
+
+<div class="layout">
+  <div data-chrome="sidebar"></div>
+
+  <main id="main">
+    <header class="page-head">
+      <p class="eyebrow">Help</p>
+      <h1>Troubleshooting</h1>
+      <p class="lede">Ordered by how often it happens. Most of these are signing or drivers, not the app.</p>
+    </header>
+
+    <h2 id="unable">“Unable to Install” / “integrity could not be verified”</h2>
+    <p>iOS installed the bundle but refuses to trust it. Three causes, in order of likelihood:</p>
+    <ol>
+      <li><b>Developer Mode is off</b><p><strong>Settings → Privacy &amp; Security → Developer Mode</strong> → on →
+      restart → confirm. iOS 16 and later require it before a development-signed app can launch.</p></li>
+      <li><b>The profile is not trusted</b><p><strong>Settings → General → VPN &amp; Device Management</strong> →
+      your Apple ID → <strong>Trust</strong>. The entry only appears after the first install attempt.</p></li>
+      <li><b>The signature expired</b><p>A free Apple ID signs for seven days. Re-run Sideloadly; see
+      <a href="#expiry">expiry</a>.</p></li>
+    </ol>
+
+    <h2 id="usb">Sideloadly cannot see the phone</h2>
+    <p>Almost always one of these:</p>
+    <ul>
+      <li><strong>iTunes came from the Microsoft Store.</strong> That build does not install the Apple Mobile Device
+      Service, so no tool can talk to the phone. Uninstall it and install
+      <a href="https://www.apple.com/itunes/download/win64">Apple's version</a>.</li>
+      <li><strong>The cable is charge-only.</strong> Try the cable that came with the phone.</li>
+      <li><strong>The phone was never trusted.</strong> Unlock it, replug, tap <strong>Trust This Computer</strong>.</li>
+      <li><strong>The Apple Mobile Device Service is stopped.</strong> Restart the PC once after installing iTunes;
+      if it still fails, start the service from <code>services.msc</code>.</li>
+    </ul>
+
+    <h2 id="halt">The machine halts immediately</h2>
+    <p>Halted is a state with a reason, and the reason is the diagnosis. The exact strings:</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Reason</th><th>Meaning</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code>This machine has no boot image.</code></td><td>Created without demo firmware and never imported a <code>.bin</code></td><td>Import an image, or create a new machine with the demo firmware</td></tr>
+          <tr><td><code>Guest exited (ecall)</code></td><td>Your program called <code>ecall</code> — normal termination</td><td>Nothing to fix; the program finished</td></tr>
+          <tr><td><code>Illegal instruction 0x… at 0x…</code></td><td>An opcode outside RV32I, or a jump into data</td><td>Rebuild without M/C/F extensions; check the entry address is <code>0x8000_0000</code></td></tr>
+          <tr><td><code>Illegal load in 0x…</code></td><td>A read outside RAM and the UART</td><td>Your image is using an address this machine does not map</td></tr>
+          <tr><td><code>Illegal store in 0x…</code></td><td>A write to the same</td><td>Same</td></tr>
+          <tr><td><code>ARM64 needs an external engine…</code></td><td>The machine's architecture has no engine</td><td>Create an RV32I machine instead</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="blank">Running, but the console is empty</h2>
+    <p>The CPU is executing and the guest has not written to the UART. With a custom image that usually means one
+    of:</p>
+    <ul>
+      <li>the program never initialises a stack and faults silently in a way you have not hit yet;</li>
+      <li>it writes to an address other than <code>0x1000_0000</code>;</li>
+      <li>it links at a different base address, so the entry point is not at the start of the file.</li>
+    </ul>
+    <p>Start with the demo firmware to prove the app, then swap the image. That splits “the app is broken” from
+    “my program is broken”.</p>
+
+    <h2 id="expiry">The app stopped opening after a week</h2>
+    <p>Your signing certificate expired. It is not an app update. Re-sign the same IPA with the same Apple ID and
+    the same bundle ID and install over the top — your machines stay, because they live in Documents.</p>
+    <p>To stop thinking about it: Sideloadly's auto-refresh daemon re-signs in the background while the computer
+    can reach the phone over USB or Wi-Fi. AltStore and SideStore do the same trick with a background refresh
+    server.</p>
+
+    <h2 id="three-apps">“Maximum number of apps for free development profiles has been reached”</h2>
+    <p>A free Apple ID allows three sideloaded apps at once. Delete one — or, if a tool like SideStore occupies a
+    slot, delete that. A paid developer account has no limit.</p>
+
+    <h2 id="data">Lost machines</h2>
+    <p>Machines live in the app's Documents folder. They are deleted when the app is deleted, and they are not in
+    iCloud. If a machine is missing, check whether the app was reinstalled rather than upgraded — an upgrade with
+    the same bundle ID keeps them; a delete-and-reinstall does not.</p>
+    <p>If the library reports <em>“The library file could not be read. It was left untouched.”</em>, the JSON is
+    corrupt and the app deliberately did not overwrite it. The file is
+    <code>Documents/iVM/library.json</code>, reachable from the Files app — fix or move it, then relaunch.</p>
+
+    <h2 id="crash">It crashes on launch</h2>
+    <p>Delete the app and install again. A half-written bundle from an interrupted sideload looks exactly like a
+    crash on launch, and reinstalling is faster than diagnosing it. If it still crashes, the IPA is likely
+    truncated: check the download is 951,554 bytes for 0.1.0.</p>
+
+    <h2 id="report">Reporting something real</h2>
+    <p>Open an issue on <a href="https://github.com/RunContainer-7/iVM/issues">GitHub</a> with: iOS version,
+    install method, what you tapped, what the state label said, and the halt reason if there was one. The state
+    label and reason string are the two pieces of information that make a virtual machine bug diagnosable.</p>
+
+    <nav data-chrome="pager"></nav>
+  </main>
+
+  <div data-chrome="toc"></div>
+</div>
+
+<footer class="foot">
+  <span>iVM 0.1.0 · MIT</span>
+  <a href="https://github.com/RunContainer-7/iVM">Source</a>
+  <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
+  <a href="limits.html">Limits</a>
+  <span class="spacer"></span>
+  <span>Built by GitHub Actions on macOS</span>
+</footer>
+
+<script src="assets/search.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -9,6 +9,7 @@ struct ConsoleScreen: View {
     @ObservedObject private var console: ConsoleBuffer
 
     @State private var keyboardTrigger = 0
+    @State private var showingEngineInfo = false
 
     init(machine: VirtualMachine) {
         self.machine = machine
@@ -21,6 +22,7 @@ struct ConsoleScreen: View {
             Theme.consoleBackground.ignoresSafeArea()
 
             VStack(spacing: 0) {
+                engineStrip
                 terminal
 
                 if case .halted(let reason) = session.state {
@@ -124,6 +126,36 @@ struct ConsoleScreen: View {
                 session.start()
             }
         }
+        .alert("Engine", isPresented: $showingEngineInfo) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(session.engineNote)
+        }
+    }
+
+    /// The one line that stops "why is it slow?" from being a mystery: what is
+    /// executing the guest, and whether JIT was available.
+    private var engineStrip: some View {
+        Button {
+            showingEngineInfo = true
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: session.engineName.hasPrefix("Emulate · JIT") ? "bolt.fill" : "cpu")
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(session.engineName)
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                Spacer(minLength: 0)
+                Image(systemName: "info.circle")
+                    .font(.system(size: 10))
+            }
+            .foregroundStyle(Theme.consoleDim)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(Theme.consoleChrome.opacity(0.55))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Engine: \(session.engineName)")
     }
 
     private var powerIcon: String {

@@ -1,18 +1,30 @@
 import Foundation
 
-/// A small RV32I machine: one hart, flat little-endian RAM and a
-/// 16550-flavoured UART. No MMU, no interrupts, no floating point — this is
-/// the engine that makes iVM boot on a plain sideloaded build.
+/// A small RV32IMA machine: one hart, flat little-endian RAM, a 16550-flavoured
+/// UART, a machine timer and an optional read-only disc.
+///
+/// Still no MMU, no privilege levels beyond a single machine mode, and no
+/// floating point. What it does have is enough of the privileged architecture
+/// to take an interrupt and run a trap handler, which is the line between "a
+/// CPU that runs a program" and "a CPU that could run a kernel".
 ///
 /// Memory map:
 ///
+///     0x0200_0000  TIMER  +0x00 mtime low, +0x04 mtime high
+///                          +0x08 mtimecmp low, +0x0C mtimecmp high
+///     0x1000_0000  UART   +0x00 RBR/THR, +0x04 LSR (bit 0 = data ready)
+///     0x1000_1000  DISC   +0x00 LBA, +0x04 status (1 = disc present)
+///                          +0x08 sector size, +0x1000 sector window (2048 B)
 ///     0x8000_0000  RAM (grows upward), entry point and stack base
-///     0x1000_0000  UART  0x00 RBR/THR, 0x04 LSR (bit 0 = data ready)
 ///
 /// The class is not thread safe by design: exactly one thread runs `step()`.
 final class RV32Machine {
     static let ramBase: UInt32 = 0x8000_0000
     static let uartBase: UInt32 = 0x1000_0000
+    static let discBase: UInt32 = 0x1000_1000
+    static let timerBase: UInt32 = 0x0200_0000
+
+    static let discWindow = 2048
 
     private var ram: [UInt8]
     private var registers = [UInt32](repeating: 0, count: 32)
@@ -22,18 +34,45 @@ final class RV32Machine {
 
     private(set) var cycles: UInt64 = 0
 
+    /// When true, `ecall` is a Linux-style syscall handled by the host instead
+    /// of an exit or a trap. This is what Simulate mode uses: no firmware, no
+    /// devices, one program talking straight to Swift.
+    var simulateSyscalls = false
+
+    // Machine-mode CSRs.
+    private var mstatus: UInt32 = 0
+    private var mie: UInt32 = 0
+    private var mtvec: UInt32 = 0
+    private var mepc: UInt32 = 0
+    private var mcause: UInt32 = 0
+    private var mtval: UInt32 = 0
+    private var mscratch: UInt32 = 0
+
+    // Machine timer.
+    private var mtime: UInt64 = 0
+    private var mtimeCompare: UInt64 = UInt64.max
+    private var timerPending = false
+
+    // Disc.
+    private let disc: DiscImage?
+    private var discLBA: UInt32 = 0
+    private var discSector: [UInt8] = []
+
     /// Set by the bus helpers when the guest touches something that is not
     /// mapped, and reported by `step()`.
     private var invalid: String?
 
-    init(image: [UInt8], memoryBytes: Int) {
+    init(image: [UInt8], memoryBytes: Int, disc: DiscImage? = nil) {
         let size = max(memoryBytes, 4096)
         ram = [UInt8](repeating: 0, count: size)
         let count = min(image.count, size)
         if count > 0 {
             ram.replaceSubrange(0..<count, with: image[0..<count])
         }
+        self.disc = disc
     }
+
+    var discInfo: DiscInfo? { disc?.info }
 
     // MARK: - Console plumbing
 
@@ -69,8 +108,49 @@ final class RV32Machine {
                 return 0
             }
         }
+        if let disc = disc, address >= Self.discBase, address < Self.discBase &+ 0x1000 &+ UInt32(Self.discWindow) {
+            return discRead(address &- Self.discBase, disc)
+        }
+        if address >= Self.timerBase, address < Self.timerBase &+ 0x10 {
+            switch address &- Self.timerBase {
+            case 0x00: return UInt8(truncatingIfNeeded: mtime)
+            case 0x01: return UInt8(truncatingIfNeeded: mtime >> 8)
+            case 0x02: return UInt8(truncatingIfNeeded: mtime >> 16)
+            case 0x03: return UInt8(truncatingIfNeeded: mtime >> 24)
+            case 0x04: return UInt8(truncatingIfNeeded: mtime >> 32)
+            case 0x05: return UInt8(truncatingIfNeeded: mtime >> 40)
+            case 0x06: return UInt8(truncatingIfNeeded: mtime >> 48)
+            case 0x07: return UInt8(truncatingIfNeeded: mtime >> 56)
+            case 0x08: return UInt8(truncatingIfNeeded: mtimeCompare)
+            case 0x09: return UInt8(truncatingIfNeeded: mtimeCompare >> 8)
+            case 0x0A: return UInt8(truncatingIfNeeded: mtimeCompare >> 16)
+            case 0x0B: return UInt8(truncatingIfNeeded: mtimeCompare >> 24)
+            case 0x0C: return UInt8(truncatingIfNeeded: mtimeCompare >> 32)
+            case 0x0D: return UInt8(truncatingIfNeeded: mtimeCompare >> 40)
+            case 0x0E: return UInt8(truncatingIfNeeded: mtimeCompare >> 48)
+            default: return UInt8(truncatingIfNeeded: mtimeCompare >> 56)
+            }
+        }
         invalid = String(format: "Segmentation fault reading 0x%08X", address)
         return 0
+    }
+
+    private func discRead(_ offset: UInt32, _ disc: DiscImage) -> UInt8 {
+        switch offset {
+        case 0x00: return UInt8(truncatingIfNeeded: discLBA)
+        case 0x01: return UInt8(truncatingIfNeeded: discLBA >> 8)
+        case 0x02: return UInt8(truncatingIfNeeded: discLBA >> 16)
+        case 0x03: return UInt8(truncatingIfNeeded: discLBA >> 24)
+        case 0x04: return 1
+        case 0x05, 0x06, 0x07: return 0
+        case 0x08: return UInt8(truncatingIfNeeded: disc.info.sectorSize)
+        case 0x09: return UInt8(truncatingIfNeeded: disc.info.sectorSize >> 8)
+        case 0x0A, 0x0B: return 0
+        default:
+            let index = Int(offset &- 0x1000)
+            guard index >= 0, index < Self.discWindow, index < discSector.count else { return 0 }
+            return discSector[index]
+        }
     }
 
     private func memoryWrite(_ address: UInt32, _ value: UInt8) {
@@ -89,7 +169,41 @@ final class RV32Machine {
             }
             return
         }
+        if disc != nil, address >= Self.discBase, address < Self.discBase &+ 0x1000 {
+            // Only the LBA register is writable; the window is read-only.
+            let offset = address &- Self.discBase
+            if offset < 4 {
+                let shift = UInt32(offset) * 8
+                discLBA = (discLBA & ~(0xFF << shift)) | (UInt32(value) << shift)
+                reloadDiscSector()
+            }
+            return
+        }
+        if address >= Self.timerBase, address < Self.timerBase &+ 0x10 {
+            let offset = address &- Self.timerBase
+            let shift = UInt64((offset % 4) * 8)
+            switch offset {
+            case 0x08, 0x09, 0x0A, 0x0B:
+                mtimeCompare = (mtimeCompare & ~(0xFF << shift)) | (UInt64(value) << shift)
+                timerPending = mtime >= mtimeCompare
+            case 0x0C, 0x0D, 0x0E, 0x0F:
+                let high = UInt64((offset - 0x0C) * 8)
+                mtimeCompare = (mtimeCompare & ~(0xFF << (high + 32))) | (UInt64(value) << (high + 32))
+                timerPending = mtime >= mtimeCompare
+            default:
+                break
+            }
+            return
+        }
         invalid = String(format: "Segmentation fault writing 0x%08X", address)
+    }
+
+    private func reloadDiscSector() {
+        guard let disc = disc else {
+            discSector = []
+            return
+        }
+        discSector = disc.sector(Int(discLBA))
     }
 
     private func readWord(_ address: UInt32) -> UInt32 {
@@ -134,6 +248,52 @@ final class RV32Machine {
         return UInt32(bitPattern: Int32(bitPattern: raw << 11) >> 11)
     }
 
+    // MARK: - CSRs
+
+    private func readCSR(_ address: UInt16) -> UInt32 {
+        switch address {
+        case 0x300: return mstatus
+        case 0x301: return 0x4000_1100 // misa: RV32I + M
+        case 0x304: return mie
+        case 0x305: return mtvec
+        case 0x340: return mscratch
+        case 0x341: return mepc
+        case 0x342: return mcause
+        case 0x343: return mtval
+        case 0x344: return timerPending ? 0x80 : 0 // mip.MTIP
+        case 0xB00, 0xC00: return UInt32(truncatingIfNeeded: cycles)
+        case 0xB02, 0xC02: return UInt32(truncatingIfNeeded: cycles)
+        default: return 0
+        }
+    }
+
+    private func writeCSR(_ address: UInt16, _ value: UInt32) {
+        switch address {
+        case 0x300:
+            // Only MIE, MPIE and MPP are writable here.
+            mstatus = (mstatus & ~0x1888) | (value & 0x1888)
+        case 0x304: mie = value
+        case 0x305: mtvec = value & ~UInt32(3)
+        case 0x340: mscratch = value
+        case 0x341: mepc = value & ~UInt32(1)
+        case 0x342: mcause = value
+        case 0x343: mtval = value
+        default: break
+        }
+    }
+
+    @discardableResult
+    private func takeTrap(code: UInt32, value: UInt32) -> Bool {
+        guard mtvec != 0 else { return false }
+        mepc = pc
+        mcause = code
+        mtval = value
+        let previousInterrupts = (mstatus >> 3) & 1
+        mstatus = (mstatus & ~UInt32(0x1888)) | (previousInterrupts << 7) | (3 << 11)
+        pc = mtvec
+        return true
+    }
+
     // MARK: - Execution
 
     private func setRegister(_ index: Int, _ value: UInt32) {
@@ -155,6 +315,19 @@ final class RV32Machine {
 
     /// Executes one instruction. Returns a reason when the machine stops.
     func step() -> String? {
+        mtime &+= 1
+        if mtime >= mtimeCompare { timerPending = true }
+
+        // A timer interrupt is taken between instructions, never mid-way.
+        if timerPending, mtvec != 0,
+           (mstatus & 0x8) != 0, (mie & 0x80) != 0 {
+            timerPending = false
+            takeTrap(code: 0x8000_0007, value: 0)
+            cycles &+= 1
+            registers[0] = 0
+            return nil
+        }
+
         let instruction = readWord(pc)
         if let invalid = invalid { return invalid }
 
@@ -167,6 +340,7 @@ final class RV32Machine {
         let a = registers[rs1]
         let b = registers[rs2]
         var nextPC = pc &+ 4
+        var redirected = false
 
         switch opcode {
         case 0x37: // LUI
@@ -229,51 +403,158 @@ final class RV32Machine {
                     setRegister(rd, a >> shamt)
                 }
             case 6: setRegister(rd, a | immediate)
-            case 7: setRegister(rd, a & immediate)
-            default: return "Illegal immediate ALU op"
+            default: setRegister(rd, a & immediate)
             }
 
-        case 0x33: // ALU register
+        case 0x33: // ALU register, including the M extension
             let shamt = b & 0x1F
-            switch (funct3, funct7 & 0x20 != 0) {
-            case (0, false): setRegister(rd, a &+ b)
-            case (0, true): setRegister(rd, a &- b)
-            case (1, _): setRegister(rd, a << shamt)
-            case (2, _): setRegister(rd, Int32(bitPattern: a) < Int32(bitPattern: b) ? 1 : 0)
-            case (3, _): setRegister(rd, a < b ? 1 : 0)
-            case (4, _): setRegister(rd, a ^ b)
-            case (5, false): setRegister(rd, a >> shamt)
-            case (5, true): setRegister(rd, UInt32(bitPattern: Int32(bitPattern: a) >> Int32(shamt)))
-            case (6, _): setRegister(rd, a | b)
-            case (7, _): setRegister(rd, a & b)
-            default: return "Illegal register ALU op"
+            if funct7 == 0x01 {
+                switch funct3 {
+                case 0: setRegister(rd, a &* b)
+                case 1: setRegister(rd, multiplyHigh(a, b, signedA: true, signedB: true))
+                case 2: setRegister(rd, multiplyHigh(a, b, signedA: true, signedB: false))
+                case 3: setRegister(rd, multiplyHigh(a, b, signedA: false, signedB: false))
+                case 4: setRegister(rd, divide(a, b))
+                case 5: setRegister(rd, b == 0 ? 0xFFFF_FFFF : a / b)
+                case 6: setRegister(rd, remainder(a, b))
+                default: setRegister(rd, b == 0 ? a : a % b)
+                }
+            } else {
+                switch (funct3, funct7 & 0x20 != 0) {
+                case (0, false): setRegister(rd, a &+ b)
+                case (0, true): setRegister(rd, a &- b)
+                case (1, _): setRegister(rd, a << shamt)
+                case (2, _): setRegister(rd, Int32(bitPattern: a) < Int32(bitPattern: b) ? 1 : 0)
+                case (3, _): setRegister(rd, a < b ? 1 : 0)
+                case (4, _): setRegister(rd, a ^ b)
+                case (5, false): setRegister(rd, a >> shamt)
+                case (5, true): setRegister(rd, UInt32(bitPattern: Int32(bitPattern: a) >> Int32(shamt)))
+                case (6, _): setRegister(rd, a | b)
+                default: setRegister(rd, a & b)
+                }
             }
 
         case 0x0F: // FENCE
             break
 
-        case 0x73: // SYSTEM
-            if instruction == 0x0000_0073 { return "Guest exited (ecall)" }
-            if instruction == 0x0010_0073 { return "Guest hit a breakpoint" }
-            return "Unsupported system instruction 0x\(String(instruction, radix: 16))"
+        case 0x73: // SYSTEM: CSRs, ecall, ebreak
+            if funct3 == 0 {
+                if instruction == 0x0000_0073 {
+                    if simulateSyscalls {
+                        if let reason = performSyscall() { return reason }
+                    } else if !takeTrap(code: 11, value: 0) {
+                        return "Guest exited (ecall)"
+                    } else {
+                        redirected = true
+                    }
+                } else if instruction == 0x0010_0073 {
+                    if !takeTrap(code: 3, value: 0) {
+                        return "Guest hit a breakpoint"
+                    }
+                    redirected = true
+                } else {
+                    return "Unsupported system instruction 0x\(String(instruction, radix: 16))"
+                }
+            } else {
+                let address = UInt16((instruction >> 20) & 0xFFF)
+                let old = readCSR(address)
+                let source = (funct3 & 0x4) != 0 ? UInt32(rs1) : a
+                switch funct3 & 0x3 {
+                case 1: writeCSR(address, source)
+                case 2: writeCSR(address, old | source)
+                case 3: writeCSR(address, old & ~source)
+                default: return "Illegal system instruction 0x\(String(instruction, radix: 16))"
+                }
+                setRegister(rd, old)
+            }
 
         default:
-            return "Illegal instruction 0x\(String(instruction, radix: 16)) at 0x\(String(pc, radix: 16))"
+            if !takeTrap(code: 2, value: instruction) {
+                return "Illegal instruction 0x\(String(instruction, radix: 16)) at 0x\(String(pc, radix: 16))"
+            }
+            redirected = true
         }
 
         if let invalid = invalid { return invalid }
 
         registers[0] = 0
-        pc = nextPC
+        if !redirected { pc = nextPC }
         cycles &+= 1
         return nil
     }
+
+    // MARK: - M extension helpers
+
+    private func multiplyHigh(_ a: UInt32, _ b: UInt32, signedA: Bool, signedB: Bool) -> UInt32 {
+        if signedA && signedB {
+            let product = Int64(Int32(bitPattern: a)) &* Int64(Int32(bitPattern: b))
+            return UInt32(truncatingIfNeeded: product >> 32)
+        }
+        if !signedA && !signedB {
+            return UInt32((UInt64(a) * UInt64(b)) >> 32)
+        }
+        if signedA {
+            let product = Int64(Int32(bitPattern: a)) &* Int64(b)
+            return UInt32(truncatingIfNeeded: product >> 32)
+        }
+        let product = Int64(a) &* Int64(Int32(bitPattern: b))
+        return UInt32(truncatingIfNeeded: product >> 32)
+    }
+
+    private func divide(_ a: UInt32, _ b: UInt32) -> UInt32 {
+        guard b != 0 else { return 0xFFFF_FFFF }
+        let dividend = Int32(bitPattern: a)
+        let divisor = Int32(bitPattern: b)
+        if dividend == Int32.min && divisor == -1 { return 0x8000_0000 }
+        return UInt32(bitPattern: dividend / divisor)
+    }
+
+    private func remainder(_ a: UInt32, _ b: UInt32) -> UInt32 {
+        guard b != 0 else { return a }
+        let dividend = Int32(bitPattern: a)
+        let divisor = Int32(bitPattern: b)
+        if dividend == Int32.min && divisor == -1 { return 0 }
+        return UInt32(bitPattern: dividend % divisor)
+    }
+
+    // MARK: - Simulate mode syscalls
+
+    /// A tiny slice of the Linux RISC-V ABI: write(1) and exit(93). Enough for
+    /// a program to print without a firmware, a bootloader or a machine.
+    private func performSyscall() -> String? {
+        let number = registers[17]
+        switch number {
+        case 64:
+            let buffer = registers[11]
+            let length = min(Int(registers[12]), 1 << 20)
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(length)
+            for offset in 0..<length {
+                bytes.append(memoryRead(buffer &+ UInt32(offset)))
+                if invalid != nil { return invalid }
+            }
+            outgoing.append(contentsOf: bytes)
+            setRegister(10, UInt32(length))
+            return nil
+        case 93:
+            return "Guest exited (status \(Int32(bitPattern: registers[10])))"
+        default:
+            return "Unimplemented syscall \(number) at 0x\(String(pc, radix: 16))"
+        }
+    }
+
+    // MARK: - Introspection
 
     var programCounter: UInt32 { pc }
 
     /// Visible for tests; the guest's own view of a register.
     func registerValue(_ index: Int) -> UInt32 {
         registers[index]
+    }
+
+    /// Visible for tests: the machine-mode registers a trap handler sees.
+    func controlValue(_ address: UInt16) -> UInt32 {
+        readCSR(address)
     }
 
     /// Runs up to `count` instructions and returns the halt reason, if any.

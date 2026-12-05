@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What it can't do · iVM docs</title>
+<meta name="description" content="The honest capability matrix for iVM 0.1.0: ISA coverage, missing devices, no Linux guests, no snapshots, no ISO boot.">
+<meta name="theme-color" content="#0b0f11">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="limits">
+<a class="skip" href="#main">Skip to content</a>
+<div data-chrome="header"></div>
+
+<div class="layout">
+  <div data-chrome="sidebar"></div>
+
+  <main id="main">
+    <header class="page-head">
+      <p class="eyebrow">Inside</p>
+      <h1>What it can't do</h1>
+      <p class="lede">Every virtual machine has a wall. This page is where the wall is, so nobody has to discover
+      it by watching a boot hang.</p>
+    </header>
+
+    <h2 id="matrix">The matrix</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Capability</th><th>State</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>RV32I instructions</td><td class="yes">yes</td><td>Implemented and tested</td></tr>
+          <tr><td>Multiply / divide (M)</td><td class="no">no</td><td>Not implemented; halts with <code>Illegal instruction</code></td></tr>
+          <tr><td>Compressed instructions (C)</td><td class="no">no</td><td>Same</td></tr>
+          <tr><td>Floating point (F/D)</td><td class="no">no</td><td>Same</td></tr>
+          <tr><td>CSRs, privilege levels, traps</td><td class="no">no</td><td>No S-mode, no <code>mstatus</code>, no trap vector</td></tr>
+          <tr><td>Interrupts and a timer</td><td class="no">no</td><td>Nothing can pre-empt a guest; no <code>mtime</code></td></tr>
+          <tr><td>MMU / virtual memory</td><td class="no">no</td><td>One flat address space</td></tr>
+          <tr><td>Disk (virtio-blk)</td><td class="no">no</td><td>No block device model</td></tr>
+          <tr><td>Networking</td><td class="no">no</td><td>No NIC model, no host bridge</td></tr>
+          <tr><td>Framebuffer / GPU</td><td class="no">no</td><td>Text console only</td></tr>
+          <tr><td>ISO boot</td><td class="no">no</td><td>Needs firmware, a block device and an x86/ARM engine — see <a href="engines.html#iso">ISO boot</a></td></tr>
+          <tr><td>Linux / Windows guests</td><td class="no">no</td><td>Needs everything above</td></tr>
+          <tr><td>ARM64 / x86-64 guests</td><td class="no">no</td><td>The engine slot exists; the engine does not</td></tr>
+          <tr><td>Snapshots / save state</td><td class="no">no</td><td>RAM lives only in the running process</td></tr>
+          <tr><td>Multiple vCPUs</td><td class="no">no</td><td>One thread, one core, by design</td></tr>
+          <tr><td>Clipboard bridge</td><td class="no">no</td><td>Bytes go to the UART, not the pasteboard</td></tr>
+          <tr><td><code>.utm</code> / <code>.qcow2</code> import</td><td class="no">no</td><td>No disk layer to import into</td></tr>
+          <tr><td>Custom <code>.bin</code> boot image</td><td class="yes">yes</td><td>Loaded at <code>0x8000_0000</code>, up to 64 MB</td></tr>
+          <tr><td>Library, console, key bar, session control</td><td class="yes">yes</td><td>Shipped</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="isa">The ISA is the base set, deliberately</h2>
+    <p>RV32I without extensions is about forty instructions. Adding M means implementing multiply and divide
+    correctly, including the signed overflow cases that are famously easy to get wrong. Adding C means a second
+    decoder where every 16-bit pattern overlaps the low half of a 32-bit one. Each is a week of careful work and a
+    new class of bug, and neither makes the demo firmware faster.</p>
+    <p>The rule this project follows: implement what the self-test can verify. The reference Python CPU and the
+    Swift CPU have to agree on the whole image before a release goes out, so “half an extension” does not pass.</p>
+
+    <h2 id="devices">One device</h2>
+    <p>The bus serves RAM and a UART. That is not a limitation of effort, it is the current device model, and it is
+    why a guest cannot ask what time it is, read a file (there is nowhere to read from), or open a window.</p>
+    <p>The next device worth adding is not a GPU — it is a timer. Without one, a guest cannot be interrupted, so a
+    real kernel cannot schedule anything, no matter how correct the CPU is.</p>
+
+    <h2 id="guests">Why “no Linux” is not a bug report</h2>
+    <p>Booting Linux needs a supervisor mode, CSRs, a timer interrupt, a device tree, SBI calls and a storage
+    device. iVM has one of the six. A kernel given this machine would fault on its first CSR write and the console
+    would say <code>Illegal instruction</code> — which is the machine being honest, not broken.</p>
+    <p>If you want Linux on an iPhone today, UTM SE is the app that does it. iVM's path there is written down in
+    the <a href="engines.html">engines</a> page.</p>
+
+    <h2 id="snapshots">No snapshots</h2>
+    <p>Pause keeps the machine in memory; there is no way to write that memory to disk and come back tomorrow. The
+    folder layout (<code>Documents/iVM/&lt;uuid&gt;/</code>) exists so a <code>state.bin</code> can appear beside
+    <code>boot.bin</code> later without a migration. It is the first roadmap item, and it is the one that would
+    most change how the app feels: suspend a machine, close the app, come back to the same prompt.</p>
+
+    <h2 id="phone">Things that are the phone's fault, not iVM's</h2>
+    <ul>
+      <li><strong>Seven-day expiry</strong> — your signing certificate. Nothing the app can do about it.</li>
+      <li><strong>Background execution</strong> — iOS suspends the app; a machine does not keep running behind
+      your back, and it should not.</li>
+      <li><strong>No JIT</strong> — an entitlement Apple does not hand out. See <a href="engines.html#jit">JIT</a>.</li>
+    </ul>
+
+    <nav data-chrome="pager"></nav>
+  </main>
+
+  <div data-chrome="toc"></div>
+</div>
+
+<footer class="foot">
+  <span>iVM 0.1.0 · MIT</span>
+  <a href="https://github.com/RunContainer-7/iVM">Source</a>
+  <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
+  <a href="limits.html">Limits</a>
+  <span class="spacer"></span>
+  <span>Built by GitHub Actions on macOS</span>
+</footer>
+
+<script src="assets/search.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

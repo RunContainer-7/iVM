@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iVM — a virtual machine for iPhone, with its own CPU</title>
+<meta name="description" content="iVM is a small, honest virtual machine for iOS: a RISC-V CPU written in Swift, a real terminal over a UART, and a library of machines. Installs from an unsigned IPA.">
+<meta name="theme-color" content="#0b0f11">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="index">
+<a class="skip" href="#main">Skip to content</a>
+<div data-chrome="header"></div>
+
+<div class="layout">
+  <div data-chrome="sidebar"></div>
+
+  <main id="main">
+    <section class="hero">
+      <p class="eyebrow">iOS · Swift · RISC-V</p>
+      <h1>A virtual machine for your phone, with its own CPU.</h1>
+      <p class="lede">iVM is small on purpose. A RISC-V processor written in Swift, a real terminal
+      wired to a UART, and a library of machines that survive a restart. No JIT, no entitlements,
+      no jailbreak — which is exactly why any certificate can install it.</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.1.0/iVM-unsigned.ipa">
+          Download v0.1.0 <span class="sz">929 KB</span>
+        </a>
+        <a class="btn" href="install.html">How to install</a>
+        <a class="btn" href="first-boot.html">First boot →</a>
+      </div>
+    </section>
+
+    <div class="term">
+      <div class="term-bar"><span class="dot on"></span><span class="dot"></span><span class="dot"></span>
+        <span class="name">Alpine sandbox · RISC-V 32 · 64 MB</span></div>
+      <div class="term-body">iVM core 0.1 · RISC-V RV32I
+a machine, not an emulator of one
+no JIT, no entitlements, just a CPU.
+type something and it shouts back.
+hello, machine
+HELLO, MACHINE
+<span class="dim">▸ </span><span class="cursor"></span></div>
+    </div>
+
+    <h2 id="what-it-is">What it actually is</h2>
+    <p>Three parts, each doing one job:</p>
+    <ul>
+      <li><strong>A CPU.</strong> An RV32I interpreter — fetch, decode, execute, on a memory bus, with a UART bolted at <code>0x1000_0000</code>. About a thousand lines of Swift, entirely readable.</li>
+      <li><strong>A session.</strong> A dedicated thread runs 60,000 instructions at a time, hands the guest's output to the console, then yields. Pause, resume, restart and stop are real states, not a spinner.</li>
+      <li><strong>A library.</strong> Each machine is a folder in <code>Documents/iVM/</code>, visible in the Files app, holding a config and a <code>boot.bin</code>.</li>
+    </ul>
+
+    <div class="cards">
+      <a class="card" href="first-boot.html"><span class="ico">01</span><h3>Create and boot</h3><p>Name it, give it RAM, press start. Thirty seconds to a prompt.</p></a>
+      <a class="card" href="console.html"><span class="ico">02</span><h3>Use the console</h3><p>Scrollback, session states, and the keys a phone keyboard cannot type.</p></a>
+      <a class="card" href="engines.html"><span class="ico">03</span><h3>Engines &amp; modes</h3><p>What emulation means here, and what virtualise, simulate and teleoperate would take.</p></a>
+      <a class="card" href="limits.html"><span class="ico">04</span><h3>What it can't do</h3><p>No Linux guests, no ISO boot, no disk, no ISA extensions. The honest list.</p></a>
+    </div>
+
+    <h2 id="compared-to-utm">Compared to UTM</h2>
+    <p>UTM is the reference virtual machine app for iOS, and it is QEMU plus a JIT workaround. JIT needs
+    <code>dynamic-codesigning</code>-class entitlements, so the full build only runs with TrollStore, a
+    jailbreak, or a debugger attached. Otherwise you get UTM SE, which is the same app running QEMU's
+    interpreter instead of its JIT.</p>
+    <p>iVM starts where UTM SE ends: the interpreter is the product, not the fallback.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>iVM 0.1.0</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
+        <tbody>
+          <tr><td>Entitlements needed</td><td class="yes">none</td><td class="yes">none</td><td class="part">dynamic-codesigning</td></tr>
+          <tr><td>Survives re-signing</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">no</td></tr>
+          <tr><td>Guests</td><td><span class="part">RV32I only</span></td><td>ARM64, x86-64, RISC-V</td><td>same, faster</td></tr>
+          <tr><td>Disk, ISO, networking</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
+          <tr><td>Binary size</td><td>929 KB</td><td>~130 MB</td><td>~130 MB</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note"><b>Read this before installing</b>
+      <p>A tap on the download link will not install the app. iOS cannot install an unsigned IPA —
+      the signature has to come from your Apple ID, on a computer, once. The
+      <a href="install.html">install guide</a> walks that through.</p>
+    </div>
+
+    <h2 id="status">Status</h2>
+    <p>Version 0.1.0, tagged and built by CI. Every release is produced by three green jobs:
+    a firmware self-test that boots the boot image on a reference CPU, a simulator run of the
+    unit and UI tests, and an unsigned <code>iphoneos</code> build packaged into the IPA.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Part</th><th>State</th></tr></thead>
+        <tbody>
+          <tr><td>RV32I CPU, bus, UART</td><td class="yes">working</td></tr>
+          <tr><td>Library, create, rename, delete</td><td class="yes">working</td></tr>
+          <tr><td>Console, key bar, session control</td><td class="yes">working</td></tr>
+          <tr><td>Custom <code>.bin</code> boot image</td><td class="yes">working</td></tr>
+          <tr><td>ARM64 / x86-64 guests</td><td class="no">not implemented</td></tr>
+          <tr><td>Disk, ISO, networking, snapshots</td><td class="no">not implemented</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The full reasoning behind those last two rows is in <a href="limits.html">what it can't do</a>.</p>
+
+    <nav data-chrome="pager"></nav>
+  </main>
+
+  <div data-chrome="toc"></div>
+</div>
+
+<footer class="foot">
+  <span>iVM 0.1.0 · MIT</span>
+  <a href="https://github.com/RunContainer-7/iVM">Source</a>
+  <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
+  <a href="limits.html">Limits</a>
+  <span class="spacer"></span>
+  <span>Built by GitHub Actions on macOS</span>
+</footer>
+
+<script src="assets/search.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

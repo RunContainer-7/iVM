@@ -5,20 +5,35 @@ struct CreateMachineView: View {
     @EnvironmentObject private var library: VMLibrary
     @Environment(\.dismiss) private var dismiss
 
+    private enum ImportKind: String, Identifiable {
+        case boot
+        case disc
+
+        var id: String { rawValue }
+    }
+
     @State private var name = ""
     @State private var memoryMB = 64
+    @State private var mode: MachineMode = .emulate
     @State private var usesDemo = true
     @State private var importedURL: URL?
-    @State private var showingImporter = false
+    @State private var discURL: URL?
+    @State private var pendingImport: ImportKind?
     @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    modeSection
                     nameSection
-                    engineSection
-                    memorySection
+
+                    if mode == .simulate {
+                        simulateSection
+                    } else {
+                        memorySection
+                    }
+
                     bootSection
 
                     if let errorMessage = errorMessage {
@@ -42,33 +57,119 @@ struct CreateMachineView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") { create() }
                         .fontWeight(.semibold)
-                        .disabled(memoryMB < MachineSpec.memoryRange.lowerBound)
+                        .disabled(!canCreate)
                 }
             }
             .fileImporter(
-                isPresented: $showingImporter,
+                isPresented: Binding(
+                    get: { pendingImport != nil },
+                    set: { if !$0 { pendingImport = nil } }
+                ),
                 allowedContentTypes: [.data],
                 allowsMultipleSelection: false
             ) { result in
+                let kind = pendingImport
+                pendingImport = nil
                 switch result {
                 case .success(let urls):
-                    if let url = urls.first {
+                    guard let url = urls.first else { return }
+                    switch kind {
+                    case .boot:
                         importedURL = url
                         usesDemo = false
+                    case .disc:
+                        discURL = url
+                    case .none:
+                        break
                     }
                 case .failure(let error):
                     errorMessage = error.localizedDescription
                 }
             }
+
         }
     }
 
-    // MARK: - Sections
+    // MARK: - Mode
+
+    private var modeSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Mode")
+
+            VStack(spacing: 0) {
+                ForEach(Array(MachineMode.allCases.indices), id: \.self) { index in
+                    if index > 0 { Divider().padding(.leading, 56) }
+                    modeRow(MachineMode.allCases[index])
+                }
+            }
+            .cardSurface()
+        }
+    }
+
+    private func modeRow(_ candidate: MachineMode) -> some View {
+        let selected = mode == candidate
+        let enabled = candidate.isSupported
+
+        return Button {
+            guard enabled else { return }
+            mode = candidate
+            if candidate == .simulate {
+                usesDemo = false
+                if importedURL == nil { discURL = nil }
+            }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: selected ? "largecircle.fill.circle" : (enabled ? "circle" : "lock.circle"))
+                    .font(.system(size: 18))
+                    .foregroundStyle(selected ? Theme.mintDeep : Color.secondary.opacity(enabled ? 0.5 : 0.35))
+                    .padding(.top, 1)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        Text(candidate.title)
+                            .font(.system(size: 15.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(enabled ? .primary : .secondary)
+
+                        Text(candidate.badge)
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(badgeColor(candidate))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(badgeColor(candidate).opacity(0.12), in: Capsule())
+                    }
+
+                    Text(enabled ? candidate.detail : (candidate.unavailableReason ?? candidate.detail))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.65)
+    }
+
+    private func badgeColor(_ candidate: MachineMode) -> Color {
+        switch candidate {
+        case .emulate: return Theme.mintDeep
+        case .simulate: return .blue
+        case .virtualise: return .secondary
+        case .teleoperate: return .orange
+        }
+    }
+
+    // MARK: - Name
 
     private var nameSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Name")
-            TextField("Alpine sandbox", text: $name)
+            TextField(mode == .simulate ? "banner printer" : "Alpine sandbox", text: $name)
                 .font(.system(size: 17, weight: .medium, design: .rounded))
                 .textInputAutocapitalization(.words)
                 .submitLabel(.done)
@@ -78,54 +179,7 @@ struct CreateMachineView: View {
         }
     }
 
-    private var engineSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Engine")
-            VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Theme.mint.opacity(0.16))
-                        Image(systemName: "cpu")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(Theme.mintDeep)
-                    }
-                    .frame(width: 40, height: 40)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Architecture.riscv32.title)
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        Text(Architecture.riscv32.detail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Text("built in")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Theme.mintDeep)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Theme.mint.opacity(0.18), in: Capsule())
-                }
-                .padding(14)
-
-                Divider().padding(.leading, 66)
-
-                HStack(spacing: 8) {
-                    Text("ARM64 · x86-64")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    Text("need the QEMU engine, which is not bundled")
-                        .font(.caption)
-                }
-                .foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-            }
-            .cardSurface()
-        }
-    }
+    // MARK: - Memory
 
     private var memorySection: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -160,38 +214,83 @@ struct CreateMachineView: View {
         }
     }
 
+    private var simulateSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "No machine")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Simulate runs one program in place.")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                Text("There is no firmware, no RAM image and no boot: your program starts at its first instruction and its ecall becomes a call into the app. write (64) and exit (93).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .cardSurface()
+        }
+    }
+
+    // MARK: - Boot media
+
     private var bootSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Boot image")
-            VStack(spacing: 0) {
-                bootRow(
-                    title: "Demo firmware",
-                    detail: "iVM's RV32I image: banner, then echo",
-                    selected: usesDemo && importedURL == nil,
-                    action: {
-                        usesDemo = true
-                        importedURL = nil
-                    }
-                )
+            SectionTitle(text: mode == .simulate ? "Program" : "Boot media")
 
-                Divider().padding(.leading, 16)
+            VStack(spacing: 0) {
+                if mode == .emulate {
+                    bootRow(
+                        title: "Demo firmware",
+                        detail: "iVM's RV32I image: banner, then echo",
+                        selected: usesDemo && importedURL == nil,
+                        action: {
+                            usesDemo = true
+                            importedURL = nil
+                        }
+                    )
+                    Divider().padding(.leading, 16)
+                }
 
                 bootRow(
                     title: importedURL?.lastPathComponent ?? "Import a .bin image",
-                    detail: importedURL?.lastPathComponent == nil
-                        ? "Any RV32I binary, loaded at 0x8000_0000"
+                    detail: importedURL == nil
+                        ? (mode == .simulate ? "A RISC-V program using ecall" : "Any RV32I binary, loaded at 0x8000_0000")
                         : "Copied into this machine's folder",
-                    selected: !usesDemo || importedURL != nil,
-                    action: { showingImporter = true }
+                    selected: importedURL != nil || (mode == .simulate && usesDemo == false),
+                    action: { pendingImport = .boot }
                 )
+
+                if mode == .emulate {
+                    Divider().padding(.leading, 16)
+
+                    bootRow(
+                        title: discURL?.lastPathComponent ?? "Attach a .iso / .img",
+                        detail: discURL == nil
+                            ? "Read-only disc, mounted at 0x1000_1000"
+                            : "Copied into this machine's folder",
+                        selected: discURL != nil,
+                        action: { pendingImport = .disc }
+                    )
+                }
             }
             .cardSurface()
 
-            Text("The built-in engine executes RISC-V machine code directly. Linux and Windows guests need a QEMU-backed engine, which is the next thing on the roadmap.")
+            Text(footerText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var footerText: String {
+        switch mode {
+        case .simulate:
+            return "Simulate needs a program, not firmware. The app answers write and exit directly — no kernel, no bootloader."
+        case .emulate:
+            return "A disc is attached read-only: the guest can read its sectors, but booting it needs an engine for that architecture. 0.2 executes RISC-V only."
+        case .virtualise, .teleoperate:
+            return mode.unavailableReason ?? ""
         }
     }
 
@@ -223,21 +322,33 @@ struct CreateMachineView: View {
 
     // MARK: - Actions
 
+    private var canCreate: Bool {
+        guard mode.isSupported else { return false }
+        if mode == .simulate { return importedURL != nil }
+        if !usesDemo && importedURL == nil && discURL == nil { return false }
+        return true
+    }
+
     private func create() {
         var spec = MachineSpec()
         spec.architecture = .riscv32
         spec.memoryMB = memoryMB
-        spec.usesDemoFirmware = usesDemo
+        spec.mode = mode
+        spec.usesDemoFirmware = mode == .emulate && usesDemo
 
         let machine = library.create(name: name, spec: spec)
 
-        if let url = importedURL {
-            do {
+        do {
+            if let url = importedURL {
                 try library.installBootImage(from: url, for: machine)
-            } catch {
-                errorMessage = error.localizedDescription
-                return
             }
+            if let url = discURL {
+                try library.installDisc(from: url, for: machine)
+            }
+        } catch {
+            library.delete(machine)
+            errorMessage = error.localizedDescription
+            return
         }
 
         dismiss()

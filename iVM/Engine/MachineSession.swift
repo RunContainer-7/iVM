@@ -36,8 +36,15 @@ final class MachineSession: ObservableObject {
     @Published private(set) var state: State = .stopped
     let console = ConsoleBuffer()
 
+    /// What is executing the guest, in the app's own words. Shown in the
+    /// console so a slow run is never a mystery.
+    let engineName: String
+    /// The longer explanation, shown when the strip is tapped.
+    let engineNote: String
+
     private let spec: MachineSpec
     private let bootImage: () -> [UInt8]?
+    private let disc: () -> DiscImage?
     private let instructionSlice = 60_000
 
     private var machine: RV32Machine?
@@ -47,9 +54,24 @@ final class MachineSession: ObservableObject {
     private var pauseRequested = false
     private var typed: [UInt8] = []
 
-    init(spec: MachineSpec, bootImage: @escaping () -> [UInt8]?) {
+    init(spec: MachineSpec,
+         bootImage: @escaping () -> [UInt8]?,
+         disc: @escaping () -> DiscImage? = { nil }) {
         self.spec = spec
         self.bootImage = bootImage
+        self.disc = disc
+
+        switch spec.mode {
+        case .simulate:
+            engineName = "Simulate · syscalls"
+            engineNote = "No machine is started. Your program runs directly and ecall is handled by the app: write (64) and exit (93). There is no firmware, no RAM image and no boot."
+        case .emulate:
+            engineName = JITSupport.isAvailable ? "Emulate · JIT" : "Emulate · Interpreter (no JIT)"
+            engineNote = JITSupport.engineDetail
+        case .virtualise, .teleoperate:
+            engineName = spec.mode.title
+            engineNote = spec.mode.unavailableReason ?? "This mode is not available."
+        }
     }
 
     deinit {
@@ -58,23 +80,37 @@ final class MachineSession: ObservableObject {
         lock.unlock()
     }
 
+    var mode: MachineMode { spec.mode }
+
     // MARK: - Control
 
     func start() {
         guard worker == nil else { return }
 
+        guard spec.mode.isSupported else {
+            state = .halted(spec.mode.unavailableReason ?? "This mode is not available.")
+            return
+        }
         guard spec.architecture.isBuiltIn else {
             state = .halted("\(spec.architecture.title) needs an external engine, which is not bundled yet.")
             return
         }
         guard let image = bootImage(), !image.isEmpty else {
-            state = .halted("This machine has no boot image.")
+            state = .halted(spec.mode == .simulate
+                ? "Simulate mode needs a RISC-V program. Import a .bin image."
+                : "This machine has no boot image.")
             return
         }
 
-        console.clear()
-        let machine = RV32Machine(image: image, memoryBytes: spec.memoryBytes)
+        let discImage = disc()
+        let machine = RV32Machine(image: image, memoryBytes: spec.memoryBytes, disc: discImage)
+        machine.simulateSyscalls = spec.mode == .simulate
         self.machine = machine
+
+        console.clear()
+        if let banner = discBanner(discImage) {
+            console.append(Array(banner.utf8))
+        }
 
         lock.lock()
         stopRequested = false
@@ -140,6 +176,26 @@ final class MachineSession: ObservableObject {
 
     func sendKey(_ key: ConsoleKey) {
         send(key.bytes)
+    }
+
+    // MARK: - Disc banner
+
+    /// What the guest cannot tell you about its own disc, printed before it
+    /// boots: what the file is, and whether this engine can execute it.
+    private func discBanner(_ disc: DiscImage?) -> String? {
+        guard let disc = disc else { return nil }
+        var lines = ["[disc] \(disc.info.summary)"]
+        if disc.info.bootable {
+            let platforms = Set(disc.info.bootEntries.map { $0.platform })
+            if platforms.contains("x86") || platforms.contains("UEFI") || platforms.contains("PowerPC") || platforms.contains("Mac") {
+                lines.append("[disc] boot catalog is \(platforms.sorted().joined(separator: "/")) — this engine cannot execute it. The sectors are still readable at 0x1000_2000.")
+            } else {
+                lines.append("[disc] boot catalog found; sectors readable at 0x1000_2000.")
+            }
+        } else {
+            lines.append("[disc] no El Torito boot catalog — attached read-only for the guest to read.")
+        }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     // MARK: - Worker

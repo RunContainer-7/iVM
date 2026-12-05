@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First boot · iVM docs</title>
+<meta name="description" content="Create a machine, boot it, and watch the guest CPU answer your keyboard. What each field does and what success looks like.">
+<meta name="theme-color" content="#0b0f11">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="first-boot">
+<a class="skip" href="#main">Skip to content</a>
+<div data-chrome="header"></div>
+
+<div class="layout">
+  <div data-chrome="sidebar"></div>
+
+  <main id="main">
+    <header class="page-head">
+      <p class="eyebrow">Get started</p>
+      <h1>First boot</h1>
+      <p class="lede">One machine, three fields, one button. The point of this page is that you can tell
+      the difference between “it works” and “it silently did nothing”.</p>
+    </header>
+
+    <h2 id="create">Create a machine</h2>
+    <p>Open iVM. The library is empty the first time. Tap <strong>+</strong>.</p>
+
+    <h3>Name</h3>
+    <p>Anything. It defaults to <em>Untitled Machine</em> if you leave it blank, and you can rename it later
+    from the library.</p>
+
+    <h3>Memory</h3>
+    <p>32 MB to 512 MB in 32 MB steps, 64 MB by default. This is real memory: the engine allocates that many
+    bytes when the machine starts and fails loudly if it cannot. It is not a hint to a hypervisor.</p>
+
+    <h3>Boot image</h3>
+    <ul>
+      <li><strong>Demo firmware</strong> — iVM's own RV32I image. Banner, then uppercase echo. Regenerated from
+      a Python reference assembler, so it is reproducible, not a blob someone found.</li>
+      <li><strong>Import a .bin</strong> — any RISC-V machine code, loaded at <code>0x8000_0000</code> with the
+      stack at the top of RAM. Up to 64 MB. See <a href="machines.html#boot-image">boot images</a> for the
+      contract your program has to honour.</li>
+    </ul>
+
+    <p>Tap <strong>Create</strong>. The card lands at the top of the library with its own colour, taken from
+    a hash of the machine's ID, so it stays the same forever.</p>
+
+    <h2 id="boot">Boot it</h2>
+    <p>Tap the card. The console opens showing the machine strip — state, architecture, memory, and where the
+    boot image came from. Press <strong>Start</strong>.</p>
+
+    <p>Within a frame or two you should see:</p>
+
+    <div class="term">
+      <div class="term-bar"><span class="dot on"></span><span class="dot"></span><span class="dot"></span>
+        <span class="name">● Running</span></div>
+      <div class="term-body">iVM core 0.1 · RISC-V RV32I
+a machine, not an emulator of one
+no JIT, no entitlements, just a CPU.
+type something and it shouts back.
+<span class="dim">▸ </span><span class="cursor"></span></div>
+    </div>
+
+    <p>Three things are worth noticing, because each one is a different subsystem working:</p>
+    <ol>
+      <li><strong>“Running”</strong> means the session thread started and is executing the instruction slice loop.</li>
+      <li><strong>The banner</strong> came out of the guest, byte by byte, through the UART at
+      <code>0x1000_0000</code>. It was not printed by SwiftUI.</li>
+      <li><strong>The prompt</strong> is the guest polling for input. Nothing is waiting on a kernel — the
+      firmware's whole loop is “read a byte, uppercase it, write it back”.</li>
+    </ol>
+
+    <h2 id="type">Type into it</h2>
+    <p>Tap the console, use the keyboard, press return. Type <code>hello</code>:</p>
+
+    <div class="term">
+      <div class="term-bar"><span class="dot on"></span><span class="dot"></span><span class="dot"></span>
+        <span class="name">● Running</span></div>
+      <div class="term-body">type something and it shouts back.
+<span class="dim">▸ </span>hello
+HELLO
+<span class="dim">▸ </span><span class="cursor"></span></div>
+    </div>
+
+    <p>The uppercase line came back through the same path in reverse: keyboard event → session input queue →
+    UART receive register → guest program → UART transmit register → console buffer → screen. That round trip
+    is the real test. A screenshot of a banner proves the guest booted; an echo proves the guest is
+    <em>interactive</em>.</p>
+
+    <h2 id="if-nothing">If nothing happens</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>What you see</th><th>What it means</th></tr></thead>
+        <tbody>
+          <tr><td>Console stays blank, state says Running</td><td>The guest is executing but never touched the UART. A custom image without UART code looks exactly like this.</td></tr>
+          <tr><td>State says Halted with a reason</td><td>The guest faulted. The reason string comes from the CPU, e.g. <em>Guest exited (ecall)</em>.</td></tr>
+          <tr><td>“This machine has no boot image.”</td><td>You created a machine without demo firmware and never imported a <code>.bin</code>.</td></tr>
+          <tr><td>Button does nothing at all</td><td>The machine is already running. Stop it first.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>More in <a href="troubleshooting.html">troubleshooting</a>.</p>
+
+    <h2 id="next">Where to go next</h2>
+    <div class="cards">
+      <a class="card" href="console.html"><span class="ico">→</span><h3>The console</h3><p>Keys, scrollback, and what pause actually pauses.</p></a>
+      <a class="card" href="machines.html"><span class="ico">→</span><h3>Machines</h3><p>Folders, boot images, and the 64 MB limit.</p></a>
+    </div>
+
+    <nav data-chrome="pager"></nav>
+  </main>
+
+  <div data-chrome="toc"></div>
+</div>
+
+<footer class="foot">
+  <span>iVM 0.1.0 · MIT</span>
+  <a href="https://github.com/RunContainer-7/iVM">Source</a>
+  <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
+  <a href="limits.html">Limits</a>
+  <span class="spacer"></span>
+  <span>Built by GitHub Actions on macOS</span>
+</footer>
+
+<script src="assets/search.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>
