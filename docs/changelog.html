@@ -23,6 +23,20 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v022">0.2.2 — the docs agree with the binary</h2>
+    <p><strong>Released 5 December 2026.</strong> The first audit of 0.2.1 found that the published site still
+    described the 0.1.0 machine on four pages. This release makes the docs say what the app does.</p>
+    <ul>
+      <li><strong><code>faq.html#linux</code>, <code>limits.html#devices</code>, <code>limits.html#guests</code>,
+      <code>architecture.html#core</code></strong> and the ISA page no longer claim there is no timer, no CSRs, no
+      interrupts and no disc. They now name supervisor mode, the MMU, the device tree and writable storage as the
+      missing pieces, which is the real reason Linux does not boot.</li>
+      <li><strong><code>mret</code> sets <code>MPIE</code></strong>, as the ISA requires; the trap test now asserts
+      the bit, so it cannot regress silently.</li>
+      <li>The architecture tree lists <code>DiscImage</code> and <code>JITSupport</code>; the troubleshooting table
+      no longer tells you to rebuild without the extension that ships.</li>
+    </ul>
+
     <h2 id="v021">0.2.1 — the engine tells the truth</h2>
     <p><strong>Released 5 December 2026.</strong> A patch release for one sentence.</p>
     <ul>
@@ -106,7 +120,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.1 · MIT</span>
+  <span>iVM 0.2.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -455,7 +455,7 @@ final class RV32Machine {
                 } else if instruction == 0x3020_0073 {
                     // mret: return from a trap. MIE <- MPIE, MPIE <- 1, PC <- mepc.
                     let previous = (mstatus >> 7) & 1
-                    mstatus = (mstatus & ~UInt32(0x88)) | (previous << 3)
+                    mstatus = (mstatus & ~UInt32(0x88)) | (previous << 3) | 0x80
                     pc = mepc
                     redirected = true
                 } else {

@@ -182,6 +182,7 @@ final class EngineFeatureTests: XCTestCase {
         XCTAssertEqual(machine.step(reasonFor: 60), "Guest exited (ecall)")
         XCTAssertEqual(machine.registerValue(Int(a1)), 9, "the trap handler never ran")
         XCTAssertEqual(machine.registerValue(Int(a0)), 1, "mret did not resume at the instruction after the ecall")
+        XCTAssertEqual(machine.controlValue(0x300) & 0x80, 0x80, "mret must set MPIE, per the ISA")
         XCTAssertEqual(machine.controlValue(0x342), 11, "mcause should be M-mode ecall")
     }
 

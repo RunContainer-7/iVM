@@ -32,7 +32,9 @@
                   VirtualMachine    <span class="cmt">// record + lazy runtime session</span>
                   VMLibrary         <span class="cmt">// Documents/iVM, JSON on disk</span>
   Engine/
-    Core/         RV32Machine       <span class="cmt">// CPU, bus, UART</span>
+    Core/         RV32Machine       <span class="cmt">// CPU, CSRs, timer, bus, UART, disc</span>
+                  DiscImage         <span class="cmt">// ISO 9660 + El Torito, read-only</span>
+                  JITSupport        <span class="cmt">// runtime executable-memory probe</span>
                   FirmwareImage     <span class="cmt">// generated, never hand-edited</span>
     ConsoleBuffer                   <span class="cmt">// bytes → text, bounded</span>
     MachineSession                  <span class="cmt">// thread, slices, input queue, state</span>
@@ -42,8 +44,9 @@
     instruction is. <code>MachineSession</code> is the seam.</p>
 
     <h2 id="core">The CPU</h2>
-    <p>Thirty-two registers, a program counter, a byte-addressed bus and a UART. No pipeline, no MMU, no
-    interrupts, no privilege levels. Thirty-two-bit only.</p>
+    <p>Thirty-two registers, a program counter, a byte-addressed bus, a UART, a timer and a disc window. No
+    pipeline, no MMU and no supervisor mode: machine mode only. Interrupts exist — the machine timer raises MTIP
+    — and nothing else can. Thirty-two-bit only.</p>
 
     <h3>Memory map</h3>
     <div class="tablewrap">
@@ -63,7 +66,7 @@
     <p>The RV32I base set: <code>LUI</code>, <code>AUIPC</code>, <code>JAL</code>, <code>JALR</code>, the six
     branches, loads and stores, the ALU-immediate and ALU-register groups, <code>FENCE</code> as a no-op, and
     <code>ECALL</code>.</p>
-    <p>0.2.1 adds the <strong>M extension</strong> (<code>mul</code>, <code>mulh</code>, <code>mulhsu</code>,
+    <p>0.2 added the <strong>M extension</strong> (<code>mul</code>, <code>mulh</code>, <code>mulhsu</code>,
     <code>mulhu</code>, <code>div</code>, <code>divu</code>, <code>rem</code>, <code>remu</code> — including
     divide-by-zero and <code>INT_MIN / -1</code>) and the <strong>Zicsr</strong> instructions
     (<code>csrrw</code>, <code>csrrs</code>, <code>csrrc</code> and their immediate forms).</p>
@@ -73,7 +76,7 @@
     uses an unimplemented instruction should say which one, and where, rather than compute a wrong answer
     quietly.</p>
 
-    <h3>Why only RV32I</h3>
+    <h3>Why only this much of RISC-V</h3>
     <p>Because it is small enough to be correct. The whole core fits in one file you can read in a sitting, which
     makes it reviewable — and the firmware self-test exercises it end to end on every push. An architecture you
     cannot verify is not a feature.</p>
@@ -141,7 +144,7 @@ python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, bo
     <p>Failure reasons are turned into build annotations, because a job log needs admin rights to download on
     a public repository. Screenshots from the UI test are published to a <code>ci-shots</code> branch.</p>
 
-    <p>Tagging <code>v*</code> attaches the IPA to a GitHub Release. That is how 0.1.0 exists.</p>
+    <p>Tagging <code>v*</code> attaches the IPA to a GitHub Release. That is how 0.1.0 and 0.2.2 both exist.</p>
 
     <h2 id="decisions">Three decisions worth naming</h2>
     <h3>No QEMU</h3>
@@ -165,7 +168,7 @@ python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, bo
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.1 · MIT</span>
+  <span>iVM 0.2.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

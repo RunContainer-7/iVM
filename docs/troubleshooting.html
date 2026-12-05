@@ -54,10 +54,10 @@
         <tbody>
           <tr><td><code>This machine has no boot image.</code></td><td>Created without demo firmware and never imported a <code>.bin</code></td><td>Import an image, or create a new machine with the demo firmware</td></tr>
           <tr><td><code>Guest exited (ecall)</code></td><td>Your program called <code>ecall</code> — normal termination</td><td>Nothing to fix; the program finished</td></tr>
-          <tr><td><code>Illegal instruction 0x… at 0x…</code></td><td>An opcode outside RV32I, or a jump into data</td><td>Rebuild without M/C/F extensions; check the entry address is <code>0x8000_0000</code></td></tr>
+          <tr><td><code>Illegal instruction 0x… at 0x…</code></td><td>An opcode outside RV32I, or a jump into data</td><td>Rebuild for RV32IMA: C and F are not implemented, M is; check the entry address is <code>0x8000_0000</code></td></tr>
           <tr><td><code>Illegal load in 0x…</code></td><td>A read outside RAM and the UART</td><td>Your image is using an address this machine does not map</td></tr>
           <tr><td><code>Illegal store in 0x…</code></td><td>A write to the same</td><td>Same</td></tr>
-          <tr><td><code>ARM64 needs an external engine…</code></td><td>The machine's architecture has no engine</td><td>Create an RV32I machine instead</td></tr>
+          <tr><td><code>ARM64 needs an external engine…</code></td><td>The machine's architecture has no engine</td><td>Create an RV32IMA machine instead</td></tr>
         </tbody>
       </table>
     </div>
@@ -109,7 +109,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.1 · MIT</span>
+  <span>iVM 0.2.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
