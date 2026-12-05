@@ -47,13 +47,22 @@ final class VirtualMachine: ObservableObject, Identifiable {
     }
 
     func loadBootImage() -> [UInt8]? {
-        if let data = try? Data(contentsOf: bootImageURL), !data.isEmpty {
+        // Simulate mode runs a program, never firmware: there is no machine to
+        // boot. Whatever was imported is the program.
+        if spec.mode == .simulate {
+            guard let data = try? Data(contentsOf: bootImageURL), !data.isEmpty else { return nil }
             return [UInt8](data)
         }
-        // Simulate mode runs a program, never firmware: there is no machine to
-        // boot, so the demo image would be meaningless.
-        guard spec.mode != .simulate else { return nil }
-        return spec.usesDemoFirmware ? FirmwareImage.program : nil
+        switch spec.bootSource {
+        case .demo:
+            return FirmwareImage.program
+        case .image:
+            guard let data = try? Data(contentsOf: bootImageURL), !data.isEmpty else { return nil }
+            return [UInt8](data)
+        case .disc:
+            // No image on purpose: the session boots the disc's El Torito entry.
+            return nil
+        }
     }
 
     func loadDisc() -> DiscImage? {
@@ -63,9 +72,14 @@ final class VirtualMachine: ObservableObject, Identifiable {
 
     /// A short label for the card: what this thing actually boots.
     var provenance: String {
-        if hasDisc { return "disc image" }
-        if hasBootImage { return "custom image" }
-        return spec.usesDemoFirmware ? "demo firmware" : "no boot image"
+        switch spec.bootSource {
+        case .demo:
+            return "demo firmware"
+        case .image:
+            return hasBootImage ? "custom image" : "no boot image"
+        case .disc:
+            return hasDisc ? "disc image" : "no boot image"
+        }
     }
 
     var record: MachineRecord {

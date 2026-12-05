@@ -48,7 +48,7 @@ iVM takes the honest interpreter route from the start and owns it:
   catalogs are parsed on the host; the guest reads sectors through a 2 KB window at
   `0x1000_2000`. A disc can be the boot medium: with no `.bin`, its El Torito image is
   loaded at `0x8000_0000` and run, so a disc built for RV32IMA boots. A desktop ISO's
-  x86/UEFI image is loaded too and halts on the first word this CPU cannot decode.
+  x86/UEFI image is loaded too and runs as whatever those bytes decode to.
 - **Console** — a real terminal over the machine's UART: scrollback, selectable text,
   keys a phone keyboard cannot send (esc, tab, ⌃C, ⌃D, arrows, return), and an engine strip
   that says whether JIT was granted and why.

@@ -15,7 +15,7 @@ struct CreateMachineView: View {
     @State private var name = ""
     @State private var memoryMB = 64
     @State private var mode: MachineMode = .emulate
-    @State private var usesDemo = true
+    @State private var bootSource: BootSource = .demo
     @State private var importedURL: URL?
     @State private var discURL: URL?
     @State private var pendingImport: ImportKind?
@@ -76,9 +76,10 @@ struct CreateMachineView: View {
                     switch kind {
                     case .boot:
                         importedURL = url
-                        usesDemo = false
+                        bootSource = .image
                     case .disc:
                         discURL = url
+                        if importedURL == nil { bootSource = .disc }
                     case .none:
                         break
                     }
@@ -113,9 +114,8 @@ struct CreateMachineView: View {
         return Button {
             guard enabled else { return }
             mode = candidate
-            if candidate == .simulate {
-                usesDemo = false
-                if importedURL == nil { discURL = nil }
+            if candidate == .simulate, importedURL == nil {
+                discURL = nil
             }
         } label: {
             HStack(alignment: .top, spacing: 12) {
@@ -234,46 +234,81 @@ struct CreateMachineView: View {
     // MARK: - Boot media
 
     private var bootSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: mode == .simulate ? "Program" : "Boot media")
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(text: mode == .simulate ? "Program" : "What boots")
 
-            VStack(spacing: 0) {
-                if mode == .emulate {
-                    bootRow(
-                        title: "Demo firmware",
-                        detail: "iVM's RV32I image: banner, then echo",
-                        selected: usesDemo && importedURL == nil,
-                        action: {
-                            usesDemo = true
-                            importedURL = nil
-                        }
-                    )
-                    Divider().padding(.leading, 16)
-                }
-
-                bootRow(
-                    title: importedURL?.lastPathComponent ?? "Import a .bin image",
-                    detail: importedURL == nil
-                        ? (mode == .simulate ? "A RISC-V program using ecall" : "Any RV32I binary, loaded at 0x8000_0000")
-                        : "Copied into this machine's folder",
-                    selected: importedURL != nil || (mode == .simulate && usesDemo == false),
-                    action: { pendingImport = .boot }
-                )
-
-                if mode == .emulate {
-                    Divider().padding(.leading, 16)
+                VStack(spacing: 0) {
+                    if mode == .emulate {
+                        bootRow(
+                            title: "Demo firmware",
+                            detail: "iVM's RV32IMA image: banner, then echo",
+                            selected: bootSource == .demo,
+                            action: { bootSource = .demo }
+                        )
+                        Divider().padding(.leading, 16)
+                    }
 
                     bootRow(
-                        title: discURL?.lastPathComponent ?? "Attach a .iso / .img",
-                        detail: discURL == nil
-                            ? "Read-only disc, mounted at 0x1000_1000"
+                        title: importedURL?.lastPathComponent ?? "Import a .bin image",
+                        detail: importedURL == nil
+                            ? (mode == .simulate ? "A RISC-V program using ecall" : "Any RV32IMA binary, loaded at 0x8000_0000")
                             : "Copied into this machine's folder",
-                        selected: discURL != nil,
-                        action: { pendingImport = .disc }
+                        selected: bootSource == .image,
+                        action: { pendingImport = .boot }
                     )
+
+                    if mode == .emulate, discURL != nil {
+                        Divider().padding(.leading, 16)
+
+                        bootRow(
+                            title: "The disc's El Torito image",
+                            detail: "No .bin: the machine starts at the disc's boot entry",
+                            selected: bootSource == .disc,
+                            action: { bootSource = .disc }
+                        )
+                    }
+                }
+                .cardSurface()
+            }
+
+            if mode == .emulate {
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionTitle(text: "Disc")
+
+                    VStack(spacing: 0) {
+                        bootRow(
+                            title: discURL?.lastPathComponent ?? "Attach a .iso / .img",
+                            detail: discURL == nil
+                                ? "Read-only, readable at 0x1000_2000"
+                                : "Copied into this machine's folder",
+                            selected: false,
+                            action: { pendingImport = .disc }
+                        )
+
+                        if discURL != nil {
+                            Divider().padding(.leading, 16)
+
+                            Button(role: .destructive) {
+                                discURL = nil
+                                if bootSource == .disc { bootSource = .demo }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "minus.circle")
+                                        .font(.system(size: 15))
+                                    Text("Detach the disc")
+                                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(14)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .cardSurface()
                 }
             }
-            .cardSurface()
 
             Text(footerText)
                 .font(.caption)
@@ -288,7 +323,14 @@ struct CreateMachineView: View {
         case .simulate:
             return "Simulate needs a program, not firmware. The app answers write and exit directly — no kernel, no bootloader."
         case .emulate:
-            return "A disc is attached read-only: the guest can read its sectors, but booting it needs an engine for that architecture. 0.2 executes RISC-V only."
+            switch bootSource {
+            case .demo:
+                return "The bundled firmware boots. A disc, if attached, is readable by the guest."
+            case .image:
+                return "Your .bin is loaded at 0x8000_0000 with the stack at the top of RAM."
+            case .disc:
+                return "No .bin: the disc's El Torito image is loaded at 0x8000_0000 and run. A disc built for RV32IMA boots; an x86 or UEFI image runs as whatever those bytes decode to."
+            }
         case .virtualise, .teleoperate:
             return mode.unavailableReason ?? ""
         }
@@ -325,8 +367,11 @@ struct CreateMachineView: View {
     private var canCreate: Bool {
         guard mode.isSupported else { return false }
         if mode == .simulate { return importedURL != nil }
-        if !usesDemo && importedURL == nil && discURL == nil { return false }
-        return true
+        switch bootSource {
+        case .demo: return true
+        case .image: return importedURL != nil
+        case .disc: return discURL != nil
+        }
     }
 
     private func create() {
@@ -334,7 +379,8 @@ struct CreateMachineView: View {
         spec.architecture = .riscv32
         spec.memoryMB = memoryMB
         spec.mode = mode
-        spec.usesDemoFirmware = mode == .emulate && usesDemo
+        spec.bootSource = mode == .simulate ? .image : bootSource
+        spec.usesDemoFirmware = spec.bootSource == .demo
 
         let machine = library.create(name: name, spec: spec)
 

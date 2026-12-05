@@ -293,6 +293,21 @@ final class EngineFeatureTests: XCTestCase {
         XCTAssertNil(MachineMode.emulate.unavailableReason)
     }
 
+    func testLegacyRecordsGetTheRightBootSource() throws {
+        let decoder = JSONDecoder()
+
+        let demo = Data(#"{"architecture":"riscv32","memoryMB":64,"usesDemoFirmware":true}"#.utf8)
+        XCTAssertEqual(try decoder.decode(MachineSpec.self, from: demo).bootSource, .demo)
+
+        let image = Data(#"{"memoryMB":64,"usesDemoFirmware":false}"#.utf8)
+        XCTAssertEqual(try decoder.decode(MachineSpec.self, from: image).bootSource, .image)
+
+        var disc = MachineSpec()
+        disc.bootSource = .disc
+        let round = try decoder.decode(MachineSpec.self, from: JSONEncoder().encode(disc))
+        XCTAssertEqual(round.bootSource, .disc, "a disc-only machine must survive a save and reload")
+    }
+
     func testLegacyMachineRecordDecodesAsEmulate() throws {
         let json = """
         {"architecture":"riscv32","memoryMB":64,"usesDemoFirmware":true}

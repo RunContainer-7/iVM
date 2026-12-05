@@ -139,7 +139,9 @@ final class MachineSession: ObservableObject {
         guard !image.isEmpty else {
             state = .halted(spec.mode == .simulate
                 ? "Simulate mode needs a RISC-V program. Import a .bin image."
-                : "This machine has no boot image and its disc has no boot catalog.")
+                : (discImage == nil
+                    ? "This machine has no boot image."
+                    : "This machine has no boot image and its disc has no boot catalog."))
             return
         }
 
@@ -232,7 +234,7 @@ final class MachineSession: ObservableObject {
         if let entry = booting {
             lines.append("[disc] booting the El Torito image: \(entry.platform), \(imageBytes) bytes, loaded at 0x8000_0000.")
             if entry.platform != "unknown" {
-                lines.append("[disc] that image is \(entry.platform) code; this engine is RV32IMA, so expect it to halt on the first instruction it cannot decode.")
+                lines.append("[disc] that image is \(entry.platform) code, and this engine is RV32IMA: it will run those bytes as RISC-V, which is not the program the disc meant to boot.")
             }
         } else if disc.info.bootable {
             let platforms = Set(disc.info.bootEntries.map { $0.platform })

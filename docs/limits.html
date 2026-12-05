@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What it can't do · iVM docs</title>
-<meta name="description" content="The honest capability matrix for iVM 0.2.3: ISA coverage, missing devices, no Linux guests, no snapshots, no ISO boot.">
+<meta name="description" content="The honest capability matrix for iVM 0.2.4: ISA coverage, missing devices, no Linux guests, no snapshots, no ARM64 engine.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -30,7 +30,7 @@
         <thead><tr><th>Capability</th><th>State</th><th>Why</th></tr></thead>
         <tbody>
           <tr><td>RV32I instructions</td><td class="yes">yes</td><td>Implemented and tested</td></tr>
-          <tr><td>Multiply / divide (M)</td><td class="yes">yes</td><td>0.2.3, including divide-by-zero and overflow rules</td></tr>
+          <tr><td>Multiply / divide (M)</td><td class="yes">yes</td><td>0.2.0, including divide-by-zero and overflow rules</td></tr>
           <tr><td>Compressed instructions (C)</td><td class="no">no</td><td>Halts with <code>Illegal instruction</code></td></tr>
           <tr><td>Floating point (F/D)</td><td class="no">no</td><td>Same</td></tr>
           <tr><td>Machine mode CSRs and traps</td><td class="yes">yes</td><td><code>mstatus</code>, <code>mie</code>, <code>mtvec</code>, <code>mepc</code>, <code>mcause</code>, <code>mtval</code>, <code>mip</code></td></tr>
@@ -41,7 +41,7 @@
           <tr><td>Networking</td><td class="no">no</td><td>No NIC model, no host bridge</td></tr>
           <tr><td>Framebuffer / GPU</td><td class="no">no</td><td>Text console only</td></tr>
           <tr><td>Attach and read an ISO</td><td class="yes">yes</td><td>Parsed, mounted read-only, readable by the guest</td></tr>
-          <tr><td>Boot an ISO</td><td class="no">no</td><td>Needs firmware, a bootable architecture and a writable target — see <a href="engines.html#iso">ISO boot</a></td></tr>
+          <tr><td>Boot an ISO</td><td class="part">RV32 only</td><td>An El Torito image built for RV32IMA boots; an x86 or UEFI ISO needs an engine for its architecture and firmware — see <a href="engines.html#iso">ISO boot</a></td></tr>
           <tr><td>Linux / Windows guests</td><td class="no">no</td><td>Needs everything above</td></tr>
           <tr><td>ARM64 / x86-64 guests</td><td class="no">no</td><td>The engine slot exists; the engine does not</td></tr>
           <tr><td>Snapshots / save state</td><td class="no">no</td><td>RAM lives only in the running process</td></tr>
@@ -102,7 +102,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.3 · MIT</span>
+  <span>iVM 0.2.4 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

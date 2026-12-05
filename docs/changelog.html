@@ -23,6 +23,22 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v024">0.2.4 — a disc-only machine you can actually create</h2>
+    <p><strong>Released 5 December 2026.</strong> 0.2.3 taught the engine to boot a disc, then the create sheet made
+    it impossible to ask for one. This release fixes that at the source.</p>
+    <ul>
+      <li><strong>“What boots” is one value.</strong> <code>MachineSpec.bootSource</code> is demo firmware, a
+      <code>.bin</code>, or the disc's El Torito image. The create sheet, the library card, the loader and the
+      session all read that value instead of inferring it separately.</li>
+      <li><strong>Disc-only machines.</strong> Attaching a disc offers “the disc's El Torito image” as a boot
+      choice; Create is enabled with no <code>.bin</code> at all, and the card says “disc image”. A disc can still
+      be attached read-only to a machine that boots something else.</li>
+      <li><strong>Legacy records keep their meaning</strong>: a record without <code>bootSource</code> decodes to
+      demo firmware or a custom image from the fields it already had.</li>
+      <li><strong>Version history corrected.</strong> Pages no longer date the ISA, the modes or the traps to 0.2.3,
+      and the ISO text no longer promises that an x86 image will halt.</li>
+    </ul>
+
     <h2 id="v023">0.2.3 — a disc can be the boot medium</h2>
     <p><strong>Released 5 December 2026.</strong> ISO boot, in the only sense the hardware allows.</p>
     <ul>
@@ -133,7 +149,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.3 · MIT</span>
+  <span>iVM 0.2.4 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

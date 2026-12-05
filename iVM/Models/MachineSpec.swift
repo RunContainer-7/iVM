@@ -54,6 +54,22 @@ enum MachineMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// What the machine powers on from. One value, deliberately: the create sheet,
+/// the library card and the session all have to agree, and when they each kept
+/// their own copy they disagreed.
+///
+/// - `demo` runs the bundled firmware.
+/// - `image` runs the imported `boot.bin`.
+/// - `disc` runs the attached disc's El Torito image, with no `.bin` at all.
+///
+/// A disc can be attached in any of these states — it is then a readable disc
+/// the guest can open, not what boots.
+enum BootSource: String, Codable, CaseIterable {
+    case demo
+    case image
+    case disc
+}
+
 /// What a machine is made of. Deliberately small: the knobs the engine can
 /// honour honestly are the ISA, the amount of RAM, the mode and the boot media.
 struct MachineSpec: Codable, Hashable {
@@ -61,6 +77,7 @@ struct MachineSpec: Codable, Hashable {
     var memoryMB: Int = 64
     var usesDemoFirmware: Bool = true
     var mode: MachineMode = .emulate
+    var bootSource: BootSource = .demo
 
     static let memoryRange = 32...512
     static let memoryStep = 32
@@ -72,6 +89,7 @@ struct MachineSpec: Codable, Hashable {
         case memoryMB
         case usesDemoFirmware
         case mode
+        case bootSource
     }
 
     init() {}
@@ -85,6 +103,10 @@ struct MachineSpec: Codable, Hashable {
         memoryMB = try container.decodeIfPresent(Int.self, forKey: .memoryMB) ?? 64
         usesDemoFirmware = try container.decodeIfPresent(Bool.self, forKey: .usesDemoFirmware) ?? true
         mode = try container.decodeIfPresent(MachineMode.self, forKey: .mode) ?? .emulate
+        // 0.2.x records predate `bootSource`. Their two fields already said
+        // what boots: the demo firmware or an imported image.
+        bootSource = try container.decodeIfPresent(BootSource.self, forKey: .bootSource)
+            ?? (usesDemoFirmware ? .demo : .image)
     }
 }
 

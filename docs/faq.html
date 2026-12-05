@@ -42,7 +42,7 @@
     it, and re-signing cannot break it. TrollStore just removes the seven-day expiry.</p>
 
     <h2 id="jit">Would JIT make it faster?</h2>
-    <p>Yes in principle, and 0.2.3 already asks the kernel whether it is allowed: the app tries a real
+    <p>Yes in principle, and 0.2 already asks the kernel whether it is allowed: the app tries a real
     <code>mmap</code> with <code>PROT_EXEC</code> at launch and shows the answer in the console. On a normal
     sideload the answer is no, so you get <code>Emulate · Interpreter (no JIT)</code> and it says so. Translating
     to ARM64 is the next step; the probe and the labelled fallback are the half that ships today. See
@@ -51,9 +51,10 @@
     <h2 id="iso">Can it boot an ISO?</h2>
     <p>Yes, if the disc's El Torito boot image is code this engine can run. With no <code>.bin</code> attached, the
     image is loaded at <code>0x8000_0000</code> and the CPU starts on it — a disc built for RV32IMA boots and
-    prints. A desktop ISO (x86-64 or ARM64) is also loaded, then the CPU halts on the first word it cannot decode
-    and says which one, because booting it needs an engine for that architecture, not a better parser. Sectors are
-    readable through the window at <code>0x1000_2000</code>. Details on
+    prints. A desktop ISO (x86-64 or ARM64) is also loaded and its bytes run as RISC-V: usually the CPU stops on a
+    word it cannot decode and names it, but not always, and either way it is not the program the disc meant to boot —
+    that needs an engine for its architecture. Sectors are readable through the window at
+    <code>0x1000_2000</code>. Details on
     <a href="engines.html#iso">ISO boot</a>.</p>
 
     <h2 id="app-store">Why isn't it on the App Store?</h2>
@@ -101,7 +102,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.3 · MIT</span>
+  <span>iVM 0.2.4 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
