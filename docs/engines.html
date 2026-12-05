@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.2.7: an RV32IMA interpreter, a real JIT capability probe, four modes with honest status, and a read-only disc device.">
+<meta name="description" content="What executes the guest in iVM 0.2.8: an RV32IMA interpreter, a real JIT capability probe, four modes with honest status, and a read-only disc device.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -158,9 +158,10 @@
     disc built for this architecture boots and prints.</p>
     <p>What that does not do is turn an Ubuntu ISO into a working machine, and the gap is not in the parser:</p>
     <ol>
-      <li><strong>A guest architecture the engine can run.</strong> Practically every desktop ISO is x86-64 or
-      ARM64. Its boot image is loaded and run as RISC-V — usually stopping on a word this CPU cannot decode,
-      naming the word and the address, but not reliably: x86 bytes can be legal RISC-V too.</li>
+      <li><strong>A guest architecture the engine can run.</strong> El Torito has no platform id for RISC-V, so the
+      catalog cannot say what an image is for. The image is loaded and run as RISC-V; a desktop ISO's x86-64 or
+      ARM64 code usually stops on a word this CPU cannot decode — but not reliably, since those bytes can be legal
+      RISC-V too, which is why a silent disc boot is stopped after 30 seconds.</li>
       <li><strong>Firmware.</strong> UEFI does more than read El Torito: it initialises devices and hands over a
       boot-services table. This engine jumps straight to the image.</li>
       <li><strong>A block device a real OS can drive.</strong> The 2 KB window is enough for a small guest; Linux
@@ -183,7 +184,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.7 · MIT</span>
+  <span>iVM 0.2.8 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

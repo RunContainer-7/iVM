@@ -23,6 +23,21 @@
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
 
+    <h2 id="v028">0.2.8 — the disc path works for files people actually pick</h2>
+    <p><strong>Released 5 December 2026.</strong> 0.2.7's attach-time check read the file outside the document
+    picker's security scope, so it failed silently and the disc-boot choice never appeared. This release makes the
+    check real and stops blaming a platform the catalog cannot name.</p>
+    <ul>
+      <li><strong>Attach-time parsing is security-scoped.</strong> <code>DiscImage.probe(url:)</code> opens the file
+      the same way the importer does, so a bootable disc now offers “The disc's El Torito image” for Files and
+      iCloud picks, not just for paths the app already owns.</li>
+      <li><strong>A silent disc boot stops after 30 seconds, with a neutral reason.</strong> El Torito has no
+      RISC-V platform id, so calling a working RV32 image “x86 code” was wrong; the session now reports silence
+      instead of guessing the architecture, and a test drives an infinite loop to prove the stop happens.</li>
+      <li><strong>The boot platform no longer travels as mutable session state</strong>, so a restart cannot clear
+      the new run's guard.</li>
+    </ul>
+
     <h2 id="v027">0.2.7 — two dead ends closed</h2>
     <p><strong>Released 5 December 2026.</strong> Both found by asking what the app does when the disc is wrong.</p>
     <ul>
@@ -191,7 +206,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.7 · MIT</span>
+  <span>iVM 0.2.8 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

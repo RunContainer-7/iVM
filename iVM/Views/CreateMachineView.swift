@@ -81,9 +81,9 @@ struct CreateMachineView: View {
                     case .disc:
                         // Parse at attach time, not at Start: a disc with no boot
                         // catalog must not be offered as a boot medium.
-                        let parsed = try? DiscImage(url: url)
+                        let parsed = DiscImage.probe(url: url)
                         discURL = url
-                        discBootable = parsed?.info.bootable == true
+                        discBootable = parsed?.bootable == true
                         if importedURL == nil {
                             bootSource = discBootable ? .disc : .demo
                         }
@@ -381,9 +381,9 @@ struct CreateMachineView: View {
         switch bootSource {
         case .demo: return true
         case .image: return importedURL != nil
-                    case .disc:
-                return discURL != nil && discBootable
-            }
+                case .disc:
+            return discURL != nil && discBootable
+        }
     }
 
     private func create() {

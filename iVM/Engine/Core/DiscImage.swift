@@ -80,6 +80,16 @@ final class DiscImage {
         try self.init(data: contents)
     }
 
+    /// Reads a disc the user picked. Document-picker URLs are security-scoped,
+    /// and reading outside that scope fails silently — which is exactly how the
+    /// "boot from this disc" choice once disappeared for every file a user
+    /// could actually choose.
+    static func probe(url: URL) -> DiscInfo? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return (try? DiscImage(url: url))?.info
+    }
+
     /// A logical sector, zero-padded to the disc's sector size. Out of range is
     /// an empty array rather than a trap: guests read whatever they like.
     func sector(_ lba: Int) -> [UInt8] {

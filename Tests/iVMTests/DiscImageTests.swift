@@ -201,6 +201,33 @@ final class DiscImageTests: XCTestCase {
         XCTAssertFalse(session.console.text.contains("booting the El Torito image"), "it booted a medium the user did not choose")
     }
 
+    /// A disc image that never prints is indistinguishable from a hang, and the
+    /// catalog cannot name its architecture, so the session stops it.
+    func testSilentDiscBootIsStopped() throws {
+        let iso = try DiscImage(data: makeISO(bootProgram: [0x0000_006F])) // jal x0, 0
+        var spec = MachineSpec()
+        spec.mode = .emulate
+        spec.memoryMB = 32
+        spec.bootSource = .disc
+
+        let session = MachineSession(spec: spec, bootImage: { nil }, disc: { iso }, quietLimit: 0.3)
+        session.start()
+        defer { session.stop() }
+
+        let deadline = Date().addingTimeInterval(6)
+        var reason: String?
+        while Date() < deadline {
+            if case .halted(let stopped) = session.state {
+                reason = stopped
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        let text = try XCTUnwrap(reason, "a silent disc boot was never stopped")
+        XCTAssertTrue(text.contains("without printing anything"), "unexpected reason: \(text)")
+    }
+
     func testOutOfRangeCatalogIsNamedNotBlamedOnAMissingCatalog() throws {
         let iso = try DiscImage(data: makeISO(bootProgram: bootProgram(), bootLBA: 9999))
         var spec = MachineSpec()

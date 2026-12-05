@@ -77,11 +77,10 @@ final class MachineSession: ObservableObject {
 
     private var machine: RV32Machine?
     private var worker: Thread?
-    /// Set when the boot medium is a disc whose El Torito platform is not this
-    /// CPU's. Foreign bytes can decode as legal RISC-V and run forever, so such
-    /// a boot gets a budget instead of a guess.
-    private var foreignBootPlatform: String?
-    static let foreignBootBudget = 5_000_000
+    /// How long a disc boot may stay silent before the session stops it. El
+    /// Torito has no RISC-V platform id, so the catalog cannot tell us whether
+    /// the image is code for this CPU; silence is the only honest signal.
+    private let quietLimit: TimeInterval
     private let lock = NSLock()
     private var stopRequested = false
     private var pauseRequested = false
@@ -89,10 +88,12 @@ final class MachineSession: ObservableObject {
 
     init(spec: MachineSpec,
          bootImage: @escaping () -> [UInt8]?,
-         disc: @escaping () -> DiscImage? = { nil }) {
+         disc: @escaping () -> DiscImage? = { nil },
+         quietLimit: TimeInterval = 30) {
         self.spec = spec
         self.bootImage = bootImage
         self.disc = disc
+        self.quietLimit = quietLimit
 
         switch spec.mode {
         case .simulate:
@@ -143,7 +144,6 @@ final class MachineSession: ObservableObject {
            let fromDisc = discImage?.bootImage() {
             image = fromDisc.bytes
             discBoot = fromDisc.entry
-            foreignBootPlatform = fromDisc.entry.platform == "unknown" ? nil : fromDisc.entry.platform
         }
 
         guard !image.isEmpty else {
@@ -169,7 +169,7 @@ final class MachineSession: ObservableObject {
         state = .running
 
         let thread = Thread { [weak self] in
-            self?.run(machine)
+            self?.run(machine, discBoot: discBoot != nil)
         }
         thread.name = "ivm.riscv"
         thread.qualityOfService = .userInteractive
@@ -253,9 +253,7 @@ final class MachineSession: ObservableObject {
         }
         if let entry = booting {
             lines.append("[disc] booting the El Torito image: \(entry.platform), \(imageBytes) bytes, loaded at 0x8000_0000.")
-            if entry.platform != "unknown" {
-                lines.append("[disc] that image is \(entry.platform) code, and this engine is RV32IMA: it will run those bytes as RISC-V, which is not the program the disc meant to boot.")
-            }
+            lines.append("[disc] the catalog cannot say which architecture this image is for, so it runs as RISC-V; if nothing appears within \(Int(quietLimit)) seconds the session stops it.")
         } else if disc.info.bootable {
             let platforms = Set(disc.info.bootEntries.map { $0.platform })
             if platforms.contains("x86") || platforms.contains("UEFI") || platforms.contains("PowerPC") || platforms.contains("Mac") {
@@ -271,11 +269,10 @@ final class MachineSession: ObservableObject {
 
     // MARK: - Worker
 
-    private func run(_ machine: RV32Machine) {
+    private func run(_ machine: RV32Machine, discBoot: Bool) {
         var reason: String?
-        var executed = 0
         var printed = false
-        let foreignPlatform = foreignBootPlatform
+        var lastOutput = Date()
 
         while true {
             lock.lock()
@@ -304,12 +301,12 @@ final class MachineSession: ObservableObject {
                     halt = haltReason
                     break
                 }
-                executed += 1
             }
 
             let output = machine.takeOutput()
             if !output.isEmpty {
                 printed = true
+                lastOutput = Date()
                 console.append(output)
             }
 
@@ -318,11 +315,11 @@ final class MachineSession: ObservableObject {
                 break
             }
 
-            // A foreign boot image that has said nothing after five million
-            // instructions is not booting, and no user can tell that from a
-            // slow machine. Stop it and say why.
-            if let foreignPlatform = foreignPlatform, !printed, executed >= Self.foreignBootBudget {
-                reason = "This disc's \(foreignPlatform) boot image ran \(Self.foreignBootBudget) instructions without printing anything. The engine executes RISC-V, so that image is not booting."
+            // A disc image that has said nothing for the whole quiet limit is
+            // indistinguishable from a hang, and the catalog cannot tell us
+            // whether it is code for this CPU. Stop it and say why.
+            if discBoot, !printed, Date().timeIntervalSince(lastOutput) > quietLimit {
+                reason = "The disc's boot image has run for \(Int(quietLimit)) seconds without printing anything. It may not be code for this engine — Stop and try another medium."
                 break
             }
             if incoming.isEmpty {
@@ -338,7 +335,6 @@ final class MachineSession: ObservableObject {
         DispatchQueue.main.async {
             self.machine = nil
             self.worker = nil
-            self.foreignBootPlatform = nil
             if let reason = reason {
                 self.state = .halted(reason)
             } else {
