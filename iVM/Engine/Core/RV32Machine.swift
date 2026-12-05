@@ -177,6 +177,9 @@ final class RV32Machine {
     }
 
     private func memoryWrite(_ address: UInt32, _ value: UInt8) {
+        // Any store can invalidate a reservation. The JIT is skipped while one
+        // is live, so this covers interpreter and translated stores alike.
+        reservationAddress = nil
         if address >= Self.ramBase {
             let offset = address &- Self.ramBase
             if Int(offset) < ram.count {
@@ -323,6 +326,7 @@ final class RV32Machine {
     @discardableResult
     private func takeTrap(code: UInt32, value: UInt32) -> Bool {
         guard mtvec != 0 else { return false }
+        reservationAddress = nil
         mepc = pc
         mcause = code
         mtval = value
@@ -473,20 +477,29 @@ final class RV32Machine {
             }
 
         case 0x2F: // AMO (A extension): lr.w, sc.w and the amos
-            guard funct3 == 2 else {
-                return "Illegal atomic width in 0x\(String(instruction, radix: 16))"
-            }
-            if a & 3 != 0 {
+            let funct5 = (instruction >> 27) & 0x1F
+            if funct3 != 2 {
+                if takeTrap(code: 2, value: instruction) {
+                    redirected = true
+                } else {
+                    return "Illegal atomic width in 0x\(String(instruction, radix: 16))"
+                }
+            } else if a & 3 != 0 {
                 if takeTrap(code: 6, value: a) {
                     redirected = true
                 } else {
                     return String(format: "Misaligned atomic access at 0x%08X", a)
                 }
             } else if !addressIsAtomicAccessible(a) {
-                // MMIO has no atomic semantics here; RAM does.
-                return String(format: "Atomic access outside RAM at 0x%08X", a)
+                // MMIO has no atomic semantics here; RAM does. LR faults as a
+                // load, everything else as a store/AMO.
+                let code: UInt32 = funct5 == 0x02 ? 5 : 7
+                if takeTrap(code: code, value: a) {
+                    redirected = true
+                } else {
+                    return String(format: "Atomic access outside RAM at 0x%08X", a)
+                }
             } else {
-                let funct5 = (instruction >> 27) & 0x1F
                 let old = readWord(a)
                 if let invalid = invalid { return invalid }
 
@@ -503,7 +516,7 @@ final class RV32Machine {
                     }
                     reservationAddress = nil
                 default:
-                    let stored: UInt32
+                    var stored: UInt32?
                     switch funct5 {
                     case 0x00: stored = old &+ b                             // amoadd.w
                     case 0x01: stored = b                                    // amoswap.w
@@ -515,11 +528,17 @@ final class RV32Machine {
                     case 0x18: stored = min(old, b)                          // amominu.w
                     case 0x1C: stored = max(old, b)                          // amomaxu.w
                     default:
-                        return String(format: "Illegal atomic 0x%08X at 0x%08X", instruction, pc)
+                        if takeTrap(code: 2, value: instruction) {
+                            redirected = true
+                        } else {
+                            return String(format: "Illegal atomic 0x%08X at 0x%08X", instruction, pc)
+                        }
                     }
-                    writeWord(a, stored)
-                    setRegister(rd, old)
-                    reservationAddress = nil
+                    if let stored = stored {
+                        writeWord(a, stored)
+                        setRegister(rd, old)
+                        reservationAddress = nil
+                    }
                 }
             }
 
@@ -672,7 +691,12 @@ final class RV32Machine {
                 continue
             }
 
-            if let engine = jitEngine, let block = engine.block(at: pc, reader: { self.instructionWord($0) }) {
+            // Never run translated code between lr.w and sc.w: a JIT store
+            // writes RAM directly, so the interpreter must see every store
+            // that could invalidate the reservation.
+            if reservationAddress == nil,
+               let engine = jitEngine,
+               let block = engine.block(at: pc, reader: { self.instructionWord($0) }) {
                 var next: UInt32 = pc
                 var help = false
                 jitState.withUnsafeMutableBufferPointer { state in

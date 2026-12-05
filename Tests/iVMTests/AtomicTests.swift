@@ -42,6 +42,55 @@ final class AtomicTests: XCTestCase {
         XCTAssertEqual(machine.registerValue(31), 1, "sc.w without a reservation did not fail")
     }
 
+    func testAStoreBetweenLoadReservedAndStoreConditionalFails() {
+        let program = encode([
+            lui(5, 0x80000),
+            addi(5, 5, 0x100),     // t0 = 0x8000_0100, reserved address
+            lui(6, 0x80000),
+            addi(6, 6, 0x200),     // t1 = another word
+            addi(7, 0, 9),         // t2 = 9
+            lr(28, 5),             // t3 = lr.w(t0)
+            storeWord(7, 6, 0),    // a store intervenes
+            sc(29, 7, 5),          // t4 = sc.w must fail
+            loadWord(30, 5, 0),    // t5 = mem[t0]
+            0x0000_0073,
+        ])
+        let machine = RV32Machine(image: program, memoryBytes: 4096, enableJIT: false)
+        XCTAssertEqual(machine.step(reasonFor: 20), "Guest exited (ecall)")
+        XCTAssertEqual(machine.registerValue(29), 1, "sc.w succeeded after an intervening store")
+        XCTAssertEqual(machine.registerValue(30), 0, "the failed sc.w still wrote memory")
+    }
+
+    func testMisalignedAtomicTrapsInsteadOfHalting() {
+        let machine = trapMachine(
+            addressSetup: [lui(6, 0x80000), addi(6, 6, 0x102)][...],
+            atomic: amo(0x00, rd: 28, rs2: 7, rs1: 6)
+        )
+        run(machine, steps: 6)
+        XCTAssertEqual(machine.programCounter, 0x8000_0100, "the trap handler was not entered")
+        XCTAssertEqual(machine.controlValue(0x342), 6, "mcause is not store/AMO misaligned")
+    }
+
+    func testIllegalAtomicWidthTraps() {
+        let machine = trapMachine(
+            addressSetup: [lui(6, 0x80000), addi(6, 6, 0x100)][...],
+            atomic: (7 << 20) | (6 << 15) | (28 << 7) | 0x2F // funct3 = 0
+        )
+        run(machine, steps: 6)
+        XCTAssertEqual(machine.programCounter, 0x8000_0100)
+        XCTAssertEqual(machine.controlValue(0x342), 2, "mcause is not illegal instruction")
+    }
+
+    func testAtomicOutsideRAMTrapsAsAnAccessFault() {
+        let machine = trapMachine(
+            addressSetup: [lui(6, 0x90000)][...],
+            atomic: amo(0x00, rd: 28, rs2: 7, rs1: 6)
+        )
+        run(machine, steps: 5)
+        XCTAssertEqual(machine.programCounter, 0x8000_0100)
+        XCTAssertEqual(machine.controlValue(0x342), 7, "mcause is not store/AMO access fault")
+    }
+
     func testMISAClaimsTheExtensionsTheDecoderHas() {
         let machine = RV32Machine(image: [0x73, 0x00, 0x00, 0x00], memoryBytes: 4096, enableJIT: false)
         let misa = machine.controlValue(0x301)
@@ -57,6 +106,31 @@ final class AtomicTests: XCTestCase {
     func testAnImageLargerThanRAMIsRejected() {
         XCTAssertThrowsError(try BootImage.validateFit(imageBytes: 40 * 1024 * 1024, ramBytes: 32 * 1024 * 1024)) { error in
             XCTAssertTrue(error.localizedDescription.contains("32 MB"), "got: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Trap setup
+
+    /// Sets mtvec to 0x8000_0100, sets an atomic address, then executes the
+    /// atomic. Step counts include the setup instructions.
+    private func trapMachine(addressSetup: ArraySlice<UInt32>, atomic: UInt32) -> RV32Machine {
+        let program = encode([
+            lui(5, 0x80000),
+            addi(5, 5, 0x100),     // t0 = handler
+            csrrw(csr: 0x305, rs1: 5), // mtvec = t0
+        ] + Array(addressSetup) + [
+            atomic,
+            0x0000_0073,
+        ])
+        return RV32Machine(image: program, memoryBytes: 4096, enableJIT: false)
+    }
+
+    private func run(_ machine: RV32Machine, steps: Int) {
+        for _ in 0..<steps {
+            if let reason = machine.step() {
+                XCTFail("the machine stopped early: \(reason)")
+                return
+            }
         }
     }
 
@@ -100,5 +174,9 @@ final class AtomicTests: XCTestCase {
 
     private func amo(_ funct5: UInt32, rd: UInt32, rs2: UInt32, rs1: UInt32) -> UInt32 {
         (funct5 << 27) | (rs2 << 20) | (rs1 << 15) | (2 << 12) | (rd << 7) | 0x2F
+    }
+
+    private func csrrw(csr: UInt32, rs1: UInt32) -> UInt32 {
+        (csr << 20) | (rs1 << 15) | (1 << 12) | 0x73
     }
 }
