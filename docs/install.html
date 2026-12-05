@@ -20,8 +20,8 @@
     <header class="page-head">
       <p class="eyebrow">Get started</p>
       <h1>Install</h1>
-      <p class="lede">iVM ships as an unsigned IPA. That is a feature: it carries no entitlements, so any
-      certificate can sign it and nothing Apple reserves can break it. You need one computer for ten
+      <p class="lede">iVM ships as an unsigned IPA signed with nothing but <code>get-task-allow</code>, which any
+      development certificate already includes. You need one computer for ten
       minutes, and an Apple ID.</p>
     </header>
 
@@ -30,16 +30,16 @@
       <table>
         <tbody>
           <tr><th>Device</th><td>iPhone or iPad, <strong>iOS / iPadOS 16.0 or later</strong>, arm64</td></tr>
-          <tr><th>File</th><td><code>iVM-unsigned.ipa</code>, version 0.2.9</td></tr>
+          <tr><th>File</th><td><code>iVM-unsigned.ipa</code>, version 0.3.0</td></tr>
           <tr><th>Bundle ID</th><td><code>com.compuxter.ivm</code></td></tr>
-          <tr><th>Signing</th><td>None. Bring your own Apple ID.</td></tr>
+          <tr><th>Signing</th><td>Your Apple ID. <code>get-task-allow</code> enables optional JIT.</td></tr>
           <tr><th>Space</th><td>About 1 MB installed, plus whatever machines and discs you add</td></tr>
           <tr><th>Network</th><td>Only to download the file. The app never phones home.</td></tr>
         </tbody>
       </table>
     </div>
 
-    <p><a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.2.9/iVM-unsigned.ipa">Download iVM-unsigned.ipa <span class="sz">v0.2.9</span></a></p>
+    <p><a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.3.0/iVM-unsigned.ipa">Download iVM-unsigned.ipa <span class="sz">v0.3.0</span></a></p>
 
     <div class="warn"><b>Do not tap this link on your phone and expect an install</b>
       <p>iOS refuses to install an IPA that is not signed with a provisioning profile. Tapping the link
@@ -97,8 +97,25 @@
 xcodegen generate
 open iVM.xcodeproj</code></pre>
     <p>Pick the <strong>iVM</strong> scheme, select your phone or a simulator, set your team under
-    Signing &amp; Capabilities, and press run. Nothing else to configure: no entitlements file, no capabilities,
-    no Info.plist surgery.</p>
+    Signing &amp; Capabilities, and press run. The target already points at <code>Config/iVM.entitlements</code>; nothing else to configure.</p>
+
+    <h2 id="jit">Optional: enable JIT with StikDebug</h2>
+    <p>iVM's ARM64 translator needs one thing from the system: permission to map executable pages. iOS gives that
+    to a debugger-attached process with <code>get-task-allow</code>. The IPA declares the entitlement; your
+    signer decides whether to keep it.</p>
+    <ol class="steps">
+      <li><b>Install normally</b>
+        <p>Sideloadly, AltStore, SideStore or Xcode with your Apple ID. A development certificate carries
+        <code>get-task-allow</code>.</p></li>
+      <li><b>Attach StikDebug</b>
+        <p>Open StikDebug, pick iVM, and enable JIT for it. The app must be installed and signed with
+        get-task-allow for the attach to be allowed.</p></li>
+      <li><b>Re-check in iVM</b>
+        <p>Open a machine, tap the engine strip, then <strong>Check again</strong>. Restart the machine; the strip
+        should read <code>Emulate · JIT · ARM64 blocks</code>. If it still says <code>(no JIT)</code>, the
+        signature did not include the entitlement — reinstall with a development certificate.</p></li>
+    </ol>
+    <p>No JIT enabler? Nothing else changes. The interpreter runs and the strip says so.</p>
 
     <h2 id="expiry">What signing costs you</h2>
     <div class="tablewrap">
@@ -131,7 +148,7 @@ open iVM.xcodeproj</code></pre>
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

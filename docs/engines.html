@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.2.9: an RV32IMA interpreter, a real JIT capability probe, four modes with honest status, and a read-only disc device.">
+<meta name="description" content="What executes the guest in iVM 0.3.0: an RV32IMA interpreter, an ARM64 block translator, four modes with honest status, and a read-only disc device.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -38,48 +38,55 @@
     machine timer that can interrupt the guest. The demo firmware still spends its life polling a UART, so none of
     that shows up in its speed — but a guest that computes now gets the right answers.</p>
 
-    <h2 id="jit-probe">The JIT probe, which is real</h2>
-    <p>At launch, iVM asks the kernel whether this process may create executable memory. It is not a guess and
-    not a build flag: it calls <code>mmap</code> with <code>PROT_READ | PROT_WRITE | PROT_EXEC</code> and
-    <code>MAP_JIT</code>, then a plain read-execute mapping, and unmaps both.</p>
+    <h2 id="jit-probe">The ARM64 translator, which is real</h2>
+    <p>iVM translates guest code. A basic block of RV32IMA is decoded once, encoded as ARM64, and run from
+    executable memory; the next block is translated when control reaches it, and cached. Guest registers live in a
+    33-word state block, so a block can hand control back at any instruction boundary without unwinding.</p>
+    <p><strong>Translated:</strong> LUI/AUIPC, JAL/JALR, all six branches, every integer ALU and shift, the M
+    extension's multiply and high-multiply forms, and RAM loads and stores. Every RAM access is bounds-checked
+    against the guest window; an access that is not RAM — the UART, the disc window, a fault — exits the block and
+    lets the interpreter execute that one instruction. <strong>Not translated:</strong> division and remainder
+    (their zero and overflow rules live in one place), CSRs, <code>ecall</code>, <code>mret</code> and illegal
+    instructions. Those hand back to the interpreter, which stays the reference implementation.</p>
 
     <div class="tablewrap">
       <table>
-        <thead><tr><th>Probe result</th><th>What the console says</th><th>What runs</th></tr></thead>
+        <thead><tr><th>Situation</th><th>The console says</th><th>What runs</th></tr></thead>
         <tbody>
-          <tr><td>Executable pages granted</td><td><code>Emulate · Interpreter · JIT capable</code></td><td>Interpreter, with the path to a translator open</td></tr>
-          <tr><td>Refused (every normal sideload)</td><td><code>Emulate · Interpreter (no JIT)</code></td><td>The interpreter, exactly like UTM SE</td></tr>
+          <tr><td>Executable pages granted</td><td><code>Emulate · JIT · ARM64 blocks</code></td><td>Translated blocks; interpreter for CSRs, syscalls and MMIO</td></tr>
+          <tr><td>Refused by the kernel</td><td><code>Emulate · Interpreter (no JIT)</code></td><td>The interpreter, exactly like UTM SE</td></tr>
         </tbody>
       </table>
     </div>
 
-    <p>Tapping the strip explains it in a sentence, with the kernel's own words: <em>JIT unavailable — the kernel
-    refused a writable executable page (Operation not permitted, errno 1). Running the interpreter instead,
-    exactly like UTM SE.</em></p>
+    <p>Correctness is tested by output equality, not by a benchmark claim: the unit tests run the same demo
+    firmware through both engines and require byte-identical console output, and a dedicated test drives an
+    arithmetic loop through translated code and checks the sum. A speed number is only worth publishing with a
+    benchmark beside it; what can be said today is that a compute loop stops paying the interpreter's decode cost,
+    and UART polling gains little.</p>
 
-    <div class="warn"><b>What is not shipped: code generation</b>
-      <p>The probe reports capability; it does not yet translate RV32IMA to ARM64. Shipping a translator that no
-      normal install can ever execute — and that therefore no CI run can verify — would be a promise the project
-      could not keep. The next step is a measured interpreter, then a baseline translator behind this same probe,
-      with a per-block fallback.</p>
+    <h2 id="enabling-jit">Turning it on: get-task-allow and StikDebug</h2>
+    <p>iOS refuses writable executable pages to an ordinary app, so the translator only runs where the kernel
+    allows it. iVM ships <code>Config/iVM.entitlements</code> with <code>get-task-allow</code>. A development
+    certificate includes that entitlement, and sideloading tools that honour the app's entitlements file can sign
+    with it. With the app signed that way, StikDebug — or SideStore's JIT action — attaches as a debugger and
+    enables JIT for the process.</p>
+    <p>Then return to iVM and tap the engine strip → <strong>Check again</strong>. A running machine keeps the
+    engine it started with; restart it and the strip reads <code>Emulate · JIT · ARM64 blocks</code>. Without a JIT
+    enabler, nothing breaks: the strip says <code>(no JIT)</code>, the interpreter runs, and the app is exactly as
+    installable with a free Apple ID as before.</p>
+    <div class="note"><b>Which installs have it</b>
+      <p>A normal Sideloadly/AltStore install with a development certificate usually does. TrollStore does not add
+      get-task-allow by itself, and neither the App Store nor a distribution profile will. The strip always tells
+      you which engine you actually got.</p>
     </div>
 
-    <h3>Faster without executable memory</h3>
-    <p>Before reaching for generated code, the interpreter has room: pre-decoded instruction words, a
-    direct-threaded dispatch table, registers in locals rather than a struct lookup, and a fast path for RAM.
-    All of it works on a stock, unentitled app — and all of it is measurable, which is the only way a speedup claim
-    should be made.</p>
-
-    <h3>The one entitlement-free JIT on iOS</h3>
-    <p>There is a second route, and it is the only one that reaches real just-in-time compilation on a stock
-    iPhone: WebKit. A <code>WKWebView</code> runs its JavaScript and WebAssembly engine in a separate, entitled
-    process, so WASM there is JIT-compiled even though the app itself may not create executable pages.</p>
-    <p>That makes a concrete plan: compile this RV32IMA core to WebAssembly, keep guest RAM in a
-    <code>WebAssembly.Memory</code>, and bridge the console over <code>WKScriptMessageHandler</code>. The
-    interpreter stays as the fallback and the oracle; the WASM engine becomes an accelerator behind the same
-    <code>MachineSession</code> seam. It is a multi-week change — a second toolchain, a message protocol and a
-    benchmark — which is why 0.2.x does not claim it. It is written down because “JIT on iOS” has exactly two
-    honest answers: an entitlement Apple does not grant, or WebKit doing the compiling.</p>
+    <h3>The entitlement-free route, still on the table</h3>
+    <p>There is a second route to compiled guest code that needs no entitlement at all: WebKit JIT-compiles
+    WebAssembly in its own process. Compile the core to WASM, keep guest RAM in
+    <code>WebAssembly.Memory</code>, and bridge the console over <code>WKScriptMessageHandler</code>. It remains a
+    later item — a second toolchain and a message protocol — but it is the answer for installs that cannot get
+    <code>get-task-allow</code>.</p>
 
     <h2 id="modes">The four modes</h2>
     <p>A mode is a promise about how faithfully you are reproducing a machine. They are not four skins on one
@@ -184,7 +191,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

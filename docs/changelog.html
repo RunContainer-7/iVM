@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.2.0 adds modes, discs, traps, a timer and a real JIT probe.">
+<meta name="description" content="What changed in each iVM release: 0.3.0 opens discs from Files, ships an ARM64 JIT and adds per-machine settings.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,32 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v030">0.3.0 — the disc opens, the JIT runs, the machine has settings</h2>
+    <p><strong>Released 5 December 2026.</strong> The release that answers "I tapped my ISO and nothing happened",
+    and turns the JIT probe into a translator.</p>
+    <ul>
+      <li><strong>Discs open from Files.</strong> iVM now declares <code>.iso</code> and <code>.img</code> (and
+      <code>.bin</code>) document types, so tapping one opens the create sheet with the disc attached. The sheet
+      reads the volume, the file list and the El Torito catalog first, and says plainly whether the disc is PC
+      media this engine cannot boot. Reading a picked file happens inside its security scope — the 0.2.8 bug that
+      made the disc-boot choice unreachable for real Files picks is fixed for the open-from-Files path too.</li>
+      <li><strong>The JIT is real.</strong> RV32IMA basic blocks are compiled to ARM64 at runtime and executed from
+      executable memory: LUI/AUIPC, jumps, all branches, the integer ALU and shifts, the M-extension multiplies,
+      and bounds-checked RAM loads and stores. CSRs, syscalls, division and MMIO hand back to the interpreter,
+      which remains the oracle. The probe now accepts any working mapping (plain RWX, MAP_JIT, or
+      <code>mprotect</code>) and can be re-checked after StikDebug enables JIT. <code>Config/iVM.entitlements</code>
+      declares <code>get-task-allow</code> for sideloading.</li>
+      <li><strong>Tests compare the engines.</strong> The demo firmware runs through both engines and must produce
+      byte-identical output; arithmetic and RAM loads/stores are checked through generated code; the encodings are
+      pinned to real ARM64 words.</li>
+      <li><strong>Settings.</strong> A per-machine sheet for name, RAM (32–512 MB, restart to apply), live speed
+      (Eco / Balanced / Fast), disc detach and delete. The create sheet is now a summary, then mode, name,
+      hardware and boot medium.</li>
+      <li><strong>The copy is off the main thread.</strong> Attaching or creating with a large ISO no longer
+      freezes the sheet; a progress overlay covers the copy.</li>
+      <li><strong>The firmware banner says 0.3</strong>, and no longer claims "no JIT" now that there is one.</li>
+    </ul>
 
     <h2 id="v029">0.2.9 — pause is not silence</h2>
     <p><strong>Released 5 December 2026.</strong> Two things the 30-second guard got wrong.</p>
@@ -219,7 +245,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

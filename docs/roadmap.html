@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap · iVM docs</title>
-<meta name="description" content="What iVM 0.2.9 shipped, and what comes next: snapshots, virtio-blk, an ARM64 engine and the remote console.">
+<meta name="description" content="What iVM 0.3.0 shipped, and what comes next: snapshots, virtio-blk, an ARM64 engine and the remote console.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -44,7 +44,7 @@
           <tr><td>Timer interrupt</td><td>A guest installs <code>mtvec</code>, enables <code>MTIE</code>, and is interrupted with <code>mcause = 0x8000_0007</code></td></tr>
           <tr><td>Read-only disc</td><td>ISO 9660 and El Torito parsed from hand-built images; a guest reads sector 1 through the window</td></tr>
           <tr><td>Modes</td><td>Emulate and Simulate start; Virtualise and Teleoperate refuse with a reason and a test asserts it</td></tr>
-          <tr><td>JIT probe</td><td>A real <code>mmap</code> with <code>PROT_EXEC</code>, reported in the console</td></tr>
+          <tr><td>ARM64 translator</td><td>Generated blocks run the firmware and produce byte-identical output to the interpreter</td></tr>
         </tbody>
       </table>
     </div>
@@ -82,16 +82,17 @@
     <h3 id="firmware">6 · Firmware</h3>
     <p>UEFI or a minimal SBI plus a kernel loader, once there is an engine and a writable disk to load from.</p>
 
-    <h3 id="wasm">7 · A WASM engine in a WKWebView</h3>
+    <h3 id="wasm">7 · A WASM engine in a WKWebView (for installs without get-task-allow)</h3>
     <p>The only entitlement-free route to compiled guest code on iOS: WebKit JIT-compiles WebAssembly in its own
     process. Compile the core to WASM, keep guest RAM in <code>WebAssembly.Memory</code>, and drive it behind
     <code>MachineSession</code>.</p>
     <p><strong>Done when:</strong> a benchmark in the repository shows the same firmware running measurably faster
     than the interpreter, on the same device, with byte-identical output.</p>
 
-    <h3 id="translator">8 · A baseline ARM64 translator</h3>
-    <p>Behind the existing JIT probe, with per-block fallback, for the builds where executable pages are granted.
-    Only worth building after the interpreter has been measured.</p>
+    <h3 id="translator">8 · Measure the translator</h3>
+    <p>The ARM64 translator shipped in 0.3.0. What it does not have yet is a benchmark: same firmware, both
+    engines, same device, committed numbers. Until that exists the project does not claim a speedup.</p>
+    <p><strong>Done when:</strong> the benchmark is in the repository and the numbers are in the release notes.</p>
 
     <h2 id="never">Not on the list</h2>
     <div class="tablewrap">
@@ -122,7 +123,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

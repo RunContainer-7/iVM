@@ -38,19 +38,19 @@
     app, so you can print and exit without writing any firmware at all.</p>
 
     <h2 id="jailbreak">Does it need a jailbreak or TrollStore?</h2>
-    <p>No. That is the whole design constraint. iVM declares no entitlements, so a normal free Apple ID can sign
+    <p>No. That is the whole design constraint. iVM declares only <code>get-task-allow</code>, which a development certificate includes, so a normal free Apple ID can sign
     it, and re-signing cannot break it. TrollStore just removes the seven-day expiry.</p>
 
     <h2 id="jit">Would JIT make it faster?</h2>
-    <p>Yes in principle, and 0.2 already asks the kernel whether it is allowed: the app tries a real
-    <code>mmap</code> with <code>PROT_EXEC</code> at launch and shows the answer in the console. On a normal
-    sideload the answer is no, so you get <code>Emulate · Interpreter (no JIT)</code> and it says so. The roadmap's
-    next step is the only entitlement-free route to compiled code: compile the core to WebAssembly and let WebKit
-    JIT it in its own process. A native ARM64 translator behind this probe comes after that. See
-    <a href="engines.html#jit-probe">the JIT probe</a>.</p>
+    <p>Yes, and 0.3 ships the translator: RV32IMA basic blocks are compiled to ARM64 and run from executable
+    memory, with the interpreter handling CSRs, syscalls and MMIO. Whether it runs depends on one thing — whether
+    the kernel lets this process map executable pages. A normal sideload usually refuses, so the strip reads
+    <code>Emulate · Interpreter (no JIT)</code>. Sign with get-task-allow (a development certificate does) and
+    enable JIT with StikDebug, then tap <strong>Check again</strong>: the strip reads
+    <code>Emulate · JIT · ARM64 blocks</code>. See <a href="engines.html#jit-probe">the translator</a>.</p>
 
     <h2 id="iso">Can it boot an ISO?</h2>
-    <p>Yes, if the disc's El Torito boot image is code this engine can run. With no <code>.bin</code> attached, the
+    <p>Yes, if the disc's El Torito boot image is code this engine can run. Opening a .iso from Files starts here. With no <code>.bin</code> attached, the
     image is loaded at <code>0x8000_0000</code> and the CPU starts on it — a disc built for RV32IMA boots and
     prints. A desktop ISO (x86-64 or ARM64) is also loaded and its bytes run as RISC-V: usually the CPU stops on a
     word it cannot decode and names it, but not always, and either way it is not the program the disc meant to boot —
@@ -103,7 +103,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

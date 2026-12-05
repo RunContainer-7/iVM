@@ -22,7 +22,7 @@ final class RV32MachineTests: XCTestCase {
         XCTAssertNil(run(machine, cycles: 20_000), "the firmware should not halt while printing")
 
         let text = output(machine)
-        XCTAssertTrue(text.contains("iVM core 0.2"), "missing banner, got: \(text)")
+        XCTAssertTrue(text.contains("iVM core 0.3"), "missing banner, got: \(text)")
         XCTAssertTrue(text.contains("RISC-V RV32I"), "missing ISA line, got: \(text)")
     }
 

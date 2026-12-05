@@ -632,6 +632,15 @@ final class RV32Machine {
         return true
     }
 
+    /// Runs up to `count` instructions and returns the halt reason, if any.
+    @discardableResult
+    func step(reasonFor count: Int) -> String? {
+        for _ in 0..<count {
+            if let reason = step() { return reason }
+        }
+        return nil
+    }
+
     /// Instruction fetch for the compiler: RAM only, no side effects, no MMIO.
     private func instructionWord(_ address: UInt32) -> UInt32? {
         guard address >= Self.ramBase else { return nil }

@@ -34,7 +34,8 @@
   Engine/
     Core/         RV32Machine       <span class="cmt">// CPU, CSRs, timer, bus, UART, disc</span>
                   DiscImage         <span class="cmt">// ISO 9660 + El Torito, read-only</span>
-                  JITSupport        <span class="cmt">// runtime executable-memory probe</span>
+                  JITCompiler       <span class="cmt">// RV32IMA basic blocks → ARM64</span>
+                  JITSupport        <span class="cmt">// executable-memory probe + refresh</span>
                   FirmwareImage     <span class="cmt">// generated, never hand-edited</span>
     ConsoleBuffer                   <span class="cmt">// bytes → text, bounded</span>
     MachineSession                  <span class="cmt">// thread, slices, input queue, state</span>
@@ -112,7 +113,7 @@
 
     <p>Output crosses to the main thread once per slice, in one <code>append</code>, because SwiftUI re-laying out
     text per byte would be the actual performance problem.</p>
-    <p>The session also owns the label the console shows — <code>Emulate · Interpreter (no JIT)</code>, for
+    <p>The session also owns the label the console shows — <code>Emulate · JIT · ARM64 blocks</code>, for
     instance — because “which engine is this and why” is a property of the session, not of a view.</p>
 
     <h2 id="firmware">The firmware is generated</h2>
@@ -168,7 +169,7 @@ python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, bo
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

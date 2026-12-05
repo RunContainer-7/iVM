@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iVM — a virtual machine for iPhone, with its own CPU</title>
-<meta name="description" content="iVM is a small, honest virtual machine for iOS: a RISC-V CPU written in Swift, a real terminal over a UART, and a library of machines. Installs from an unsigned IPA.">
+<meta name="description" content="iVM is a small, honest virtual machine for iOS: a RISC-V CPU written in Swift, an ARM64 block translator when the system allows it, a real terminal over a UART, discs it can inspect and boot, and a library of machines. Installs from an unsigned IPA.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -21,11 +21,11 @@
       <p class="eyebrow">iOS · Swift · RISC-V</p>
       <h1>A virtual machine for your phone, with its own CPU.</h1>
       <p class="lede">iVM is small on purpose. An RV32IMA processor written in Swift — multiply, traps,
-      a timer — a real terminal wired to a UART, modes that mean something, and discs it can read.
-      No entitlements, no jailbreak, which is exactly why any certificate can install it.</p>
+      a timer — a real terminal wired to a UART, modes that mean something, discs it can inspect and boot, and an ARM64 block translator that switches on when a sideload grants
+      executable memory. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
       <div class="hero-actions">
-        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.2.9/iVM-unsigned.ipa">
-          Download v0.2.9 <span class="sz">321 KB</span>
+        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.3.0/iVM-unsigned.ipa">
+          Download v0.3.0 <span class="sz">321 KB</span>
         </a>
         <a class="btn" href="install.html">How to install</a>
         <a class="btn" href="first-boot.html">First boot →</a>
@@ -35,9 +35,9 @@
     <div class="term">
       <div class="term-bar"><span class="dot on"></span><span class="dot"></span><span class="dot"></span>
         <span class="name">Alpine sandbox · RISC-V 32 · 64 MB</span></div>
-      <div class="term-body">iVM core 0.2 · RISC-V RV32IMA
+      <div class="term-body">iVM core 0.3 · RISC-V RV32IMA
 a machine, not an emulator of one
-no JIT, no entitlements, just a CPU.
+JIT when the system allows it.
 type something and it shouts back.
 hello, machine
 HELLO, MACHINE
@@ -47,8 +47,8 @@ HELLO, MACHINE
     <h2 id="what-it-is">What it actually is</h2>
     <p>Three parts, each doing one job:</p>
     <ul>
-      <li><strong>A CPU.</strong> An RV32IMA interpreter — fetch, decode, execute, with machine-mode CSRs, traps, a timer and a read-only disc device on the bus. One file of Swift you can read in a sitting.</li>
-      <li><strong>A session.</strong> A dedicated thread runs 60,000 instructions at a time, hands the guest's output to the console, then yields. Pause, resume, restart and stop are real states, not a spinner.</li>
+      <li><strong>A CPU and a translator.</strong> An RV32IMA interpreter — fetch, decode, execute, with machine-mode CSRs, traps, a timer and a read-only disc device on the bus. One file of Swift you can read in a sitting.</li>
+      <li><strong>A session.</strong> A dedicated thread runs a slice of instructions at a time, hands the guest's output to the console, then yields. Pause, resume, restart and stop are real states, not a spinner.</li>
       <li><strong>A library.</strong> Each machine is a folder in <code>Documents/iVM/</code>, visible in the Files app, holding a config and a <code>boot.bin</code>.</li>
     </ul>
 
@@ -57,7 +57,8 @@ HELLO, MACHINE
       <a class="card" href="console.html"><span class="ico">02</span><h3>Use the console</h3><p>Scrollback, session states, and the keys a phone keyboard cannot type.</p></a>
       <a class="card" href="engines.html"><span class="ico">03</span><h3>Engines &amp; modes</h3><p>What emulation means here, and what virtualise, simulate and teleoperate would take.</p></a>
       <a class="card" href="limits.html"><span class="ico">04</span><h3>What it can't do</h3><p>No Linux guests, no ARM64 engine, no writable disk. The honest list, per subsystem.</p></a>
-      <a class="card" href="changelog.html#v020"><span class="ico">05</span><h3>New in 0.2.0</h3><p>Modes, discs, traps, a timer and a JIT probe that tells the truth.</p></a>
+      <a class="card" href="changelog.html#v020"><span class="ico">05</span><h3>New in 0.2.0</h3><p>Modes, discs, traps and a timer.</p></a>
+      <a class="card" href="changelog.html#v030"><span class="ico">06</span><h3>New in 0.3.0</h3><p>ISO files open from Files, an ARM64 JIT, and per-machine settings.</p></a>
     </div>
 
     <h2 id="compared-to-utm">Compared to UTM</h2>
@@ -69,9 +70,10 @@ HELLO, MACHINE
 
     <div class="tablewrap">
       <table>
-        <thead><tr><th></th><th>iVM 0.2.9</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
+        <thead><tr><th></th><th>iVM 0.3.0</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
         <tbody>
-          <tr><td>Entitlements needed</td><td class="yes">none</td><td class="yes">none</td><td class="part">dynamic-codesigning</td></tr>
+          <tr><td>JIT</td><td><span class="part">ARM64 blocks, with get-task-allow</span></td><td class="no">no</td><td class="yes">yes</td></tr>
+          <tr><td>Entitlements needed</td><td><span class="part">get-task-allow (sideload)</span></td><td class="yes">none</td><td class="part">dynamic-codesigning</td></tr>
           <tr><td>Survives re-signing</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">no</td></tr>
           <tr><td>Guests</td><td><span class="part">RV32IMA only</span></td><td>ARM64, x86-64, RISC-V</td><td>same, faster</td></tr>
           <tr><td>Discs</td><td><span class="part">read-only ISO / raw</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
@@ -89,7 +91,7 @@ HELLO, MACHINE
     </div>
 
     <h2 id="status">Status</h2>
-    <p>Version 0.2.9, tagged and built by CI. Every release is produced by three green jobs:
+    <p>Version 0.3.0, tagged and built by CI. Every release is produced by three green jobs:
     a firmware self-test that boots the boot image on a reference CPU, a simulator run of the
     unit and UI tests, and an unsigned <code>iphoneos</code> build packaged into the IPA.</p>
     <div class="tablewrap">
@@ -102,8 +104,10 @@ HELLO, MACHINE
           <tr><td>Modes: Emulate, Simulate</td><td class="yes">working</td></tr>
           <tr><td>Virtualise, Teleoperate</td><td class="no">listed, disabled, explained</td></tr>
           <tr><td><code>.bin</code> boot image, <code>.iso</code> / <code>.img</code> disc</td><td class="yes">working</td></tr>
-          <tr><td>JIT probe with interpreter fallback</td><td class="yes">working</td></tr>
-          <tr><td>Native code generation (JIT)</td><td class="no">probe only</td></tr>
+          <tr><td>ISO files open from Files, with a boot-catalog inspection</td><td class="yes">working</td></tr>
+          <tr><td>ARM64 block translator, interpreter fallback</td><td class="yes">working, when pages are granted</td></tr>
+          <tr><td>Per-machine settings: RAM, speed, media</td><td class="yes">working</td></tr>
+          
           <tr><td>ARM64 / x86-64 guests</td><td class="no">not implemented</td></tr>
           <tr><td>Booting a disc, networking, snapshots</td><td class="no">not implemented</td></tr>
         </tbody>
@@ -118,7 +122,7 @@ HELLO, MACHINE
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -115,6 +115,25 @@
       <a href="engines.html#iso">ISO boot</a> for what it would take.</p>
     </div>
 
+    <h2 id="open-disc">Open an ISO from Files</h2>
+    <p>Tap a <code>.iso</code> or <code>.img</code> in Files and choose <strong>iVM</strong> (or Share → iVM). The
+    app declares the disc type, so this works from iCloud Drive, a download, or a share sheet. The create sheet
+    opens with the disc already attached and read, and the name taken from the volume label.</p>
+    <p>Before anything runs, the sheet shows what the file is: volume label and format, sector count and size,
+    how many files the app could read, and the El Torito entry — its platform byte, load LBA and how many bytes
+    would be loaded. It also says what will happen. A PC/EFI disc (isolinux, GRUB, <code>EFI/BOOT</code>) is
+    identified as one the RISC-V engine cannot boot; a disc whose boot image is not identifiable is described as
+    an attempt, with the 30-second silence rule attached.</p>
+    <p>The disc is copied into the machine's folder in the background, so a 4 GB ISO no longer looks like a
+    frozen screen. Until the copy finishes the Create button stays disabled.</p>
+
+    <h2 id="speed">RAM and speed</h2>
+    <p>Every machine has a settings sheet — from its context menu in the library, or the console's ⋯ menu. RAM
+    is 32–512 MB and allocated at start, so a change needs a restart. Speed is live: <strong>Eco</strong> runs
+    smaller slices with more idle time, <strong>Balanced</strong> is the default, and <strong>Fast</strong> runs
+    the largest slice with no idle sleep. It is a honesty knob as much as a performance one: Fast will heat the
+    phone, and says so.</p>
+
     <h2 id="discs">Discs</h2>
     <p>The create flow can attach a <code>.iso</code> or <code>.img</code> next to a boot image. It is copied into
     the machine's folder as <code>disc.img</code> and mounted read-only for the life of the machine, up to 4 GB.</p>
@@ -170,7 +189,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

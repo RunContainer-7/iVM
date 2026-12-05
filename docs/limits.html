@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What it can't do · iVM docs</title>
-<meta name="description" content="The honest capability matrix for iVM 0.2.9: ISA coverage, missing devices, no Linux guests, no snapshots, no ARM64 engine.">
+<meta name="description" content="The honest capability matrix for iVM 0.3.0: ISA coverage, the ARM64 translator, missing devices, no Linux guests, no snapshots, no ARM64 engine.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -47,8 +47,8 @@
           <tr><td>Snapshots / save state</td><td class="no">no</td><td>RAM lives only in the running process</td></tr>
           <tr><td>Multiple vCPUs</td><td class="no">no</td><td>One thread, one core, by design</td></tr>
           <tr><td>Mode picker</td><td class="yes">yes</td><td>Emulate and Simulate work; the other two explain why not</td></tr>
-          <tr><td>JIT capability probe</td><td class="yes">yes</td><td>Real <code>mmap</code> test at launch, reported in the console</td></tr>
-          <tr><td>Native code generation</td><td class="no">no</td><td>The probe is wired; the translator is not written</td></tr>
+          <tr><td>ARM64 block translator</td><td class="yes">yes, when pages are granted</td><td>RV32IMA blocks compiled to ARM64; interpreter handles CSRs, syscalls and MMIO</td></tr>
+          <tr><td>JIT without get-task-allow</td><td class="no">no</td><td>iOS refuses executable pages; the interpreter runs and says so</td></tr>
           <tr><td>Clipboard bridge</td><td class="no">no</td><td>Bytes go to the UART, not the pasteboard</td></tr>
           <tr><td><code>.utm</code> / <code>.qcow2</code> import</td><td class="no">no</td><td>No disk layer to import into</td></tr>
           <tr><td>Custom <code>.bin</code> boot image</td><td class="yes">yes</td><td>Loaded at <code>0x8000_0000</code>, up to 64 MB</td></tr>
@@ -92,7 +92,7 @@
       <li><strong>Seven-day expiry</strong> — your signing certificate. Nothing the app can do about it.</li>
       <li><strong>Background execution</strong> — iOS suspends the app; a machine does not keep running behind
       your back, and it should not.</li>
-      <li><strong>No JIT</strong> — an entitlement Apple does not hand out. See <a href="engines.html#jit-probe">JIT</a>.</li>
+      <li><strong>No JIT by default</strong> — executable pages need <code>get-task-allow</code> plus StikDebug. The app always reports which engine it got. See <a href="engines.html#jit-probe">JIT</a>.</li>
     </ul>
 
     <nav data-chrome="pager"></nav>
@@ -102,7 +102,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -1,6 +1,6 @@
 window.IVM_SEARCH = [
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.2.9 unsigned download" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.3.0 unsigned download" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },
 
   { t: "Sideloading with Sideloadly", s: "Install · Windows", u: "install.html#sideloadly", k: "windows itunes icloud usb apple id sign trust" },
@@ -60,6 +60,6 @@ window.IVM_SEARCH = [
 
   { t: "Attaching an ISO or disc image", s: "Machines · Discs", u: "machines.html#discs", k: "iso img cdrom iso9660 el torito read only" },
   { t: "The disc device registers", s: "Engines · Disc device", u: "engines.html#disc", k: "0x10001000 lba sector window 2048" },
-  { t: "JIT probe: what it reports", s: "Engines · JIT probe", u: "engines.html#jit-probe", k: "mmap prot_exec entitlement interpreter label" },
+  { t: "JIT: the ARM64 translator", s: "Engines · JIT", u: "engines.html#jit-probe", k: "mmap prot_exec entitlement interpreter arm64 blocks stikdebug get-task-allow" },
   { t: "Machine timer and interrupts", s: "Architecture · Timer", u: "architecture.html#timer", k: "mtime mtimecmp mcause 0x80000007 mtvec" }
 ];

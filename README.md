@@ -30,9 +30,9 @@ iVM takes the honest interpreter route from the start and owns it:
 
 | | iVM (now) | iVM (next) |
 |---|---|---|
-| Engine | RV32I interpreter, written in Swift | + QEMU for ARM64 / x86-64 |
-| Entitlements | none | none |
-| JIT | not needed | not needed |
+| Engine | RV32IMA interpreter plus an ARM64 block translator | + QEMU for ARM64 / x86-64 |
+| Entitlements | `get-task-allow` (sideload) | same |
+| JIT | real when the kernel allows pages; interpreter otherwise | same |
 | Install | any certificate, re-signing safe | same |
 
 ## What it does today
@@ -44,11 +44,15 @@ iVM takes the honest interpreter route from the start and owns it:
   are listed, disabled, with the reason attached.
 - **CPU** — RV32IMA: the base set plus multiply/divide, machine-mode CSRs, traps and a
   machine timer that can interrupt a guest.
-- **Discs** — attach a `.iso` or `.img` read-only. ISO 9660 volumes and El Torito boot
+- **Discs** — open a `.iso` or `.img` from Files and iVM inspects it before it runs: volume label, file count, El Torito entry and a verdict on whether this engine can boot it. Attached read-only. ISO 9660 volumes and El Torito boot
   catalogs are parsed on the host; the guest reads sectors through a 2 KB window at
   `0x1000_2000`. A disc can be the boot medium: with no `.bin`, its El Torito image is
   loaded at `0x8000_0000` and run, so a disc built for RV32IMA boots. A desktop ISO's
   x86/UEFI image is loaded too and runs as whatever those bytes decode to.
+- **JIT** — RV32IMA basic blocks compiled to ARM64 and executed from executable memory, with
+  the interpreter as the fallback and the oracle. Needs `get-task-allow` plus StikDebug; the
+  engine strip always says which one actually ran.
+- **Settings** — name, RAM (32–512 MB), live speed (Eco / Balanced / Fast), disc detach, delete.
 - **Console** — a real terminal over the machine's UART: scrollback, selectable text,
   keys a phone keyboard cannot send (esc, tab, ⌃C, ⌃D, arrows, return), and an engine strip
   that says whether JIT was granted and why.

@@ -46,12 +46,12 @@
 
     <h2 id="engine">The engine strip</h2>
     <p>Above the terminal there is one line that is not part of the guest's output:</p>
-<pre><code>Emulate · Interpreter (no JIT)                     ⓘ</code></pre>
-    <p>It says what is executing the machine, and tapping it explains why. On a normal sideload it reads
-    <em>no JIT</em>, because iOS refuses to let an unentitled app map executable memory — the app probes with
-    <code>mmap</code> at launch rather than guessing. If a JIT enabler is ever present, the same line reads
-    <code>Emulate · Interpreter · JIT capable</code> — the kernel allows executable pages, but the interpreter still
-    executes, because 0.2.x ships no translator. A machine in Simulate mode reads <code>Simulate · syscalls</code>.</p>
+<pre><code>Emulate · JIT · ARM64 blocks                       ⓘ</code></pre>
+    <p>It says what is executing the machine, and tapping it explains why. With executable pages granted — a
+    development signature plus StikDebug — it reads <code>Emulate · JIT · ARM64 blocks</code> and translated code
+    really runs. Without them it reads <code>Emulate · Interpreter (no JIT)</code>, because iOS refuses to let an
+    ordinary app map executable memory. The alert has a <strong>Check again</strong> button for after you enable
+    JIT elsewhere. A machine in Simulate mode reads <code>Simulate · syscalls</code>.</p>
 
     <h2 id="key-bar">The key bar</h2>
     <p>A phone keyboard has no escape, no tab, no arrows, no control keys. The bar above the keyboard sends
@@ -130,7 +130,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.2.9 · MIT</span>
+  <span>iVM 0.3.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
