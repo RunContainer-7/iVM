@@ -118,6 +118,18 @@ final class RFBProtocol {
         sendBytes(Data(bytes))
     }
 
+    /// ClientCutText: what the phone's clipboard holds, offered to the
+    /// remote machine. Servers may ignore it; those that implement it paste
+    /// it into the focused window.
+    func sendClientCutText(_ text: String) {
+        guard phase == .ready else { return }
+        let utf8 = Array(text.utf8.prefix(1 << 20))
+        var bytes: [UInt8] = [6, 0, 0, 0]
+        Self.appendU32(&bytes, UInt32(utf8.count))
+        bytes.append(contentsOf: utf8)
+        sendBytes(Data(bytes))
+    }
+
     func sendPointer(x: Int, y: Int, buttonMask: Int) {
         guard phase == .ready else { return }
         var bytes: [UInt8] = [5, UInt8(truncatingIfNeeded: buttonMask)]

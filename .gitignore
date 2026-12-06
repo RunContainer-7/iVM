@@ -21,3 +21,7 @@ Payload/
 # Python
 __pycache__/
 *.pyc
+
+# Local CI polling scratch
+.ci-run.json
+.audit-run.json

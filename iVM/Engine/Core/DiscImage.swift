@@ -75,43 +75,6 @@ struct DiscInfo: Equatable {
 /// runs. El Torito's own platform byte is useless for this: it has no RISC-V
 /// id, so RISC-V images usually carry the x86 value.
 extension DiscInfo {
-    enum ArchitectureHint: Equatable {
-        case riscv
-        case pc
-        case unknown
-    }
-
-    var architectureHint: ArchitectureHint {
-        // A real RV32 ELF boot image outranks filenames: grub-mkrescue and
-        // friends add an EFI directory to every disc, including one whose
-        // actual payload is a RISC-V kernel.
-        if bootImageKind == .elf32RISCVCandidate { return .riscv }
-        let text = ([volumeLabel] + files.map(\.path)).joined(separator: " ").lowercased()
-        if text.contains("riscv") || text.contains("rv32") || text.contains("rv64") {
-            return .riscv
-        }
-        // El Torito has no RISC-V platform id, but a multi-platform builder
-        // can name the section. Judge the entry that will actually run, not
-        // every entry on the disc: a UEFI section next to a flat x86 default
-        // is still PC media, while a RISC-V section is not.
-        if let preferred = preferredBootEntry {
-            if let section = preferred.section?.lowercased(),
-               section.contains("risc") || section.contains("rv32") || section.contains("rv64") {
-                return .riscv
-            }
-            if preferred.platform == "UEFI" { return .pc }
-        }
-        if bootEntries.contains(where: { $0.platform == "UEFI" }) { return .pc }
-        let pcMarkers = ["isolinux/", "syslinux/", "casper/", "efi/boot/", "boot/grub/", "images/pxeboot/"]
-        if files.contains(where: { file in
-            let path = file.path.lowercased()
-            return pcMarkers.contains(where: { path.hasPrefix($0) }) || path.hasSuffix(".efi")
-        }) {
-            return .pc
-        }
-        return .unknown
-    }
-
     /// What kind of system the medium holds, as far as the files can say.
     ///
     /// El Torito has no architecture field beyond x86/PowerPC/Mac/UEFI, so this
@@ -218,27 +181,6 @@ extension DiscInfo {
             return "PC/EFI boot image. Its code is not RISC-V, so it will load and stop."
         case .unknown:
             return "El Torito cannot name the architecture, so iVM tries it and stops a boot that prints nothing after 30 seconds."
-        }
-    }
-
-    /// The one sentence the create sheet shows under the disc.
-    var bootNote: String {
-        guard bootable else {
-            return "No El Torito boot catalog. The guest can read the sectors, but the disc cannot boot."
-        }
-        guard canBootEngine else {
-            return "The boot entry points outside the disc, or its ELF is truncated, so the image cannot be loaded."
-        }
-        switch architectureHint {
-        case .riscv:
-            if bootImageKind == .elf32RISCVCandidate {
-                return "Its El Torito image is an ELF32 RISC-V executable: iVM flattens it and starts it at 0x8000_0000."
-            }
-            return "Looks like RISC-V media. iVM will try it; this engine is RV32IMA, so a 64-bit kernel still will not run."
-        case .pc:
-            return "PC/EFI boot medium (isolinux, GRUB or UEFI). iVM will still load the catalog's boot image, but x86 or ARM code cannot execute on an RV32 CPU, so it will stop. A boot that prints nothing is stopped after 30 seconds."
-        case .unknown:
-            return "El Torito cannot name a RISC-V image, so iVM tries it and stops a boot that prints nothing after 30 seconds."
         }
     }
 

@@ -334,6 +334,13 @@ final class RFBProtocolTests: XCTestCase {
         XCTAssertTrue(failure?.contains("100000") == true, failure ?? "")
     }
 
+    func testClientCutTextHasTheProtocolsLayout() {
+        let (proto, output) = ready(width: 4, height: 2)
+        output.reset()
+        proto.sendClientCutText("hi")
+        XCTAssertEqual(output.bytes, [6, 0, 0, 0, 0, 0, 0, 2, 0x68, 0x69])
+    }
+
     func testClipboardTextIsForwarded() {
         let (proto, _) = ready(width: 2, height: 1)
         var clipboard: String?

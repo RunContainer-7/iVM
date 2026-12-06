@@ -49,6 +49,8 @@ final class RemoteSession: ObservableObject {
     @Published private(set) var remoteSize = CGSize.zero
     @Published private(set) var frame: CGImage?
     @Published private(set) var frames = 0
+    /// The last text the server put on the remote clipboard, if any.
+    @Published private(set) var remoteClipboard: String?
     /// True when the machine was created read-only. The view hides its input
     /// and the session refuses to send any.
     @Published private(set) var viewOnly = false
@@ -84,6 +86,7 @@ final class RemoteSession: ObservableObject {
         remoteSize = .zero
         frame = nil
         frames = 0
+        remoteClipboard = nil
 
         queue.async { [weak self] in
             guard let self = self, self.connectionID == id else { return }
@@ -122,6 +125,13 @@ final class RemoteSession: ObservableObject {
                     }
                 }
                 self.requestNextUpdate()
+            }
+            proto.onClipboard = { [weak self] text in
+                guard let self = self, self.protocolSession === proto else { return }
+                DispatchQueue.main.async {
+                    guard self.connectionID == id else { return }
+                    self.remoteClipboard = text
+                }
             }
             proto.onFailure = { [weak self] message in
                 guard let self = self, self.protocolSession === proto else { return }
@@ -165,6 +175,7 @@ final class RemoteSession: ObservableObject {
         frames = 0
         serverName = ""
         remoteSize = .zero
+        remoteClipboard = nil
     }
 
     private func fail(_ message: String) {
@@ -209,6 +220,15 @@ final class RemoteSession: ObservableObject {
             for modifier in active.reversed() {
                 proto.sendKey(keysym: modifier.keysym, down: false)
             }
+        }
+    }
+
+    /// Offers the phone's clipboard to the remote machine.
+    func sendClipboard(_ text: String) {
+        guard !viewOnly, !text.isEmpty else { return }
+        queue.async { [weak self] in
+            guard let self = self, let proto = self.protocolSession, self.ready else { return }
+            proto.sendClientCutText(text)
         }
     }
 

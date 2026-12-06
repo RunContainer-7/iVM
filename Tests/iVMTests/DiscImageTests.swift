@@ -252,7 +252,7 @@ final class DiscImageTests: XCTestCase {
         XCTAssertEqual(disc.info.bootEntries.count, 2)
         XCTAssertTrue(disc.info.bootEntries[0].bootable, "the default entry is a real option")
         XCTAssertEqual(disc.info.bootImageKind, DiscInfo.BootImageKind.elf32RISCVCandidate, "the RISC-V section wins")
-        XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.riscv)
+        XCTAssertEqual(disc.info.guestMedia, .riscv32)
 
         let boot = try XCTUnwrap(disc.bootImage())
         XCTAssertEqual(boot.entry.section, "RISC-V")
@@ -272,7 +272,7 @@ final class DiscImageTests: XCTestCase {
         ))
         XCTAssertEqual(disc.info.bootImageKind, DiscInfo.BootImageKind.flat)
         XCTAssertEqual(disc.info.preferredBootEntry?.section, "RISC-V")
-        XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.riscv)
+        XCTAssertEqual(disc.info.guestMedia, .riscv32)
         XCTAssertTrue(disc.info.canBootEngine)
         XCTAssertTrue(disc.info.summary.contains("RISC-V section"), "summary: \(disc.info.summary)")
 
@@ -313,10 +313,10 @@ final class DiscImageTests: XCTestCase {
         bytes[catalog + 1] = 0xEF // UEFI platform in the validation entry
 
         let disc = try DiscImage(data: Data(bytes))
-        XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.pc)
+        XCTAssertEqual(disc.info.guestMedia, .pc)
         XCTAssertTrue(disc.info.canBootEngine, "a PC-looking disc must still be attemptable")
         XCTAssertNotNil(disc.bootImage(), "its catalog entry is real even if the code is not RISC-V")
-        XCTAssertTrue(disc.info.bootNote.contains("cannot execute on an RV32 CPU"), "unexpected note: \(disc.info.bootNote)")
+        XCTAssertTrue(disc.info.compatibilityNote.contains("not RISC-V"), "unexpected note: \(disc.info.compatibilityNote)")
     }
 
     func testSkipsASectionEntryExtension() throws {
@@ -355,7 +355,7 @@ final class DiscImageTests: XCTestCase {
         // needs; the loader has to read the file the headers describe.
         let disc = try DiscImage(data: makeISO(bootData: elf, sectorCount: 4))
         XCTAssertEqual(disc.info.bootImageKind, DiscInfo.BootImageKind.elf32RISCVCandidate)
-        XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.riscv, "a real RV32 ELF outranks filename guesses")
+        XCTAssertEqual(disc.info.guestMedia, .riscv32, "a real RV32 ELF outranks filename guesses")
         XCTAssertTrue(disc.info.canBootEngine)
 
         let boot = try XCTUnwrap(disc.bootImage())

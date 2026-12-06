@@ -154,6 +154,23 @@ struct RemoteDesktopScreen: View {
                     }
 
                     Button {
+                        if let text = UIPasteboard.general.string, !text.isEmpty {
+                            remote.sendClipboard(text)
+                        }
+                    } label: {
+                        Label("Send this iPhone's clipboard", systemImage: "doc.on.clipboard")
+                    }
+                    .disabled(remote.viewOnly)
+
+                    if let text = remote.remoteClipboard, !text.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = text
+                        } label: {
+                            Label("Copy the remote clipboard", systemImage: "doc.on.doc")
+                        }
+                    }
+
+                    Button {
                         showingSettings = true
                     } label: {
                         Label("Settings", systemImage: "slider.horizontal.3")
