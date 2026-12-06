@@ -71,6 +71,41 @@ final class AtomicTests: XCTestCase {
         XCTAssertEqual(machine.controlValue(0x342), 6, "mcause is not store/AMO misaligned")
     }
 
+    func testMisalignedLoadReservedTrapsAsALoadFault() {
+        let machine = trapMachine(
+            addressSetup: [lui(6, 0x80000), addi(6, 6, 0x102)][...],
+            atomic: lr(28, 6)
+        )
+        run(machine, steps: 6)
+        XCTAssertEqual(machine.programCounter, 0x8000_0100, "the trap handler was not entered")
+        XCTAssertEqual(machine.controlValue(0x342), 4, "mcause is not load address misaligned")
+    }
+
+    func testTrapEntryClearsAReservation() {
+        // lr.w a word, then trap with ecall. The handler's sc.w must fail:
+        // entering a trap has to drop the reservation.
+        let handlerWord = 0x100 / 4
+        var words: [UInt32] = [
+            lui(5, 0x80000),
+            addi(5, 5, 0x100),         // t0 = handler
+            csrrw(csr: 0x305, rs1: 5), // mtvec = t0
+            lui(6, 0x80000),
+            addi(6, 6, 0x300),         // t1 = a RAM word to reserve
+            addi(7, 0, 1),             // t2 = 1
+            lr(28, 6),                 // reservation on t1
+            0x0000_0073,               // ecall traps, which must clear it
+        ]
+        words += [UInt32](repeating: addi(0, 0, 0), count: handlerWord - words.count)
+        words += [
+            sc(29, 7, 6),              // t4 = sc.w(t1, t2): must fail
+            0x0000_0073,
+        ]
+        let machine = RV32Machine(image: encode(words), memoryBytes: 4096, enableJIT: false)
+        run(machine, steps: 9)
+        XCTAssertEqual(machine.registerValue(29), 1, "sc.w succeeded after a trap cleared the reservation")
+        XCTAssertEqual(machine.controlValue(0x342), 11, "mcause is not environment call from M-mode")
+    }
+
     func testIllegalAtomicWidthTraps() {
         let machine = trapMachine(
             addressSetup: [lui(6, 0x80000), addi(6, 6, 0x100)][...],

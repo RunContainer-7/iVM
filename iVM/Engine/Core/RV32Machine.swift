@@ -422,10 +422,7 @@ final class RV32Machine {
             case 0: memoryWrite(address, UInt8(truncatingIfNeeded: b))
             case 1: memoryWrite(address, UInt8(truncatingIfNeeded: b))
                     memoryWrite(address &+ 1, UInt8(truncatingIfNeeded: b >> 8))
-            case 2: memoryWrite(address, UInt8(truncatingIfNeeded: b))
-                    memoryWrite(address &+ 1, UInt8(truncatingIfNeeded: b >> 8))
-                    memoryWrite(address &+ 2, UInt8(truncatingIfNeeded: b >> 16))
-                    memoryWrite(address &+ 3, UInt8(truncatingIfNeeded: b >> 24))
+            case 2: writeWord(address, b)
             default: return "Illegal store in 0x\(String(instruction, radix: 16))"
             }
 
@@ -485,7 +482,10 @@ final class RV32Machine {
                     return "Illegal atomic width in 0x\(String(instruction, radix: 16))"
                 }
             } else if a & 3 != 0 {
-                if takeTrap(code: 6, value: a) {
+                // RISC-V splits misaligned faults: lr.w is a load-address
+                // misalignment (4); sc.w and the amos are store/AMO (6).
+                let code: UInt32 = funct5 == 0x02 ? 4 : 6
+                if takeTrap(code: code, value: a) {
                     redirected = true
                 } else {
                     return String(format: "Misaligned atomic access at 0x%08X", a)
