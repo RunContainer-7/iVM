@@ -55,27 +55,23 @@ struct CreateMachineView: View {
                     }
                 }
             }
-            .fileImporter(
-                isPresented: Binding(
-                    get: { pendingImport != nil },
-                    set: { if !$0 { pendingImport = nil } }
-                ),
-                allowedContentTypes: [.data],
-                allowsMultipleSelection: false
-            ) { result in
-                let kind = pendingImport
-                pendingImport = nil
-                switch result {
-                case .success(let urls):
-                    guard let url = urls.first else { return }
-                    if kind == .boot {
-                        draft.attachProgram(url: url)
-                    } else {
-                        attachDisc(url)
-                    }
-                case .failure(let error):
-                    errorMessage = error.localizedDescription
-                }
+            // Copy mode, not `.fileImporter`: this build is installed outside
+            // the App Store, where the picker's in-place mode lists files but
+            // refuses every tap. See `DocumentPicker`.
+            .sheet(item: $pendingImport) { kind in
+                DocumentPicker(
+                    contentTypes: [.data],
+                    onPick: { url in
+                        pendingImport = nil
+                        if kind == .boot {
+                            draft.attachProgram(url: url)
+                        } else {
+                            attachDisc(url)
+                        }
+                    },
+                    onCancel: { pendingImport = nil }
+                )
+                .ignoresSafeArea()
             }
             .overlay {
                 if isSaving {

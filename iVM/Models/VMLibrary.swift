@@ -132,7 +132,36 @@ final class VMLibrary: ObservableObject {
         guard size <= DiscImportError.maximumBytes else { throw DiscImportError.tooLarge }
 
         try? FileManager.default.removeItem(at: machine.discURL)
+
+        // The picker hands over a copy in tmp and Files hands over one in
+        // Inbox. Moving that copy costs one write instead of two — which
+        // matters when the disc is gigabytes — and it also cleans up a file
+        // nothing else will read. A URL from outside the container (the
+        // simulator, a debug harness) still has to be copied.
+        if isDisposableImportSource(url),
+           (try? FileManager.default.moveItem(at: url, to: machine.discURL)) != nil {
+            return
+        }
         try FileManager.default.copyItem(at: url, to: machine.discURL)
+    }
+
+    /// Whether a URL is a throwaway copy the system made for this app.
+    private func isDisposableImportSource(_ url: URL) -> Bool {
+        let path = directoryPath(url)
+        let temporary = directoryPath(URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true))
+        let inbox = directoryPath(
+            FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Inbox", isDirectory: true)
+        )
+        return path.hasPrefix(temporary) || path.hasPrefix(inbox)
+    }
+
+    /// A path with symlinks resolved and a trailing slash, so `/tmp/a.iso`
+    /// matches the `/tmp/` prefix but `/tmpfoo/a.iso` does not.
+    private func directoryPath(_ url: URL) -> String {
+        var path = url.resolvingSymlinksInPath().path
+        if !path.hasSuffix("/") { path += "/" }
+        return path
     }
 
     func removeDisc(for machine: VirtualMachine) {
