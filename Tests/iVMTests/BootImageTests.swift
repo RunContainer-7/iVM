@@ -41,12 +41,17 @@ final class BootImageTests: XCTestCase {
         XCTAssertEqual(data.count, 5312, "the compiler-built fixture changed size")
 
         let flat = try BootImage.flatImage(from: data)
-        XCTAssertEqual(flat.count, 20, "only the PT_LOAD payload should be flattened")
+        XCTAssertEqual(flat.count, 24, "the PT_LOAD segment is 24 bytes: six 32-bit instructions")
         XCTAssertEqual(Array(flat.prefix(4)), [0xB7, 0x02, 0x00, 0x10], "the entry instruction did not survive")
 
         let machine = RV32Machine(image: flat, memoryBytes: 4096, enableJIT: false)
         XCTAssertEqual(machine.step(reasonFor: 20), "Guest exited (ecall)")
         XCTAssertEqual(String(decoding: machine.takeOutput(), as: UTF8.self), "H")
+    }
+
+    func testAMachineRefusesAnImageLargerThanItsRAM() {
+        let machine = RV32Machine(image: [UInt8](repeating: 0, count: 8192), memoryBytes: 4096, enableJIT: false)
+        XCTAssertEqual(machine.step(), "Boot image is 8192 bytes, larger than 4096 bytes of RAM")
     }
 
     func testRejectsAPositionIndependentExecutable() {
