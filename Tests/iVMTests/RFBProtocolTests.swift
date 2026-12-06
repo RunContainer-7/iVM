@@ -35,7 +35,7 @@ final class RFBProtocolTests: XCTestCase {
         // SetPixelFormat, SetEncodings, then a full update request.
         XCTAssertEqual(output.bytes.first, 0, "SetPixelFormat is message type 0")
         XCTAssertEqual(output.bytes[20], 2, "SetEncodings follows the 20-byte pixel format")
-        XCTAssertEqual(Int(output.bytes[21]) << 8 | Int(output.bytes[22]), 5)
+        XCTAssertEqual(Int(output.bytes[22]) << 8 | Int(output.bytes[23]), 5, "five encodings")
         XCTAssertEqual(output.bytes[44], 3, "FramebufferUpdateRequest")
         XCTAssertEqual(output.bytes[45], 0, "the first request is not incremental")
     }

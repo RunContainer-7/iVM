@@ -292,7 +292,8 @@ final class RFBFramebuffer {
                         }
                     }
                 } else {
-                    if subencoding & 0x02 != 0 {
+                    let hasBackground = subencoding & 0x02 != 0
+                    if hasBackground {
                         guard cursor + step <= bytes.count else { return }
                         background = RFBPixelFormat.requested.colour(in: bytes, at: cursor)
                         cursor += step
@@ -301,6 +302,20 @@ final class RFBFramebuffer {
                         guard cursor + step <= bytes.count else { return }
                         foreground = RFBPixelFormat.requested.colour(in: bytes, at: cursor)
                         cursor += step
+                    }
+
+                    // A tile that names a background is cleared to it first;
+                    // the subrectangles are drawn on top. Without bit 1 the
+                    // previous tile's background stays, which is the point of
+                    // the encoding.
+                    if hasBackground {
+                        fill(
+                            x: x + column,
+                            y: y + row,
+                            width: tileWidth,
+                            height: tileHeight,
+                            colour: background
+                        )
                     }
 
                     if subencoding & 0x08 != 0 {
@@ -330,8 +345,6 @@ final class RFBFramebuffer {
                                 colour: colour
                             )
                         }
-                    } else {
-                        fill(x: x + column, y: y + row, width: tileWidth, height: tileHeight, colour: background)
                     }
                 }
                 column += 16
