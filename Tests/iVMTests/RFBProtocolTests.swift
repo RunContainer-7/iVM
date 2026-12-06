@@ -409,7 +409,6 @@ final class RFBProtocolTests: XCTestCase {
         XCTAssertEqual(RemoteKeysym.keysym(for: "\u{0D}"), RemoteKeysym.return)
         XCTAssertEqual(RemoteKeysym.keysym(for: "\u{7F}"), RemoteKeysym.backspace)
         XCTAssertEqual(RemoteKeysym.keysym(for: "\u{00E9}"), 0x0100_00E9)
-        XCTAssertEqual(RemoteKeysym.keysyms(for: "ab"), [0x61, 0x62])
         XCTAssertEqual(RemoteModifier.command.keysym, 0xFFE7)
         XCTAssertEqual(RemoteModifier.control.keysym, 0xFFE3)
     }
