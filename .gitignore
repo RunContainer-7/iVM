@@ -25,3 +25,4 @@ __pycache__/
 # Local CI polling scratch
 .ci-run.json
 .audit-run.json
+.rel.json
