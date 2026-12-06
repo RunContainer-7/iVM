@@ -30,6 +30,20 @@
     <a href="limits.html#guests">why “no Linux” is not a bug report</a>. If you need Linux on iOS today, UTM SE
     is the app for that.</p>
 
+    <h2 id="windows">Can it boot a Windows ISO?</h2>
+    <p>No, and no amount of enabling JIT changes that. A Windows installer is x86-64 code with a UEFI boot
+    environment; iVM's CPU is RV32IMA. The media page reads the disc and says so — <code>install.wim</code>,
+    <code>bootmgr</code> and the volume label identify it — instead of loading it and going quiet. UTM can boot
+    Windows because it bundles QEMU's x86-64 emulator and UEFI firmware; that engine is not in this app.</p>
+    <p>What iVM can do with that PC is Teleoperate it: run a VNC server on the Windows machine and drive its
+    real screen and keyboard from the phone. That works, and it needs no special entitlement.</p>
+
+    <h2 id="teleoperate">Does Teleoperate need a jailbreak or a special server?</h2>
+    <p>No. It is a plain VNC client: RFB 3.3, 3.7 or 3.8 with None or VNC authentication. On macOS, Screen
+    Sharing is already a server. Windows and Linux need TightVNC, RealVNC, TigerVNC or x11vnc. Turn off TLS,
+    VeNCrypt, SASL and Apple Remote Management, which iVM reports by name rather than pretending to speak. The
+    password is stored in the Keychain; the library file never holds it.</p>
+
     <h2 id="what-run">What can I actually run, then?</h2>
     <p>RV32IMA machine code: the bundled demo firmware, a flat binary you assemble yourself, or an ELF32 RISC-V executable linked at <code>0x8000_0000</code>. Since 0.2.0 that
     includes multiply and divide, machine-mode CSRs, traps and a timer, so a program that computes or handles an
@@ -112,7 +126,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.3 · MIT</span>
+  <span>iVM 0.4.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

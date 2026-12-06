@@ -20,6 +20,16 @@ struct ConsoleScreen: View {
     }
 
     var body: some View {
+        if machine.spec.mode == .teleoperate {
+            RemoteDesktopScreen(machine: machine)
+        } else {
+            localConsole
+        }
+    }
+
+    /// The local machine's terminal. Kept separate so Teleoperate does not
+    /// have to pretend to have a UART.
+    private var localConsole: some View {
         ZStack {
             Theme.consoleBackground.ignoresSafeArea()
 

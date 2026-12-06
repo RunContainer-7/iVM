@@ -25,47 +25,33 @@
     </header>
 
     <h2 id="mode">Pick a mode first</h2>
-    <p>Since 0.2.0 the create sheet opens with the mode, because it changes what the rest of the form even means.
-    Two are usable:</p>
+    <p>The create flow is five pages, and the first one is always the mode, because it changes what the other
+    four ask. Three are usable:</p>
     <div class="tablewrap">
       <table>
         <thead><tr><th>Mode</th><th>What you get</th></tr></thead>
         <tbody>
           <tr><td><strong>Emulate</strong> <span class="pill">recommended</span></td><td>A whole modelled machine: RAM, a UART, a timer, a disc. The demo firmware boots in it.</td></tr>
           <tr><td><strong>Simulate</strong></td><td>No machine. One RISC-V program whose <code>ecall</code> is handled by the app — <code>write</code> and <code>exit</code>.</td></tr>
+          <tr><td><strong>Teleoperate</strong></td><td>A remote desktop: another computer's screen and keyboard, over VNC. No code runs on this phone.</td></tr>
         </tbody>
       </table>
     </div>
-    <p><strong>Virtualise</strong> and <strong>Teleoperate</strong> are in the list but disabled, each with the
-    reason written underneath. That is deliberate: a missing option teaches nobody anything. See
-    <a href="engines.html#modes">modes</a>.</p>
+    <p><strong>Virtualise</strong> is in the list but disabled, with the reason written underneath. That is
+    deliberate: a missing option teaches nobody anything. See <a href="engines.html#modes">modes</a>.</p>
 
     <h2 id="create">Create a machine</h2>
-    <p>Open iVM. The library is empty the first time. Tap <strong>+</strong>, leave the mode on Emulate.</p>
-
-    <h3>Name</h3>
-    <p>Anything. It defaults to <em>Untitled Machine</em> if you leave it blank, and you can rename it later
-    from the library.</p>
-
-    <h3>Memory</h3>
-    <p>32 MB to 512 MB in 32 MB steps, 64 MB by default. This is real memory: the engine allocates that many
-    bytes when the machine starts and fails loudly if it cannot. It is not a hint to a hypervisor.</p>
-
-    <h3>What boots</h3>
-    <p>One choice, in the card called <strong>What boots</strong>:</p>
-    <ul>
-      <li><strong>Demo firmware</strong> — iVM's own RV32IMA image. Banner, then uppercase echo. Regenerated from
-      a Python reference assembler, so it is reproducible, not a blob someone found.</li>
-      <li><strong>Import a .bin</strong> — any RISC-V machine code, loaded at <code>0x8000_0000</code> with the
-      stack at the top of RAM. Up to 64 MB. See <a href="machines.html#boot-image">boot images</a> for the
-      contract your program has to honour.</li>
-      <li><strong>The disc's El Torito image</strong> — with no <code>.bin</code> at all, the machine starts at an
-      attached disc's boot entry. A disc built for RV32IMA boots; an x86 or UEFI image is loaded and its bytes run
-      as RISC-V, which is not the program the disc meant to launch. The row appears once a disc is attached.</li>
-    </ul>
-    <p>Below that, a <strong>Disc</strong> card attaches media on its own: read-only sectors for a machine that
-    boots something else. See <a href="machines.html#discs">discs</a>.</p>
-
+    <p>Open iVM. The library is empty the first time. Tap <strong>+</strong>. Page 1 of 5 is the mode; leave it
+    on Emulate and tap <strong>Continue</strong>.</p>
+    <p>Page 2 asks what it boots: <strong>An existing OS</strong> — an ISO or disk image — or <strong>A custom OS
+    or program</strong>, your own code or iVM's firmware.</p>
+    <p>Page 3 is the medium. For an existing OS, choose the ISO: iVM reads the whole El Torito catalog before the
+    machine exists and shows the volume label, the boot entry and a verdict. Windows and desktop-Linux installers
+    are identified here and told the truth — they are x86-64/ARM64 media and this engine is RV32IMA. For a custom
+    program, choose the bundled firmware or import a <code>.bin</code>/<code>.elf</code>.</p>
+    <p>Page 4 is hardware: 32–512 MB of RAM in 32 MB steps, Eco/Balanced/Fast, and whether the machine may use the
+    ARM64 translator when the kernel allows it. Page 5 is the name, the summary, and anything that has to be said
+    out loud.</p>
     <p>Tap <strong>Create</strong>. The card lands at the top of the library with its own colour, taken from
     a hash of the machine's ID, so it stays the same forever.</p>
 
@@ -138,7 +124,7 @@ HELLO
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.3 · MIT</span>
+  <span>iVM 0.4.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

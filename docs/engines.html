@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.3.3: an RV32IMA interpreter, an ARM64 block translator, four modes with honest status, and a read-only disc device.">
+<meta name="description" content="What executes the guest in iVM 0.4.0: an RV32IMA interpreter, an ARM64 block translator, four modes with honest status, and a read-only disc device.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -104,7 +104,7 @@
           <tr><td>Virtualise</td><td>the real CPU, under a hypervisor</td><td>instant</td><td class="no">impossible on iOS</td></tr>
           <tr><td>Emulate</td><td>a modelled CPU in software</td><td>instant for RV32IMA</td><td class="yes">shipped</td></tr>
           <tr><td>Simulate</td><td>the real CPU, as a plain program</td><td>no boot at all</td><td class="yes">shipped in 0.2.0</td></tr>
-          <tr><td>Teleoperate</td><td>another computer</td><td>network latency</td><td class="part">designed, not built</td></tr>
+          <tr><td>Teleoperate</td><td>another computer</td><td>network latency</td><td class="yes">shipped in 0.4.0</td></tr>
         </tbody>
       </table>
     </div>
@@ -129,10 +129,16 @@
     <p>It cannot run a kernel, by definition. It is the fast lane for “I have one program and I want to see what it
     does”.</p>
 
-    <h3 id="teleoperate">Teleoperate — designed, not built</h3>
-    <p>A remote console, not a local machine: the same terminal attached over the network to a QEMU instance on a
-    laptop or a serial port on a dev board. The tractable version on iOS is outbound — SSH or a TCP serial bridge
-    feeding the existing console. It is the cheapest of the four to build well, because the console already exists.</p>
+    <h3 id="teleoperate">Teleoperate — a real remote desktop</h3>
+    <p>Teleoperate runs no guest here at all. It is an RFB (VNC) client: the other computer renders its own
+    screen, sends rectangles, and iVM draws them and sends pointer and key events back. The protocol is
+    implemented in this app — 3.3, 3.7 and 3.8, None and VNC authentication, Raw, CopyRect, RRE and Hextile —
+    so a phone with no QEMU and no special entitlements can drive a Mac, a Windows PC or a Linux box on the
+    same network.</p>
+    <p>The server must offer plain RFB with None or VNC authentication: Apple Remote Management, VeNCrypt,
+    TLS and SASL are reported by name instead of hanging. On macOS, Screen Sharing is the server; on Windows
+    and Linux, TightVNC, RealVNC, TigerVNC or x11vnc. The password is a Keychain item, not a field in the
+    library file. iOS asks for Local Network permission the first time, because it gates exactly this.</p>
 
     <h2 id="disc">The disc device</h2>
     <p>An imported <code>.iso</code> or <code>.img</code> is attached read-only and mapped where a guest can read
@@ -173,6 +179,11 @@
     points at an ELF32 RISC-V file — a common way to put the kernel itself on a disc — iVM reads the length the
     ELF's program headers need (even when the catalog's sector count is short) and flattens it, so the CPU starts
     on the kernel rather than on an ELF header. A flat RV32 boot image still loads unchanged.</p>
+    <p>0.4.0 names the case instead of leaving it to a silent stop: Windows media (<code>sources/install.wim</code>,
+    <code>bootmgr</code>, a <code>CCCOMA</code> label), desktop Linux (<code>casper/</code>,
+    <code>isolinux/</code>, a distro label) and generic PC/EFI media are identified on the media page, with the
+    reason they cannot run here and the Teleoperate alternative. Windows is not a firmware problem first; it is
+    an x86-64 problem, and this CPU is RV32IMA.</p>
     <p>What that does not do is turn an Ubuntu ISO into a working machine, and the gap is not in the parser:</p>
     <ol>
       <li><strong>A guest architecture the engine can run.</strong> El Torito has no platform id for RISC-V, so the
@@ -201,7 +212,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.3 · MIT</span>
+  <span>iVM 0.4.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

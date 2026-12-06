@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.3.3 boots an RV32IMA ISO through its full El Torito catalog and flattens an ELF boot image; 0.3.2 boots your own OS from a flat binary or an ELF32 RISC-V executable.">
+<meta name="description" content="What changed in each iVM release: 0.4.0 adds a five-page create flow and a working VNC remote desktop, and names Windows media it cannot boot; 0.3.3 boots an RV32IMA ISO through its full El Torito catalog.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,26 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v040">0.4.0 — five pages, and a remote desktop</h2>
+    <p><strong>Released 6 December 2026.</strong> Pressing + is now five pages that each ask one question, Teleoperate is a working VNC client, and the app names a medium built for another CPU before you wait for a boot that cannot happen.</p>
+    <ul>
+      <li><strong>Five pages, every mode.</strong> Mode, System, Media, Hardware, Review. The mode page is
+always first, so Virtualise / Emulate / Simulate / Teleoperate is a real choice; the pages after it change
+with the mode. An ISO opened from Files lands on Media with the disc already read.</li>
+      <li><strong>Teleoperate is a remote desktop.</strong> An RFB (VNC) client written here: versions 3.3,
+3.7 and 3.8, None and VNC authentication (DES challenge-response), Raw, CopyRect, RRE and Hextile, the
+desktop-size extension, and pointer, drag, scroll, keys, modifiers and Unicode text back to the server.
+The password lives in the Keychain, never in <code>library.json</code>.</li>
+      <li><strong>Windows and desktop-Linux media are identified.</strong> <code>install.wim</code>,
+<code>bootmgr</code> and the volume label identify an installer; the media page says x86-64 cannot run on
+RV32IMA before the boot, and points at Teleoperate for a real PC. UTM boots Windows only because it bundles
+QEMU and UEFI firmware.</li>
+      <li><strong>JIT upgrades a running machine.</strong> Enable it in StikDebug and tap Check again: the
+worker installs the translator between slices instead of demanding a restart. A rewritten first instruction
+invalidates the block cache, and a failed mapping stops the engine asking again for every instruction.</li>
+      <li><strong>Version 0.4.0, build 17.</strong> The firmware still says 0.3.</li>
+    </ul>
 
     <h2 id="v033">0.3.3 — a proper ISO boots</h2>
     <p><strong>Released 6 December 2026.</strong> A disc built for this engine now boots through the catalog, not just through its first entry.</p>
@@ -312,7 +332,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.3 · MIT</span>
+  <span>iVM 0.4.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

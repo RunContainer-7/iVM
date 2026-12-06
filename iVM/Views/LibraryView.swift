@@ -167,7 +167,7 @@ struct MachineCard: View {
                                 endPoint: .bottomTrailing
                             )
                         )
-                    Image(systemName: machine.session.engineKind == .jit ? "bolt.fill" : "shippingbox")
+                    Image(systemName: cardSymbol)
                         .font(.system(size: 20, weight: .light))
                         .foregroundStyle(Theme.tint(for: machine.id))
                 }
@@ -177,9 +177,14 @@ struct MachineCard: View {
             Divider().opacity(0.5)
 
             HStack(spacing: 8) {
-                SpecChip(systemImage: "cpu", text: "RV32IMA")
-                SpecChip(systemImage: "memorychip", text: "\(machine.spec.memoryMB) MB")
-                SpecChip(systemImage: "speedometer", text: machine.spec.speed.title)
+                if machine.spec.mode == .teleoperate {
+                    SpecChip(systemImage: "display", text: "Remote")
+                    SpecChip(systemImage: "network", text: machine.spec.remote?.host ?? "no address")
+                } else {
+                    SpecChip(systemImage: "cpu", text: "RV32IMA")
+                    SpecChip(systemImage: "memorychip", text: "\(machine.spec.memoryMB) MB")
+                    SpecChip(systemImage: "speedometer", text: machine.spec.speed.title)
+                }
                 Spacer(minLength: 0)
             }
 
@@ -206,5 +211,11 @@ struct MachineCard: View {
                 .strokeBorder(Color.primary.opacity(0.055), lineWidth: 1)
         )
         .contentShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+    }
+
+    /// The badge says what the machine *is*, not only how fast it runs.
+    private var cardSymbol: String {
+        if machine.spec.mode == .teleoperate { return "display" }
+        return machine.session.engineKind == .jit ? "bolt.fill" : "shippingbox"
     }
 }

@@ -94,6 +94,9 @@ final class VMLibrary: ObservableObject {
         machine.session.stop()
         machines.removeAll { $0.id == machine.id }
         try? FileManager.default.removeItem(at: machine.folder)
+        // The password is a credential for another computer; deleting the
+        // machine must delete it too.
+        RemoteCredentialStore.removePassword(for: machine.id)
         save()
     }
 

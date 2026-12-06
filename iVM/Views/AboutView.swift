@@ -22,20 +22,24 @@ struct AboutView: View {
                         body: "iVM ships its own RV32IMA engine, written from scratch in Swift: multiply and divide, atomics, machine-mode CSRs, traps, a timer and a read-only disc device. No hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
                     )
                     section(
+                        title: "Remote desktop",
+                        body: "Teleoperate is a second engine: an RFB (VNC) client written here, not a wrapper around a library. It speaks 3.3, 3.7 and 3.8, authenticates with None or VNC authentication (DES challenge-response), and decodes Raw, CopyRect, RRE and Hextile into a framebuffer this app draws. Pointer, drag, scroll, keys, modifiers and Unicode text go back over the same socket. The password lives in the Keychain, never in the library file."
+                    )
+                    section(
                         title: "JIT and StikDebug",
-                        body: "iVM translates RISC-V basic blocks to ARM64 and runs them from executable memory. iOS refuses that memory to an ordinary app, so without help the interpreter runs instead. Sideload with a build that grants get-task-allow (SideStore, AltStore) and enable JIT with StikDebug: iVM then reports “Emulate · JIT · ARM64 blocks” and uses it. No App Store entitlement is involved."
+                        body: "iVM translates RISC-V basic blocks to ARM64 and runs them from executable memory. iOS refuses that memory to an ordinary app, so without help the interpreter runs instead. Sideload with a build that grants get-task-allow (SideStore, AltStore) and enable JIT with StikDebug: tap Check again and a running machine upgrades to “Emulate · JIT · ARM64 blocks” between slices. No App Store entitlement is involved."
                     )
                     section(
                         title: "Modes",
-                        body: "Emulate runs a whole modelled machine. Simulate runs one program with its syscalls handled here — no firmware, no boot. Virtualise is impossible on iOS (there is no hypervisor API) and Teleoperate needs a remote transport; both are listed, disabled, with the reason attached."
+                        body: "Emulate runs a whole modelled machine. Simulate runs one program with its syscalls handled here — no firmware, no boot. Teleoperate draws and controls another computer over VNC. Virtualise is the one mode iOS cannot do: there is no hypervisor API, so it is listed, disabled, with the reason attached."
                     )
                     section(
                         title: "Discs",
-                        body: "A .iso or .img is attached read-only: ISO 9660 volumes are parsed, the El Torito catalog is read, and the sectors are mapped for the guest at 0x1000_1000. Executing an x86 or ARM boot image still needs an engine for that architecture."
+                        body: "A .iso or .img is attached read-only: ISO 9660 volumes are parsed, the whole El Torito catalog is read, and the sectors are mapped for the guest at 0x1000_1000. A boot image that is an ELF32 RISC-V executable is flattened and started at 0x8000_0000. A Windows or desktop-Linux installer is identified as such and told the truth: it is x86-64 code, and this engine is RISC-V, so it cannot run. UTM boots those only because it bundles QEMU and UEFI firmware."
                     )
                     section(
                         title: "What is not here yet",
-                        body: "Linux and Windows guests need a QEMU-backed engine for ARM64 and x86-64. The library, console and session handling are already engine-agnostic; the engine slot is the only missing piece."
+                        body: "A Windows or desktop-Linux guest needs a QEMU-backed engine for x86-64 and ARM64, plus UEFI and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic; the engine slot is the missing piece. To drive a real PC from iVM today, use Teleoperate."
                     )
                     section(
                         title: "Sideloading",
@@ -91,6 +95,8 @@ struct AboutView: View {
             factRow("Machines", "\(library.machines.count)")
             Divider().padding(.leading, 16)
             factRow("Engine", "RV32IMA interpreter + ARM64 translator")
+            Divider().padding(.leading, 16)
+            factRow("Remote", "RFB client · VNC 3.3 / 3.7 / 3.8")
             Divider().padding(.leading, 16)
             factRow("JIT", jitFact)
             Divider().padding(.leading, 16)

@@ -10,14 +10,25 @@ struct MachineSettingsView: View {
     @State private var name: String
     @State private var memoryMB: Int
     @State private var speed: CPUSpeed
+    @State private var wantsJIT: Bool
     @State private var showingDelete = false
     @State private var mediaNote: String?
+
+    @State private var remoteHost: String
+    @State private var remotePort: Int
+    @State private var remotePassword: String
+    @State private var viewOnly: Bool
 
     init(machine: VirtualMachine) {
         self.machine = machine
         _name = State(initialValue: machine.name)
         _memoryMB = State(initialValue: machine.spec.memoryMB)
         _speed = State(initialValue: machine.spec.speed)
+        _wantsJIT = State(initialValue: machine.spec.wantsJIT)
+        _remoteHost = State(initialValue: machine.spec.remote?.host ?? "")
+        _remotePort = State(initialValue: machine.spec.remote?.port ?? 5900)
+        _remotePassword = State(initialValue: RemoteCredentialStore.password(for: machine.id) ?? "")
+        _viewOnly = State(initialValue: machine.spec.remote?.viewOnly ?? false)
     }
 
     var body: some View {
@@ -25,9 +36,19 @@ struct MachineSettingsView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     nameSection
-                    hardwareSection
-                    mediaSection
+
+                    if machine.spec.mode == .teleoperate {
+                        remoteSection
+                    } else {
+                        hardwareSection
+                    }
+
                     engineSection
+
+                    if machine.spec.mode != .teleoperate {
+                        mediaSection
+                    }
+
                     dangerSection
                 }
                 .padding(Theme.inset)
@@ -43,6 +64,7 @@ struct MachineSettingsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .fontWeight(.semibold)
+                        .disabled(!canSave)
                 }
             }
             .confirmationDialog("Delete this machine?", isPresented: $showingDelete, titleVisibility: .visible) {
@@ -52,7 +74,11 @@ struct MachineSettingsView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Its folder, boot image and disc are removed too.")
+                Text(
+                    machine.spec.mode == .teleoperate
+                        ? "Its record and its saved password are removed. The other computer is not touched."
+                        : "Its folder, boot image, disc and saved password are removed too."
+                )
             }
         }
     }
@@ -60,15 +86,33 @@ struct MachineSettingsView: View {
     private var nameSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Name")
-            TextField("Machine name", text: $name)
-                .font(.system(size: 17, weight: .medium, design: .rounded))
-                .textInputAutocapitalization(.words)
-                .submitLabel(.done)
+            VStack(alignment: .leading, spacing: 0) {
+                TextField("Machine name", text: $name)
+                    .font(.system(size: 17, weight: .medium, design: .rounded))
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.done)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 15)
+
+                Divider().padding(.leading, 16)
+
+                HStack {
+                    Text("Mode")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(machine.spec.mode.title)
+                        .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Theme.mintDeep)
+                }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 15)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.vertical, 12)
+            }
+            .cardSurface()
         }
     }
+
+    // MARK: - Local hardware
 
     private var hardwareSection: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -95,7 +139,7 @@ struct MachineSettingsView: View {
                 .tint(Theme.mintDeep)
 
                 if memoryMB != machine.spec.memoryMB {
-                    Text("RAM is allocated when the machine starts: restart it to apply.")
+                    Text("RAM is allocated when the machine starts: saving restarts it.")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
@@ -119,6 +163,138 @@ struct MachineSettingsView: View {
         }
     }
 
+    // MARK: - Remote desktop
+
+    private var remoteSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Remote desktop")
+            VStack(alignment: .leading, spacing: 14) {
+                TextField("mac-mini.local", text: $remoteHost)
+                    .font(.system(size: 16, weight: .medium, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                HStack {
+                    Text("Port")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                    Spacer()
+                    TextField("5900", value: $remotePort, format: .number)
+                        .font(.system(size: 15, weight: .medium, design: .monospaced))
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                }
+
+                if let validation = remoteValidation {
+                    Text(validation)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Divider()
+
+                SecureField("VNC password", text: $remotePassword)
+                    .font(.system(size: 15, weight: .medium, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                Text("The password is kept in the iOS Keychain. Leave it empty for a server that needs none.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle(isOn: $viewOnly) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("View only")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        Text("Show the screen, forward nothing")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(Theme.mintDeep)
+
+                Text("Saving reconnects this machine with the new address.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .cardSurface()
+        }
+    }
+
+    private var remoteValidation: String? {
+        var configuration = RemoteConfiguration()
+        configuration.host = remoteHost
+        configuration.port = remotePort
+        return configuration.validationMessage
+    }
+
+    // MARK: - Engine
+
+    private var engineSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Engine")
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: machine.session.engineKind.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.mintDeep)
+                    Text(machine.session.engineName)
+                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+
+                if machine.spec.mode.runsLocally {
+                    Divider()
+
+                    Toggle(isOn: $wantsJIT) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Use the ARM64 translator")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            Text("JIT when the kernel allows executable pages")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(Theme.mintDeep)
+
+                    Text(JITSupport.lastDiagnosis?.sentence ?? "Executable memory has not been checked yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button("Check again") {
+                        machine.session.recheckJIT()
+                    }
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Text("A running machine picks the translator up between slices; turning it off needs a restart, which saving does.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(machine.session.engineNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(16)
+            .cardSurface()
+        }
+    }
+
+    // MARK: - Media
+
     private var mediaSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Media")
@@ -130,6 +306,7 @@ struct MachineSettingsView: View {
                     Text(machine.provenance)
                         .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
 
                 if machine.hasDisc {
@@ -144,9 +321,7 @@ struct MachineSettingsView: View {
                         }
                         Spacer()
                         Button("Detach", role: .destructive) {
-                            machine.session.stop()
-                            library.removeDisc(for: machine)
-                            mediaNote = "The disc was detached. Restart to boot again."
+                            detachDisc()
                         }
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                     }
@@ -156,33 +331,8 @@ struct MachineSettingsView: View {
                     Text(mediaNote)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            .padding(16)
-            .cardSurface()
-        }
-    }
-
-    private var engineSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Engine")
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: machine.session.engineKind.symbol)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.mintDeep)
-                    Text(machine.session.engineName)
-                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                    Spacer(minLength: 0)
-                }
-                Text(JITSupport.diagnosis.sentence)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Check again") {
-                    machine.session.recheckJIT()
-                }
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
             }
             .padding(16)
             .cardSurface()
@@ -219,13 +369,73 @@ struct MachineSettingsView: View {
         return "\(bytes / 1024) KB copied into this machine"
     }
 
+    /// Detaching the disc that is also the boot medium used to leave the
+    /// record pointing at nothing, so the next start halted with a message
+    /// about a disc that was no longer there.
+    private func detachDisc() {
+        machine.session.stop()
+        library.removeDisc(for: machine)
+        if machine.spec.bootSource == .disc {
+            machine.spec.bootSource = .demo
+            machine.spec.usesDemoFirmware = true
+            mediaNote = "The disc was detached. This machine now boots its bundled RV32IMA firmware."
+        } else {
+            mediaNote = "The disc was detached."
+        }
+        library.save()
+    }
+
+    private var canSave: Bool {
+        if machine.spec.mode == .teleoperate {
+            return remoteValidation == nil
+        }
+        return true
+    }
+
     private func save() {
+        guard canSave else { return }
+
+        let previousJIT = machine.spec.wantsJIT
+        let previousMemory = machine.spec.memoryMB
+        let previousRemote = machine.spec.remote
+        let previousPassword = RemoteCredentialStore.password(for: machine.id) ?? ""
+        let previousBootSource = machine.spec.bootSource
+
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         machine.name = trimmed.isEmpty ? machine.name : trimmed
         machine.spec.memoryMB = memoryMB
         machine.spec.speed = speed
         machine.session.speed = speed
+
+        if machine.spec.mode == .teleoperate {
+            var configuration = machine.spec.remote ?? RemoteConfiguration()
+            configuration.host = remoteHost
+            configuration.port = remotePort
+            configuration.viewOnly = viewOnly
+            configuration.normalize()
+            machine.spec.remote = configuration
+            machine.spec.wantsJIT = false
+
+            if remotePassword.isEmpty {
+                RemoteCredentialStore.removePassword(for: machine.id)
+            } else {
+                RemoteCredentialStore.setPassword(remotePassword, for: machine.id)
+            }
+        } else {
+            machine.spec.wantsJIT = wantsJIT
+        }
+
         library.save()
+
+        let changed = machine.spec.wantsJIT != previousJIT
+            || machine.spec.memoryMB != previousMemory
+            || machine.spec.remote != previousRemote
+            || remotePassword != previousPassword
+            || machine.spec.bootSource != previousBootSource
+
+        if changed, machine.session.state.isRunning || machine.session.state.isPaused {
+            machine.session.restart()
+        }
         dismiss()
     }
 }

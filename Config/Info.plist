@@ -20,6 +20,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>iVM connects to a VNC server on your network so Teleoperate can show and control that computer's screen.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

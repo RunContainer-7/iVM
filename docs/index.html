@@ -21,11 +21,10 @@
       <p class="eyebrow">iOS · Swift · RISC-V</p>
       <h1>A virtual machine for your phone, with its own CPU.</h1>
       <p class="lede">iVM is small on purpose. An RV32IMA processor written in Swift — multiply, traps,
-      a timer — a real terminal wired to a UART, modes that mean something, discs it can inspect and boot, and an ARM64 block translator that switches on when a sideload grants
-      executable memory. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
+      a timer — a real terminal wired to a UART, a five-page create flow, a VNC remote desktop for the PC an ISO cannot boot, discs it can inspect and boot, and an ARM64 block translator that switches on when a sideload grants executable memory. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
       <div class="hero-actions">
-        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.3.3/iVM-unsigned.ipa">
-          Download v0.3.3 <span class="sz">466 KB</span>
+        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.4.0/iVM-unsigned.ipa">
+          Download v0.4.0 <span class="sz">466 KB</span>
         </a>
         <a class="btn" href="install.html">How to install</a>
         <a class="btn" href="first-boot.html">First boot →</a>
@@ -53,12 +52,12 @@ HELLO, MACHINE
     </ul>
 
     <div class="cards">
-      <a class="card" href="first-boot.html"><span class="ico">01</span><h3>Create and boot</h3><p>Name it, give it RAM, press start. Thirty seconds to a prompt.</p></a>
+      <a class="card" href="first-boot.html"><span class="ico">01</span><h3>Create and boot</h3><p>Five pages: mode, system, medium, hardware, review. Thirty seconds to a prompt.</p></a>
       <a class="card" href="console.html"><span class="ico">02</span><h3>Use the console</h3><p>Scrollback, session states, and the keys a phone keyboard cannot type.</p></a>
       <a class="card" href="engines.html"><span class="ico">03</span><h3>Engines &amp; modes</h3><p>What emulation means here, and what virtualise, simulate and teleoperate would take.</p></a>
       <a class="card" href="limits.html"><span class="ico">04</span><h3>What it can't do</h3><p>No Linux guests, no ARM64 engine, no writable disk. The honest list, per subsystem.</p></a>
       <a class="card" href="changelog.html#v020"><span class="ico">05</span><h3>New in 0.2.0</h3><p>Modes, discs, traps and a timer.</p></a>
-      <a class="card" href="changelog.html#v033"><span class="ico">06</span><h3>New in 0.3.3</h3><p>A proper ISO boots: the full El Torito catalog, and an ELF kernel on the disc flattened before it runs.</p></a>
+      <a class="card" href="changelog.html#v040"><span class="ico">06</span><h3>New in 0.4.0</h3><p>A five-page create flow with Teleoperate in it: a real VNC remote desktop, for the Windows PC an ISO cannot boot.</p></a>
     </div>
 
     <h2 id="compared-to-utm">Compared to UTM</h2>
@@ -70,7 +69,7 @@ HELLO, MACHINE
 
     <div class="tablewrap">
       <table>
-        <thead><tr><th></th><th>iVM 0.3.3</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
+        <thead><tr><th></th><th>iVM 0.4.0</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
         <tbody>
           <tr><td>JIT</td><td><span class="part">ARM64 blocks, with get-task-allow</span></td><td class="no">no</td><td class="yes">yes</td></tr>
           <tr><td>Entitlements needed</td><td><span class="part">get-task-allow (sideload)</span></td><td class="yes">none</td><td class="part">dynamic-codesigning</td></tr>
@@ -78,6 +77,7 @@ HELLO, MACHINE
           <tr><td>Guests</td><td><span class="part">RV32IMA only</span></td><td>ARM64, x86-64, RISC-V</td><td>same, faster</td></tr>
           <tr><td>Discs</td><td><span class="part">read-only ISO / raw</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
           <tr><td>ISO boot</td><td><span class="part">RV32 El Torito</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
+          <tr><td>Remote desktop</td><td><span class="part">VNC client built in</span></td><td class="no">no</td><td class="no">no</td></tr>
           <tr><td>Networking</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
           <tr><td>Binary size</td><td>466 KB</td><td>~130 MB</td><td>~130 MB</td></tr>
         </tbody>
@@ -91,7 +91,7 @@ HELLO, MACHINE
     </div>
 
     <h2 id="status">Status</h2>
-    <p>Version 0.3.3, tagged and built by CI. Every release is produced by three green jobs:
+    <p>Version 0.4.0, tagged and built by CI. Every release is produced by three green jobs:
     a firmware self-test that boots the boot image on a reference CPU, a simulator run of the
     unit and UI tests, and an unsigned <code>iphoneos</code> build packaged into the IPA.</p>
     <div class="tablewrap">
@@ -101,15 +101,17 @@ HELLO, MACHINE
           <tr><td>RV32IMA CPU: M, CSRs, traps, timer</td><td class="yes">working</td></tr>
           <tr><td>Library, create, rename, delete</td><td class="yes">working</td></tr>
           <tr><td>Console, key bar, engine strip, session control</td><td class="yes">working</td></tr>
-          <tr><td>Modes: Emulate, Simulate</td><td class="yes">working</td></tr>
-          <tr><td>Virtualise, Teleoperate</td><td class="no">listed, disabled, explained</td></tr>
+          <tr><td>Five-page create flow</td><td class="yes">working</td></tr>
+          <tr><td>Modes: Emulate, Simulate, Teleoperate</td><td class="yes">working</td></tr>
+          <tr><td>Teleoperate remote desktop (VNC)</td><td class="yes">working</td></tr>
+          <tr><td>Virtualise</td><td class="no">listed, disabled, explained</td></tr>
           <tr><td><code>.bin</code> boot image, <code>.iso</code> / <code>.img</code> disc</td><td class="yes">working</td></tr>
           <tr><td>ISO files open from Files, with a boot-catalog inspection</td><td class="yes">working</td></tr>
           <tr><td>ARM64 block translator, interpreter fallback</td><td class="yes">working, when pages are granted</td></tr>
           <tr><td>Per-machine settings: RAM, speed, media</td><td class="yes">working</td></tr>
           
           <tr><td>ARM64 / x86-64 guests</td><td class="no">not implemented</td></tr>
-          <tr><td>Booting a disc, networking, snapshots</td><td class="no">not implemented</td></tr>
+          <tr><td>Networking, snapshots, writable disk</td><td class="no">not implemented</td></tr>
         </tbody>
       </table>
     </div>
@@ -122,7 +124,7 @@ HELLO, MACHINE
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.3 · MIT</span>
+  <span>iVM 0.4.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

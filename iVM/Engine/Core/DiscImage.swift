@@ -112,6 +112,112 @@ extension DiscInfo {
         return .unknown
     }
 
+    /// What kind of system the medium holds, as far as the files can say.
+    ///
+    /// El Torito has no architecture field beyond x86/PowerPC/Mac/UEFI, so this
+    /// is a judgement from the volume label, the files at the root and one
+    /// level down, and the boot entry that would actually run. It exists so a
+    /// Windows installer can be told the truth before the user waits for a
+    /// boot that cannot happen.
+    enum GuestMedia: Equatable {
+        case riscv32
+        case windows
+        case linux
+        case pc
+        case unknown
+
+        var title: String {
+            switch self {
+            case .riscv32: return "RISC-V"
+            case .windows: return "Windows · x86-64"
+            case .linux: return "Desktop Linux"
+            case .pc: return "PC/EFI"
+            case .unknown: return "Unknown"
+            }
+        }
+    }
+
+    var guestMedia: GuestMedia {
+        // A real RV32 ELF boot image outranks every filename: grub-mkrescue and
+        // friends add an EFI directory to any disc, including a RISC-V one.
+        if bootImageKind == .elf32RISCVCandidate { return .riscv32 }
+
+        let paths = files.map { $0.path.lowercased() }
+        let label = volumeLabel.lowercased()
+        let text = ([label] + paths).joined(separator: " ")
+
+        if text.contains("riscv") || text.contains("rv32") || text.contains("rv64") {
+            return .riscv32
+        }
+        if let section = preferredBootEntry?.section?.lowercased(),
+           section.contains("risc") || section.contains("rv32") || section.contains("rv64") {
+            return .riscv32
+        }
+
+        // Windows install media. install.wim and bootmgr are on every one of
+        // them; the volume label catches the builds that put them deeper.
+        let windowsMarkers = [
+            "sources/install.wim", "sources/install.esd", "sources/boot.wim",
+            "bootmgr", "sources/setup.exe", "efi/microsoft/", "support/logging/",
+        ]
+        if windowsMarkers.contains(where: { text.contains($0) })
+            || label.hasPrefix("cccoma")
+            || label.hasPrefix("win")
+            || label.contains("x64fre")
+            || label.hasPrefix("esd-") {
+            return .windows
+        }
+
+        let linuxMarkers = [
+            "casper/", "isolinux/", "live/", "images/pxeboot/", "boot/grub/",
+            "arch/", "pool/main/", "md5sum.txt", ".disk/", "vmlinuz", "initrd",
+        ]
+        if linuxMarkers.contains(where: { text.contains($0) })
+            || ["ubuntu", "debian", "fedora", "linux", "mint", "kali", "opensuse", "centos", "alma", "rocky", "manjaro"].contains(where: { label.contains($0) }) {
+            return .linux
+        }
+
+        if preferredBootEntry?.platform == "UEFI"
+            || bootEntries.contains(where: { $0.platform == "UEFI" })
+            || paths.contains(where: { $0.hasSuffix(".efi") }) {
+            return .pc
+        }
+        if let platform = preferredBootEntry?.platform, platform != "x86" {
+            return .pc
+        }
+        return .unknown
+    }
+
+    /// True when the medium is for a CPU this engine is not.
+    var isForeignToThisEngine: Bool {
+        switch guestMedia {
+        case .windows, .linux, .pc: return true
+        case .riscv32, .unknown: return false
+        }
+    }
+
+    /// The sentence that has to be true whether it is convenient or not.
+    var compatibilityNote: String {
+        guard bootable else {
+            return "No El Torito boot catalog. The guest can read the sectors, but the disc cannot boot."
+        }
+        guard canBootEngine else {
+            return "The boot entry points outside the disc, or its ELF is truncated, so the image cannot be loaded."
+        }
+        switch guestMedia {
+        case .riscv32:
+            return "RISC-V boot image. iVM loads it at 0x8000_0000 and runs it."
+        case .windows:
+            return "Windows install media: x86-64/UEFI code. This engine is RV32IMA, so Windows cannot boot here — the disc can be read, but the CPU it needs is not the CPU this app has. UTM boots Windows only because it bundles QEMU's x86-64 emulator and UEFI firmware. To drive a real Windows PC, use Teleoperate."
+        case .linux:
+            return "Desktop Linux media, built for a PC (usually x86-64). It needs that CPU's engine; iVM's is RISC-V, so it cannot boot here."
+        case .pc:
+            return "PC/EFI boot image. Its code is not RISC-V, so it will load and stop."
+        case .unknown:
+            return "El Torito cannot name the architecture, so iVM tries it and stops a boot that prints nothing after 30 seconds."
+        }
+    }
+
     /// The one sentence the create sheet shows under the disc.
     var bootNote: String {
         guard bootable else {
@@ -127,7 +233,7 @@ extension DiscInfo {
             }
             return "Looks like RISC-V media. iVM will try it; this engine is RV32IMA, so a 64-bit kernel still will not run."
         case .pc:
-            return "PC/EFI boot medium (isolinux, GRUB or UEFI). iVM will still load the catalog's boot image and run it as RISC-V; x86 or ARM code will almost certainly stop, and a boot that prints nothing is stopped after 30 seconds."
+            return "PC/EFI boot medium (isolinux, GRUB or UEFI). iVM will still load the catalog's boot image, but x86 or ARM code cannot execute on an RV32 CPU, so it will stop. A boot that prints nothing is stopped after 30 seconds."
         case .unknown:
             return "El Torito cannot name a RISC-V image, so iVM tries it and stops a boot that prints nothing after 30 seconds."
         }

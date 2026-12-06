@@ -1,10 +1,11 @@
 import XCTest
 
-/// Drives the real app in a simulator: create a machine, open its console,
-/// wait for the firmware banner, type, and expect the echo back in upper case.
+/// Drives the real app in a simulator: walk the five-page create flow, open the
+/// console, wait for the firmware banner, type, and expect the echo back in
+/// upper case.
 ///
 /// This is the only test that exercises every layer at once — SwiftUI, the
-/// library store, the session thread and the CPU.
+/// wizard, the library store, the session thread and the CPU.
 final class LibrarySmokeTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -14,13 +15,34 @@ final class LibrarySmokeTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        // 1. Create a machine.
+        // 1. Create a machine through the five pages.
         let newMachine = app.buttons["New machine"]
         XCTAssertTrue(newMachine.waitForExistence(timeout: 10), "the + button never appeared")
         newMachine.tap()
 
+        XCTAssertTrue(
+            app.staticTexts["Step 1 of 5"].waitForExistence(timeout: 10),
+            "the flow did not start on page 1 of 5"
+        )
+
+        // Page 1: mode. Emulate is the default.
+        advance(app)
+
+        // Page 2: system. A custom program needs no file picker.
+        let custom = app.buttons["A custom OS or program"]
+        XCTAssertTrue(custom.waitForExistence(timeout: 5), "the system page is missing its choices")
+        custom.tap()
+        advance(app)
+
+        // Page 3: media. The bundled firmware is selected, so continue.
+        advance(app)
+
+        // Page 4: hardware.
+        advance(app)
+
+        // Page 5: review.
         let nameField = app.textFields.firstMatch
-        XCTAssertTrue(nameField.waitForExistence(timeout: 10), "the name field never appeared")
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5), "the name field never appeared")
         nameField.tap()
         nameField.typeText("Smoke Test")
 
@@ -28,7 +50,7 @@ final class LibrarySmokeTests: XCTestCase {
 
         // 2. It shows up in the library.
         let card = app.staticTexts["Smoke Test"]
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "the machine card never appeared")
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "the machine card never appeared")
         attach("library")
 
         // 3. Open the console; the firmware boots on its own.
@@ -38,17 +60,18 @@ final class LibrarySmokeTests: XCTestCase {
             NSPredicate(format: "label CONTAINS %@", "iVM core")
         ).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 30), "the firmware never printed its banner")
-        XCTAssertFalse(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "JIT capable")).firstMatch.exists,
-            "the engine strip must say whether code is translated, not that it could be"
-        )
 
         // The strip must name what is actually running the guest: either the
         // ARM64 translator or the interpreter, never a vague "JIT capable".
-        let engine = app.staticTexts.containing(
-            NSPredicate(format: "label BEGINSWITH %@", "Emulate ·")
+        let engine = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Engine: ")
         ).firstMatch
         XCTAssertTrue(engine.waitForExistence(timeout: 5), "the console never showed its engine")
+        XCTAssertFalse(engine.label.contains("JIT capable"), "the strip must state what is running")
+        XCTAssertTrue(
+            engine.label.contains("Interpreter") || engine.label.contains("JIT"),
+            "unexpected engine label: \(engine.label)"
+        )
         attach("console")
 
         // 4. Type, and expect the echo back in upper case.
@@ -59,6 +82,39 @@ final class LibrarySmokeTests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(echo.waitForExistence(timeout: 30), "typed input never came back")
         attach("echo")
+    }
+
+    /// The mode page is the app's honest answer to "why can't it be fast?".
+    /// Virtualise has to be visible, disabled and explained; Teleoperate has
+    /// to be usable now that it is a real remote desktop.
+    func testModePageShowsTheFourModes() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let newMachine = app.buttons["New machine"]
+        XCTAssertTrue(newMachine.waitForExistence(timeout: 10))
+        newMachine.tap()
+
+        let virtualise = app.buttons["Virtualise"]
+        XCTAssertTrue(virtualise.waitForExistence(timeout: 10), "Virtualise is missing from the mode list")
+        XCTAssertFalse(virtualise.isEnabled, "Virtualise must not be selectable on iOS")
+
+        let emulate = app.buttons["Emulate"]
+        XCTAssertTrue(emulate.isEnabled)
+        XCTAssertTrue(app.buttons["Simulate"].isEnabled, "Simulate is implemented and must be selectable")
+        XCTAssertTrue(app.buttons["Teleoperate"].isEnabled, "Teleoperate is a working remote desktop now")
+
+        app.buttons["Teleoperate"].tap()
+        advance(app)
+
+        XCTAssertTrue(
+            app.staticTexts["Step 2 of 5"].waitForExistence(timeout: 5),
+            "Teleoperate did not advance to its host page"
+        )
+        XCTAssertTrue(app.staticTexts["Host"].waitForExistence(timeout: 5))
+        attach("teleoperate-host")
+
+        app.buttons["Cancel"].tap()
     }
 
     /// The document route, driven through the same queue the scene uses. A UI
@@ -105,35 +161,10 @@ final class LibrarySmokeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["iVM"].waitForExistence(timeout: 5), "About did not dismiss")
     }
 
-    /// The mode picker is the app's honest answer to "why can't it do what UTM
-    /// does". The unavailable rows have to be visible and genuinely disabled.
-    func testModePickerShowsDisabledModes() {
-        let app = XCUIApplication()
-        app.launch()
-
-        let newMachine = app.buttons["New machine"]
-        XCTAssertTrue(newMachine.waitForExistence(timeout: 10))
-        newMachine.tap()
-
-        let virtualise = app.buttons.containing(
-            NSPredicate(format: "label BEGINSWITH %@", "Virtualise")
-        ).firstMatch
-        XCTAssertTrue(virtualise.waitForExistence(timeout: 10), "Virtualise is missing from the mode list")
-        XCTAssertFalse(virtualise.isEnabled, "Virtualise must not be selectable on iOS")
-
-        let teleoperate = app.buttons.containing(
-            NSPredicate(format: "label BEGINSWITH %@", "Teleoperate")
-        ).firstMatch
-        XCTAssertTrue(teleoperate.exists, "Teleoperate is missing from the mode list")
-        XCTAssertFalse(teleoperate.isEnabled)
-
-        let simulate = app.buttons.containing(
-            NSPredicate(format: "label BEGINSWITH %@", "Simulate")
-        ).firstMatch
-        XCTAssertTrue(simulate.isEnabled, "Simulate is implemented and must be selectable")
-
-        attach("modes")
-        app.buttons["Cancel"].tap()
+    private func advance(_ app: XCUIApplication) {
+        let button = app.buttons["Continue"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "the Continue button is missing")
+        button.tap()
     }
 
     private func attach(_ name: String) {

@@ -33,11 +33,38 @@
     var architecture: Architecture  <span class="cmt">// .riscv32, .arm64, .x86_64</span>
     var memoryMB: Int               <span class="cmt">// 32…512, step 32</span>
     var usesDemoFirmware: Bool      <span class="cmt">// iVM's image, or yours</span>
+    var mode: MachineMode           <span class="cmt">// emulate, simulate, teleoperate</span>
+    var bootSource: BootSource      <span class="cmt">// demo, image, disc</span>
+    var wantsJIT: Bool              <span class="cmt">// may translate when the kernel allows it</span>
+    var remote: RemoteConfiguration? <span class="cmt">// Teleoperate only; never a password</span>
 }</code></pre>
 
     <p>The architecture field already has three cases because the UI should not have to be rebuilt when a
     second engine lands. Only <code>.riscv32</code> has an engine behind it today; the other two refuse to start
     with an explanation rather than pretending.</p>
+
+    <h2 id="create">The create flow is five pages</h2>
+    <p>Pressing + is not a form with everything on it. It is five pages, and each one asks a single question.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Page</th><th>Local machine</th><th>Teleoperate</th></tr></thead>
+        <tbody>
+          <tr><td>1 · Mode</td><td colspan="2">Virtualise, Emulate, Simulate or Teleoperate. Always first.</td></tr>
+          <tr><td>2 · System</td><td>An existing OS, or a custom OS/program</td><td>The other computer's address</td></tr>
+          <tr><td>3 · Medium</td><td>The disc, an imported program, or the bundled firmware</td><td>The password, view-only, a test connection</td></tr>
+          <tr><td>4 · Hardware</td><td>RAM, speed, the ARM64 translator</td><td>Fit or actual size</td></tr>
+          <tr><td>5 · Review</td><td>Name, summary, and anything that must be said out loud</td><td>Same</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The pages change with the mode; the count does not. Continue is disabled with the reason attached when a
+    page has nothing to continue with — no disc, no loadable boot entry, no host. An ISO opened from Files
+    skips to page 3 with the disc already read, and a disc whose boot image is an ELF32 RISC-V kernel is
+    identified before it runs.</p>
+    <p>Media for another CPU is named on page 3. Windows installers and desktop-Linux images are x86-64 or ARM64;
+    this engine is RV32IMA, so they cannot boot here, and the page says why instead of letting you wait for a
+    boot that cannot happen. UTM boots those because it bundles QEMU and UEFI; the honest alternative here is
+    Teleoperate.</p>
 
     <h2 id="storage">Where it lives on disk</h2>
     <p>Inside the app's Documents folder, which the app exposes to the Files app:</p>
@@ -75,6 +102,20 @@
       <p>The layout exists so a future engine can drop a disk image, UEFI variables or a saved state beside
       <code>boot.bin</code> without a migration step. Nothing writes those files yet.</p>
     </div>
+
+    <h2 id="teleoperate">Teleoperate machines</h2>
+    <p>A Teleoperate machine has no boot image, no RAM image and no local CPU. It is an RFB (VNC) client: the
+    other computer sends its screen, iVM draws it, and pointer, drag, scroll, keys and modifiers go back over
+    the same socket. Versions 3.3, 3.7 and 3.8 are implemented, with None and VNC authentication (DES
+    challenge-response), and Raw, CopyRect, RRE and Hextile decoding. The desktop-size extension is honoured, so
+    a server that changes resolution resizes the screen.</p>
+    <p>The server has to offer plain RFB. Apple Remote Management, VeNCrypt, TLS and SASL are named in the error
+    rather than left to time out. On macOS, turn on Screen Sharing; on Windows or Linux, run TightVNC, RealVNC,
+    TigerVNC or x11vnc. The two machines must reach each other, and iOS must be allowed Local Network access.</p>
+    <p>The password is not part of <code>MachineSpec</code>. It is a Keychain item keyed by the machine's UUID,
+    so <code>library.json</code> — visible in Files — never contains a credential. Deleting the machine deletes
+    the item. In the console, the key bar sends escape, tab, arrows and modifiers, the iOS keyboard types into
+    the remote machine, and view-only hides all of it.</p>
 
     <h2 id="boot-image">Boot images</h2>
     <p>Import any RISC-V program. A flat <code>.bin</code> is copied in as-is; an ELF32 RISC-V executable is
@@ -251,7 +292,7 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.3 · MIT</span>
+  <span>iVM 0.4.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

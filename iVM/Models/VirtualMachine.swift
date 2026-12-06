@@ -18,7 +18,8 @@ final class VirtualMachine: ObservableObject, Identifiable {
         MachineSession(
             specProvider: { [weak self] in self?.spec ?? MachineSpec() },
             bootImage: { [weak self] in self?.loadBootImage() },
-            disc: { [weak self] in self?.loadDisc() }
+            disc: { [weak self] in self?.loadDisc() },
+            remoteProvider: { [weak self] in self?.remoteTarget() }
         )
     }()
 
@@ -51,6 +52,8 @@ final class VirtualMachine: ObservableObject, Identifiable {
     }
 
     func loadBootImage() -> [UInt8]? {
+        // Teleoperate has no local medium at all: the other computer boots.
+        if spec.mode == .teleoperate { return nil }
         // Simulate mode runs a program, never firmware: there is no machine to
         // boot. Whatever was imported is the program.
         if spec.mode == .simulate {
@@ -74,8 +77,21 @@ final class VirtualMachine: ObservableObject, Identifiable {
         return try? DiscImage(url: discURL)
     }
 
+    /// The address and password a Teleoperate session needs. The password is
+    /// read from the Keychain here, never from the machine record.
+    func remoteTarget() -> RemoteTarget? {
+        guard let configuration = spec.remote else { return nil }
+        return RemoteTarget(
+            configuration: configuration,
+            password: RemoteCredentialStore.password(for: id) ?? ""
+        )
+    }
+
     /// A short label for the card: what this thing actually boots.
     var provenance: String {
+        if spec.mode == .teleoperate {
+            return "remote desktop · \(spec.remote?.displayName ?? "no address")"
+        }
         switch spec.bootSource {
         case .demo:
             return "demo firmware"

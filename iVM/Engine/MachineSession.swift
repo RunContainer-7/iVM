@@ -43,6 +43,7 @@ final class MachineSession: ObservableObject {
         case jit
         case interpreter(jitCapable: Bool)
         case simulate
+        case remote(String)
         case unavailable
 
         var label: String {
@@ -53,6 +54,8 @@ final class MachineSession: ObservableObject {
                 return capable ? "Emulate · Interpreter · JIT available" : "Emulate · Interpreter (no JIT)"
             case .simulate:
                 return "Simulate · syscalls"
+            case .remote(let name):
+                return "Teleoperate · RFB · \(name)"
             case .unavailable:
                 return "Unavailable"
             }
@@ -63,6 +66,7 @@ final class MachineSession: ObservableObject {
             case .simulate: return "arrow.triangle.2.circlepath"
             case .jit: return "bolt.fill"
             case .interpreter: return "cpu"
+            case .remote: return "display"
             case .unavailable: return "nosign"
             }
         }
@@ -94,6 +98,11 @@ final class MachineSession: ObservableObject {
     private var spec: MachineSpec { specProvider() }
     private let bootImage: () -> [UInt8]?
     private let disc: () -> DiscImage?
+    private let remoteProvider: (() -> RemoteTarget?)?
+    /// The remote desktop a Teleoperate machine runs. Always present so the UI
+    /// has one stable object to observe; it only connects in that mode.
+    let remote = RemoteSession()
+    private var remoteCancellable: AnyCancellable?
     private var machine: RV32Machine?
     private var worker: Thread?
     /// How long a disc boot may stay silent before the session stops it. El
@@ -106,6 +115,9 @@ final class MachineSession: ObservableObject {
     private var typed: [UInt8] = []
     /// Invalidates a pending restart when the user stops the machine.
     private var restartToken = 0
+    /// Set when the user enables JIT while the machine is running. The worker
+    /// installs the translator between slices; no restart is needed.
+    private var jitRequested = false
 
     convenience init(spec: MachineSpec,
                      bootImage: @escaping () -> [UInt8]?,
@@ -117,10 +129,12 @@ final class MachineSession: ObservableObject {
     init(specProvider: @escaping () -> MachineSpec,
          bootImage: @escaping () -> [UInt8]?,
          disc: @escaping () -> DiscImage? = { nil },
+         remoteProvider: (() -> RemoteTarget?)? = nil,
          quietLimit: TimeInterval = 30) {
         self.specProvider = specProvider
         self.bootImage = bootImage
         self.disc = disc
+        self.remoteProvider = remoteProvider
         self.quietLimit = quietLimit
         let initial = specProvider()
         self.speedValue = initial.speed
@@ -132,23 +146,62 @@ final class MachineSession: ObservableObject {
         case .emulate:
             engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
             engineNote = JITSupport.engineDetail
-        case .virtualise, .teleoperate:
+        case .teleoperate:
+            engineKind = .remote(initial.remote?.displayName ?? "no address")
+            engineNote = "iVM is an RFB (VNC) client. The other computer renders its own screen and sends it here; pointer, scroll and keyboard are forwarded. No code is emulated on this phone."
+        case .virtualise:
             engineKind = .unavailable
             engineNote = initial.mode.unavailableReason ?? "This mode is not available."
         }
+
+        // The console and the library card read `state`, whichever engine is
+        // behind it: mirror the remote session's state into the same place.
+        remoteCancellable = remote.$state
+            .receive(on: RunLoop.main)
+            .sink { [weak self] state in
+                self?.mirrorRemote(state)
+            }
     }
 
-    /// Re-asks the kernel after the user enables JIT in StikDebug. A running
-    /// machine keeps the engine it started with; restart it to pick up JIT.
+    /// Re-asks the kernel after the user enables JIT in StikDebug.
+    ///
+    /// If the answer changed while a machine is running, the worker installs
+    /// the translator between slices — the whole point of enabling JIT is not
+    /// having to throw away the running guest to use it.
     func recheckJIT() {
         JITSupport.refresh()
-        guard spec.mode == .emulate || spec.mode == .simulate else { return }
+        guard spec.mode.runsLocally else { return }
         if machine?.jitActive == true, machine?.jitHasRun == true {
             engineKind = .jit
         } else {
             engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
         }
-        engineNote = JITSupport.engineDetail
+
+        if JITSupport.canCreateExecutableMemory, worker != nil, spec.wantsJIT, machine?.jitActive != true {
+            lock.lock()
+            jitRequested = true
+            lock.unlock()
+            engineNote = "Executable pages are available. This machine switches to the ARM64 translator on its next slice."
+        } else {
+            engineNote = JITSupport.engineDetail
+        }
+    }
+
+    /// Keeps one `state` for two very different engines.
+    private func mirrorRemote(_ state: RemoteSession.State) {
+        guard spec.mode == .teleoperate else { return }
+        switch state {
+        case .idle:
+            // Also covers leaving a failed connection: the next visit must be
+            // able to start again, not inherit a halt from the last attempt.
+            if self.state != .stopped {
+                self.state = .stopped
+            }
+        case .connecting, .authenticating, .connected:
+            self.state = .running
+        case .failed(let message):
+            self.state = .halted(message)
+        }
     }
 
     deinit {
@@ -163,6 +216,11 @@ final class MachineSession: ObservableObject {
 
     func start() {
         restartToken += 1
+
+        if spec.mode == .teleoperate {
+            startRemote()
+            return
+        }
         guard worker == nil else { return }
 
         guard spec.mode.isSupported else {
@@ -216,7 +274,12 @@ final class MachineSession: ObservableObject {
             return
         }
 
-        let machine = RV32Machine(image: image, memoryBytes: spec.memoryBytes, disc: discImage)
+        let machine = RV32Machine(
+            image: image,
+            memoryBytes: spec.memoryBytes,
+            disc: discImage,
+            enableJIT: spec.wantsJIT
+        )
         machine.simulateSyscalls = spec.mode == .simulate
         self.machine = machine
         if spec.mode == .simulate {
@@ -255,6 +318,22 @@ final class MachineSession: ObservableObject {
         thread.start()
     }
 
+    private func startRemote() {
+        guard let target = remoteProvider?() else {
+            state = .halted("This remote desktop has no address. Add one in Settings.")
+            return
+        }
+        let configuration = target.configuration.normalized
+        guard configuration.isValid else {
+            state = .halted(configuration.validationMessage ?? "The remote address is not valid.")
+            return
+        }
+        engineKind = .remote(configuration.displayName)
+        engineNote = "iVM is an RFB (VNC) client. The other computer renders its own screen and sends it here; pointer, scroll and keyboard are forwarded. No code is emulated on this phone."
+        state = .running
+        remote.connect(RemoteTarget(configuration: configuration, password: target.password))
+    }
+
     /// Why the machine could not power on, in the terms the create sheet used.
     private func missingBootReason(_ disc: DiscImage?) -> String {
         if spec.mode == .simulate {
@@ -270,7 +349,9 @@ final class MachineSession: ObservableObject {
     }
 
     func pause() {
-        guard state.isRunning else { return }
+        // A remote desktop belongs to the other computer: pausing the phone
+        // would only stop the picture, not the machine. Say so by refusing.
+        guard spec.mode.runsLocally, state.isRunning else { return }
         lock.lock()
         pauseRequested = true
         lock.unlock()
@@ -278,7 +359,7 @@ final class MachineSession: ObservableObject {
     }
 
     func resume() {
-        guard state.isPaused else { return }
+        guard spec.mode.runsLocally, state.isPaused else { return }
         lock.lock()
         pauseRequested = false
         lock.unlock()
@@ -288,6 +369,11 @@ final class MachineSession: ObservableObject {
     func stop() {
         // A Stop is also a veto on any restart that is waiting for the worker.
         restartToken += 1
+        if spec.mode == .teleoperate {
+            remote.disconnect()
+            state = .stopped
+            return
+        }
         lock.lock()
         stopRequested = true
         lock.unlock()
@@ -364,7 +450,8 @@ final class MachineSession: ObservableObject {
 
     // MARK: - Worker
 
-    private func run(_ machine: RV32Machine, discBoot: Bool, startedWithJIT: Bool) {
+    private func run(_ machine: RV32Machine, discBoot: Bool, startedWithJIT jitAtStart: Bool) {
+        var startedWithJIT = jitAtStart
         var reason: String?
         var printed = false
         var lastOutput = Date()
@@ -375,6 +462,8 @@ final class MachineSession: ObservableObject {
             lock.lock()
             let shouldStop = stopRequested
             let shouldPause = pauseRequested
+            let enableJIT = jitRequested
+            jitRequested = false
             let incoming = typed
             typed.removeAll(keepingCapacity: true)
             lock.unlock()
@@ -382,6 +471,16 @@ final class MachineSession: ObservableObject {
             if shouldStop {
                 reason = nil
                 break
+            }
+
+            // Enabling JIT while the machine runs installs the translator
+            // here, between slices, where the registers and RAM are idle.
+            if enableJIT, spec.wantsJIT, !machine.jitActive {
+                machine.installJIT()
+                if machine.jitActive {
+                    startedWithJIT = true
+                    reportedJITFailure = false
+                }
             }
             if shouldPause {
                 // Paused time is not silence: the guest is not running.

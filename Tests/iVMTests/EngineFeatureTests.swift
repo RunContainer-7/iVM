@@ -286,11 +286,36 @@ final class EngineFeatureTests: XCTestCase {
     func testModeAvailabilityIsHonest() {
         XCTAssertFalse(MachineMode.virtualise.isSupported, "iOS has no hypervisor to drive")
         XCTAssertNotNil(MachineMode.virtualise.unavailableReason)
-        XCTAssertFalse(MachineMode.teleoperate.isSupported)
-        XCTAssertNotNil(MachineMode.teleoperate.unavailableReason)
+        XCTAssertTrue(MachineMode.teleoperate.isSupported, "Teleoperate is a working RFB client")
+        XCTAssertNil(MachineMode.teleoperate.unavailableReason)
         XCTAssertTrue(MachineMode.emulate.isSupported)
         XCTAssertTrue(MachineMode.simulate.isSupported)
         XCTAssertNil(MachineMode.emulate.unavailableReason)
+        XCTAssertTrue(MachineMode.emulate.runsLocally)
+        XCTAssertTrue(MachineMode.simulate.runsLocally)
+        XCTAssertFalse(MachineMode.teleoperate.runsLocally, "no code runs on this phone")
+    }
+
+    func testLegacyRecordsDefaultToJITAndNoRemote() throws {
+        let legacy = Data(#"{"memoryMB":64,"usesDemoFirmware":true}"#.utf8)
+        let spec = try JSONDecoder().decode(MachineSpec.self, from: legacy)
+        XCTAssertTrue(spec.wantsJIT, "0.3.x machines translated when the kernel allowed it")
+        XCTAssertNil(spec.remote)
+    }
+
+    func testRemoteSpecificationRoundTrips() throws {
+        var spec = MachineSpec()
+        spec.mode = .teleoperate
+        spec.remote = RemoteConfiguration(host: "desk.lan", port: 5902, viewOnly: true, scaling: .actual)
+        spec.wantsJIT = false
+
+        let restored = try JSONDecoder().decode(MachineSpec.self, from: JSONEncoder().encode(spec))
+        XCTAssertEqual(restored.mode, .teleoperate)
+        XCTAssertEqual(restored.remote?.host, "desk.lan")
+        XCTAssertEqual(restored.remote?.port, 5902)
+        XCTAssertEqual(restored.remote?.viewOnly, true)
+        XCTAssertEqual(restored.remote?.scaling, .actual)
+        XCTAssertFalse(restored.wantsJIT)
     }
 
     /// The loader is the seam between the record and the session: if it picks

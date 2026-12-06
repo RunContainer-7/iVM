@@ -98,6 +98,17 @@ final class RV32Machine {
     /// this before it says JIT: a mapping is not the same as execution.
     private(set) var jitHasRun = false
 
+    /// Installs the translator on a machine that started without one.
+    ///
+    /// The session calls this on its own worker thread between slices, which
+    /// is the only moment the registers and RAM are not being read by the CPU
+    /// loop. Enabling JIT in StikDebug therefore upgrades a running machine
+    /// instead of demanding a restart.
+    func installJIT() {
+        guard jitEngine == nil else { return }
+        jitEngine = JITEngine()
+    }
+
     var discInfo: DiscInfo? { disc?.info }
 
     // MARK: - Console plumbing

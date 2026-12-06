@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What it can't do · iVM docs</title>
-<meta name="description" content="The honest capability matrix for iVM 0.3.3: ISA coverage, the ARM64 translator, missing devices, no Linux guests, no snapshots, no ARM64 engine.">
+<meta name="description" content="The honest capability matrix for iVM 0.4.0: ISA coverage, the ARM64 translator, missing devices, no Linux guests, no snapshots, no ARM64 engine.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -43,11 +43,14 @@
           <tr><td>Framebuffer / GPU</td><td class="no">no</td><td>Text console only</td></tr>
           <tr><td>Attach and read an ISO</td><td class="yes">yes</td><td>Parsed, mounted read-only, readable by the guest</td></tr>
           <tr><td>Boot an ISO</td><td class="part">RV32 only</td><td>An El Torito image built for RV32IMA boots — flat code, or the ELF32 kernel itself, flattened at boot. A loadable PC/EFI ISO is attempted too, warns, and stops if it prints nothing; it still needs an engine for its architecture and firmware — see <a href="engines.html#iso">ISO boot</a></td></tr>
-          <tr><td>Linux / Windows guests</td><td class="no">no</td><td>Needs everything above</td></tr>
+          <tr><td>Linux / Windows guests</td><td class="no">no</td><td>Their installers are x86-64/ARM64; this engine is RV32IMA. The media page identifies the installer and says so; <a href="engines.html#teleoperate">Teleoperate</a> drives a real PC instead</td></tr>
           <tr><td>ARM64 / x86-64 guests</td><td class="no">no</td><td>The engine slot exists; the engine does not</td></tr>
           <tr><td>Snapshots / save state</td><td class="no">no</td><td>RAM lives only in the running process</td></tr>
           <tr><td>Multiple vCPUs</td><td class="no">no</td><td>One thread, one core, by design</td></tr>
-          <tr><td>Mode picker</td><td class="yes">yes</td><td>Emulate and Simulate work; the other two explain why not</td></tr>
+          <tr><td>Five-page create flow</td><td class="yes">yes</td><td>Mode, System, Media, Hardware, Review — the same five pages for every mode</td></tr>
+          <tr><td>Mode picker</td><td class="yes">yes</td><td>Emulate, Simulate and Teleoperate work; Virtualise explains why not</td></tr>
+          <tr><td>Teleoperate (VNC)</td><td class="yes">yes</td><td>RFB 3.3 / 3.7 / 3.8; None and VNC authentication; Raw, CopyRect, RRE, Hextile; pointer, keys, scroll</td></tr>
+          <tr><td>VNC over TLS, VeNCrypt, ARD</td><td class="no">no</td><td>Plain RFB only; the server's security type is named in the error</td></tr>
           <tr><td>ARM64 block translator</td><td class="yes">yes, when pages are granted</td><td>RV32IMA blocks compiled to ARM64; interpreter handles CSRs, syscalls, atomics and MMIO</td></tr>
           <tr><td>JIT without get-task-allow</td><td class="no">no</td><td>iOS refuses executable pages; the interpreter runs and says so</td></tr>
           <tr><td>Clipboard bridge</td><td class="no">no</td><td>Bytes go to the UART, not the pasteboard</td></tr>
@@ -103,7 +106,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.3 · MIT</span>
+  <span>iVM 0.4.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

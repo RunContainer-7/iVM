@@ -30,7 +30,7 @@ iVM takes the honest interpreter route from the start and owns it:
 
 | | iVM (now) | iVM (next) |
 |---|---|---|
-| Engine | RV32IMA interpreter plus an ARM64 block translator | + QEMU for ARM64 / x86-64 |
+| Engine | RV32IMA interpreter, ARM64 block translator and an RFB client | + QEMU for ARM64 / x86-64 |
 | Entitlements | `get-task-allow` (sideload) | same |
 | JIT | real when the kernel allows pages; interpreter otherwise | same |
 | Install | any certificate, re-signing safe | same |
@@ -38,21 +38,33 @@ iVM takes the honest interpreter route from the start and owns it:
 ## What it does today
 
 - **Library** — create, rename, delete machines; each keeps its own colour and folder.
-- **Modes** — pick before configuring. **Emulate** is a whole modelled machine; **Simulate**
-  runs one program with its `ecall` handled in-app (write, exit) and no firmware at all.
-  **Virtualise** (no hypervisor API on iOS) and **Teleoperate** (no remote transport yet)
-  are listed, disabled, with the reason attached.
+- **Five-page create flow** — mode, system, medium, hardware, review. The mode page is always
+  first, so Virtualise / Emulate / Simulate / Teleoperate is a real choice; the pages after it
+  change with the mode. Continue is disabled with the reason attached when a page has nothing
+  to continue with.
+- **Modes** — **Emulate** is a whole modelled machine; **Simulate** runs one program with its
+  `ecall` handled in-app (write, exit) and no firmware at all; **Teleoperate** is a real VNC
+  remote desktop. **Virtualise** (no hypervisor API on iOS) is listed, disabled, with the reason
+  attached.
+- **Teleoperate** — an RFB (VNC) client written here: 3.3 / 3.7 / 3.8, None and VNC
+  authentication (DES), Raw / CopyRect / RRE / Hextile, the desktop-size extension, and
+  pointer, drag, scroll, keys, modifiers and Unicode text sent back. Passwords live in the
+  Keychain, never in `library.json`. The server must offer plain RFB (not TLS, VeNCrypt or
+  Apple Remote Management).
 - **CPU** — RV32IMA: the base set plus multiply/divide, machine-mode CSRs, traps and a
   machine timer that can interrupt a guest.
 - **Your own kernel** — a flat `.bin` or an ELF32 RISC-V executable linked at `0x8000_0000`, imported directly.
 - **Discs** — open a `.iso` or `.img` from Files and iVM inspects it before it runs: volume label, file count, El Torito entry and a verdict on whether this engine can boot it. Attached read-only. ISO 9660 volumes and El Torito boot
   catalogs are parsed on the host; the guest reads sectors through a 2 KB window at
   `0x1000_2000`. A disc can be the boot medium: with no `.bin`, its El Torito image is
-  loaded at `0x8000_0000` and run, so a disc built for RV32IMA boots. A desktop ISO's
-  x86/UEFI image is loaded too and runs as whatever those bytes decode to.
+  loaded at `0x8000_0000` and run, so a disc built for RV32IMA boots. Windows and desktop-Linux
+  media are identified by label and files (`install.wim`, `bootmgr`, `casper/`, `isolinux/`)
+  and told the truth: x86-64 cannot run on RV32IMA. UTM boots those because it bundles QEMU
+  and UEFI; iVM's honest alternative is Teleoperate.
 - **JIT** — RV32IMA basic blocks compiled to ARM64 and executed from executable memory, with
-  the interpreter as the fallback and the oracle. Needs `get-task-allow` plus StikDebug; the
-  engine strip always says which one actually ran.
+  the interpreter as the fallback and the oracle. Needs `get-task-allow` plus StikDebug; enabling
+  it while a machine runs installs the translator between slices. The engine strip always says
+  which one actually ran.
 - **Settings** — name, RAM (32–512 MB), live speed (Eco / Balanced / Fast), disc detach, delete.
 - **Console** — a real terminal over the machine's UART: scrollback, selectable text,
   keys a phone keyboard cannot send (esc, tab, ⌃C, ⌃D, arrows, return), and an engine strip
@@ -76,15 +88,19 @@ the next step behind that probe.
 iVM/
   App/            iVMApp
   Design/         Theme (colour, radii, surfaces)
-  Models/         MachineSpec, VirtualMachine, VMLibrary (persistence)
+  Models/         MachineSpec, CreateDraft (wizard rules), VirtualMachine, VMLibrary
+                  RemoteCredentialStore — VNC passwords in the Keychain
   Engine/
     Core/         RV32Machine — RV32IMA CPU, bus, UART, timer, disc device
-                  DiscImage — ISO 9660 + El Torito parser
+                  DiscImage — ISO 9660 + El Torito parser, guest-media diagnosis
                   JITSupport — runtime executable-memory probe
                   FirmwareImage — generated boot image
     ConsoleBuffer  byte stream → displayable text
-    MachineSession thread, slices, input queue, lifecycle
-  Views/          Library, Create, Console, KeyCapture, About
+    MachineSession thread, slices, input queue, lifecycle, remote mirror
+  Remote/         RFBProtocol, RFBFramebuffer, RFBDes, RFBTransport, RFBKeysym
+                  RemoteSession + RemoteProbe
+  Views/          Library, CreateMachine (five pages), Console, RemoteDesktop,
+                  MachineSettings, KeyCapture, About
 ```
 
 `MachineSession` is engine-agnostic on purpose: it owns the thread, the console and the

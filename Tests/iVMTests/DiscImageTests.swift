@@ -316,7 +316,7 @@ final class DiscImageTests: XCTestCase {
         XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.pc)
         XCTAssertTrue(disc.info.canBootEngine, "a PC-looking disc must still be attemptable")
         XCTAssertNotNil(disc.bootImage(), "its catalog entry is real even if the code is not RISC-V")
-        XCTAssertTrue(disc.info.bootNote.contains("will still load"), "unexpected note: \(disc.info.bootNote)")
+        XCTAssertTrue(disc.info.bootNote.contains("cannot execute on an RV32 CPU"), "unexpected note: \(disc.info.bootNote)")
     }
 
     func testSkipsASectionEntryExtension() throws {

@@ -583,10 +583,15 @@ final class JITBlock {
     typealias Function = @convention(c) (UnsafeMutablePointer<UInt32>, UInt32, UnsafeMutableRawPointer) -> UInt32
 
     let instructionCount: Int
+    /// The guest word this block was compiled from. A store that rewrites the
+    /// block's first instruction makes every cached block suspect, and this is
+    /// how the engine notices without checking RAM on every instruction.
+    let firstWord: UInt32
     private let function: Function
 
-    init(instructionCount: Int, page: UnsafeMutableRawPointer, bytes: Int) {
+    init(instructionCount: Int, firstWord: UInt32, page: UnsafeMutableRawPointer, bytes: Int) {
         self.instructionCount = instructionCount
+        self.firstWord = firstWord
         self.function = unsafeBitCast(page, to: Function.self)
         // The CPU may still hold stale instructions for a page it has never
         // run; `sys_icache_invalidate` is the Darwin call for that (declared in
@@ -608,7 +613,9 @@ final class JITEngine {
 
     private var cache: [UInt32: JITBlock] = [:]
     private var pages: [UnsafeMutableRawPointer] = []
-    private var pageSize = 16384
+    /// The size of one code page. 16 KB is far more than 48 translated
+    /// instructions need, which keeps block allocation to one mmap.
+    private let pageSize = 16384
     /// Set when a page could not be allocated or sealed after the probe
     /// succeeded, so the machine can stop claiming JIT and fall back.
     private(set) var failed = false
@@ -626,7 +633,19 @@ final class JITEngine {
     }
 
     func block(at pc: UInt32, reader: @escaping (UInt32) -> UInt32?) -> JITBlock? {
-        if let cached = cache[pc] { return cached }
+        // A page that could not be mapped means this host cannot JIT; asking
+        // again for every instruction would turn a fallback into a slowdown.
+        guard !failed else { return nil }
+
+        if let cached = cache[pc] {
+            if reader(pc) == cached.firstWord {
+                return cached
+            }
+            // The guest rewrote the code this block came from. Every block was
+            // translated from the same RAM, so none of them can be trusted.
+            flush()
+        }
+
         var compiler = ARM64BlockCompiler(start: pc, reader: reader)
         guard let compiled = compiler.compile() else { return nil }
 
@@ -656,6 +675,7 @@ final class JITEngine {
         }
         let block = JITBlock(
             instructionCount: compiled.instructions,
+            firstWord: reader(pc) ?? 0,
             page: page,
             bytes: byteCount
         )
