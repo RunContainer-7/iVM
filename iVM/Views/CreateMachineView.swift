@@ -159,7 +159,7 @@ struct CreateMachineView: View {
                 ?? "Needs a RISC-V program; nothing boots."
         case (.emulate, .demo):
             if let info = discInfo, info.architectureHint == .pc {
-                return "Boots the demo firmware. \(info.volumeLabel) is PC media this engine cannot boot; it stays attached read-only."
+                return "Boots the demo firmware. \(info.volumeLabel) looks like PC media; its El Torito entry can still be tried from the disc row."
             }
             return "Boots iVM's RV32IMA demo firmware."
         case (.emulate, .image):
@@ -393,12 +393,12 @@ struct CreateMachineView: View {
                 }
                 .cardSurface()
 
-                if let info = discInfo, info.bootable, !discBootable {
+                if let info = discInfo, info.bootable, info.architectureHint == .pc {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 12))
                             .foregroundStyle(.orange)
-                        Text("This disc cannot boot here. Its boot image is \(info.bootEntries.first?.platform ?? "PC") media; the engine executes RISC-V. It is attached read-only instead.")
+                        Text("This looks like \(info.preferredBootEntry?.platform ?? "PC") media. iVM will still load the catalog's boot image and run it as RISC-V; x86 or ARM code will almost certainly stop, and a boot that prints nothing is stopped after 30 seconds.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -493,7 +493,7 @@ struct CreateMachineView: View {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 10))
                 Text("\(info.files.count) file\(info.files.count == 1 ? "" : "s") read")
-                if let boot = info.bootEntries.first(where: { $0.bootable }) {
+                if let boot = info.preferredBootEntry {
                     Text("· El Torito \(boot.platform) · \(byteText(info.bootImageBytes ?? 0))")
                 }
             }
@@ -529,7 +529,7 @@ struct CreateMachineView: View {
             switch bootSource {
             case .demo:
                 if let info = discInfo, info.architectureHint == .pc {
-                    return "The bundled firmware boots. This disc's boot image is PC/EFI media, so it is attached read-only and never selected as the boot medium."
+                    return "The bundled firmware boots. This disc looks like PC/EFI media; choose its El Torito entry to try the image as RISC-V."
                 }
                 if discURL != nil, !discBootable {
                     return "The bundled firmware boots. This disc has no El Torito boot catalog, so it is readable but cannot boot."
@@ -538,7 +538,7 @@ struct CreateMachineView: View {
             case .image:
                 return "Your .bin or ELF is loaded at 0x8000_0000 with the stack at the top of RAM. ELF segments are flattened; PIE and other architectures are refused."
             case .disc:
-                return "No .bin: the disc's El Torito image is loaded at 0x8000_0000 and run. A disc built for RV32IMA boots; PC media does not, and says so above."
+                return "No .bin: the disc's El Torito image is loaded at 0x8000_0000 and run, and an ELF image is flattened first. A disc built for RV32IMA boots; x86 or ARM code stops, and a silent boot is stopped after 30 seconds."
             }
         case .virtualise, .teleoperate:
             return mode.unavailableReason ?? ""
@@ -626,8 +626,10 @@ struct CreateMachineView: View {
                 errorMessage = "That file could not be read as a disc image."
             }
             if bootSource != .image {
-                // PC media is never selected as the boot medium: the sheet says
-                // it cannot boot instead of starting a 30-second silence.
+                // Every bootable disc is selected. PC-looking media is
+                // attempted with a warning rather than silently replaced by
+                // the demo firmware — the sheet has no way to know that a
+                // flat image is not RISC-V.
                 bootSource = discBootable ? .disc : .demo
             }
         }

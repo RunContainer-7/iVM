@@ -238,6 +238,7 @@ final class DiscImageTests: XCTestCase {
         let boot = try XCTUnwrap(disc.bootImage(), "the section entry names the boot image")
         XCTAssertEqual(boot.entry.section, "RISC-V")
         XCTAssertEqual(boot.entry.loadLBA, 20)
+        XCTAssertEqual(disc.info.preferredBootEntry?.section, "RISC-V")
     }
 
     func testPrefersARV32ELFSectionOverADefaultEntry() throws {
@@ -258,6 +259,48 @@ final class DiscImageTests: XCTestCase {
         XCTAssertEqual(boot.entry.loadLBA, 21)
         XCTAssertEqual(boot.bytes.count, 5632, "the ELF's 11 catalog sectors")
         XCTAssertEqual(Array(boot.bytes.prefix(4)), [0x7F, 0x45, 0x4C, 0x46])
+    }
+
+    func testUEFIMediaIsStillAttempted() throws {
+        var bytes = [UInt8](makeISO(bootProgram: bootProgram()))
+        let catalog = 19 * 2048
+        bytes[catalog + 1] = 0xEF // UEFI platform in the validation entry
+
+        let disc = try DiscImage(data: Data(bytes))
+        XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.pc)
+        XCTAssertTrue(disc.info.canBootEngine, "a PC-looking disc must still be attemptable")
+        XCTAssertNotNil(disc.bootImage(), "its catalog entry is real even if the code is not RISC-V")
+        XCTAssertTrue(disc.info.bootNote.contains("will still load"), "unexpected note: \(disc.info.bootNote)")
+    }
+
+    func testSkipsASectionEntryExtension() throws {
+        var bytes = [UInt8](makeISO(bootProgram: bootProgram(), sectionEntry: true))
+        let catalog = 19 * 2048
+        bytes[catalog + 66] = 2 // two section entries follow the header
+        let first = catalog + 96
+        let extensionRecord = first + 32
+        let second = extensionRecord + 32
+        bytes[first + 1] = 0x20 // bit 5: a Section Entry Extension follows
+        bytes[extensionRecord] = 0x44
+        for index in 0..<32 { bytes[second + index] = bytes[first + index] }
+        bytes[second + 1] = 0x00
+
+        let disc = try DiscImage(data: Data(bytes))
+        XCTAssertEqual(disc.info.bootEntries.count, 3, "the default entry plus both section entries")
+        XCTAssertTrue(disc.info.bootEntries[1].bootable)
+        XCTAssertTrue(disc.info.bootEntries[2].bootable, "the entry after the extension must survive")
+        XCTAssertEqual(disc.info.preferredBootEntry?.loadLBA, 20)
+    }
+
+    func testAnEntryAtLBAZeroIsNotBootable() throws {
+        var bytes = [UInt8](makeISO(bootProgram: bootProgram()))
+        let catalog = 19 * 2048
+        let entry = catalog + 32
+        for index in 8..<12 { bytes[entry + index] = 0 } // Load RBA = 0
+
+        let disc = try DiscImage(data: Data(bytes))
+        XCTAssertFalse(disc.info.bootable, "LBA 0 is the ISO header, not a boot image")
+        XCTAssertNil(disc.bootImage())
     }
 
     func testELFElToritoImageIsReadWholeAndBoots() throws {

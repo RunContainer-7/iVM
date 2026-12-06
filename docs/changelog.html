@@ -36,6 +36,9 @@
       <li><strong>A real RV32 ELF outranks filename guesses.</strong> A disc with an EFI directory — which
       grub-mkrescue adds to everything — is still recognised as RISC-V when its boot image is ELF32 RISC-V, and is
       selected as the boot medium automatically.</li>
+      <li><strong>Every bootable disc is offered.</strong> A UEFI entry or an <code>EFI/BOOT</code> directory no
+      longer hides a disc that may be carrying a flat RV32 image. The entry is attempted, the sheet warns, and the
+      30-second silent-boot stop stays.</li>
       <li><strong>The translator covers the same path.</strong> The disc image is flattened into RAM before the CPU
       starts, so ARM64 blocks run it exactly like an imported kernel. A test drives the ISO's ELF through the
       translator whenever the host grants executable pages.</li>

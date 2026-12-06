@@ -180,9 +180,10 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
     opens with the disc already attached and read, and the name taken from the volume label.</p>
     <p>Before anything runs, the sheet shows what the file is: volume label and format, sector count and size,
     how many files the app could read, and the El Torito entry — its platform byte, load LBA and how many bytes
-    would be loaded. It also says what will happen. A PC/EFI disc (isolinux, GRUB, <code>EFI/BOOT</code>) is
-    identified as one the RISC-V engine cannot boot and is never selected as the boot medium — it stays attached
-    read-only, and the sheet says so. A disc whose boot image is not identifiable is described as an attempt, with
+    would be loaded. It also says what will happen. A disc that looks like PC/EFI media (isolinux, GRUB,
+    <code>EFI/BOOT</code>) is still offered: the catalog entry is attempted as RISC-V, the sheet warns that x86 or ARM
+    code will almost certainly stop, and a boot that prints nothing is stopped after 30 seconds. A disc whose boot
+    image is not identifiable is described as an attempt, with
     the 30-second silence rule attached.</p>
     <p>The disc is copied into the machine's folder in the background, so a 4 GB ISO no longer looks like a
     frozen screen. Create stays disabled while the disc is being inspected; once you press Create, the sheet
@@ -205,7 +206,7 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
         <tbody>
           <tr><td>ISO 9660 with an RV32 El Torito image</td><td>“booting the El Torito image”, platform and byte count</td><td>Execute it — the disc is the boot medium</td></tr>
           <tr><td>ISO 9660 with an unidentified boot entry</td><td>“booting the El Torito image”, byte count, and that an image with no first output within 30 seconds is stopped</td><td>Execute it as RISC-V; read every sector</td></tr>
-          <tr><td>PC/EFI media</td><td>Platform, file evidence and that this engine cannot boot it</td><td>Read every sector; it is not offered as a boot medium</td></tr>
+          <tr><td>PC/EFI media</td><td>Platform and file evidence, and that the code is probably not RISC-V</td><td>Read every sector; the catalog entry can still be attempted as RISC-V, with a warning</td></tr>
           <tr><td>ISO 9660, no boot catalog</td><td>Volume label, sector count, no boot catalog</td><td>Read every sector</td></tr>
           <tr><td>Raw <code>.img</code></td><td>Size, 512-byte sectors</td><td>Read every sector</td></tr>
         </tbody>

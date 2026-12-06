@@ -57,6 +57,15 @@ struct DiscInfo: Equatable {
     var bootEntries: [DiscBootEntry]
     var summary: String
     var bootImageKind: BootImageKind? = nil
+    /// Index into `bootEntries` of the entry the loader will follow.
+    var preferredBootIndex: Int? = nil
+
+    /// The entry the loader follows: an ELF32 RISC-V image if one is offered,
+    /// otherwise the first bootable entry, which is what a BIOS would use.
+    var preferredBootEntry: DiscBootEntry? {
+        guard let index = preferredBootIndex, bootEntries.indices.contains(index) else { return nil }
+        return bootEntries[index]
+    }
 }
 
 /// What the disc's contents say about the machine it wants, before anything
@@ -101,22 +110,23 @@ extension DiscInfo {
             }
             return "Looks like RISC-V media. iVM will try it; this engine is RV32IMA, so a 64-bit kernel still will not run."
         case .pc:
-            return "PC/EFI boot medium (isolinux, GRUB or UEFI). The engine executes RISC-V, so this disc cannot boot here — it is attached read-only."
+            return "PC/EFI boot medium (isolinux, GRUB or UEFI). iVM will still load the catalog's boot image and run it as RISC-V; x86 or ARM code will almost certainly stop, and a boot that prints nothing is stopped after 30 seconds."
         case .unknown:
             return "El Torito cannot name a RISC-V image, so iVM tries it and stops a boot that prints nothing after 30 seconds."
         }
     }
 
-    /// Whether this engine has any business loading the disc's boot image. PC
-    /// and EFI media is readable but not executable here, and pretending
-    /// otherwise is the "tapped an ISO, nothing happened" experience.
+    /// Every disc with a bootable catalog entry is offered as a boot medium.
+    /// The catalog cannot name RISC-V, so refusing PC-looking media would also
+    /// refuse a flat RV32 image that merely carries an EFI directory. The
+    /// session attempts it, warns, and stops a boot that prints nothing.
     var canBootEngine: Bool {
-        bootable && architectureHint != .pc
+        bootable
     }
 
-    /// The bytes the boot entry would load, for the detail line.
+    /// The bytes the entry the loader follows would load, for the detail line.
     var bootImageBytes: Int? {
-        guard let entry = bootEntries.first(where: { $0.bootable }) else { return nil }
+        guard let entry = preferredBootEntry ?? bootEntries.first(where: { $0.bootable }) else { return nil }
         return max(Int(entry.sectorCount), 1) * 512
     }
 }
@@ -256,16 +266,23 @@ final class DiscImage {
         return end
     }
 
-    /// The entry this engine should follow. A disc can offer several: an x86
-    /// default entry plus a RISC-V section entry is what a multi-platform
-    /// build produces. Prefer the one whose image is actually RV32 ELF; fall
-    /// back to the first bootable entry, which is what a BIOS would do.
+    /// The entry the loader follows. The parser stores the choice so the
+    /// detail line and the CPU cannot disagree about it.
     private func preferredBootEntry() -> DiscBootEntry? {
-        let bootable = info.bootEntries.filter { $0.bootable }
+        info.preferredBootEntry ?? info.bootEntries.first(where: { $0.bootable })
+    }
+
+    /// A disc can offer several entries: an x86 default plus a RISC-V section
+    /// entry is what a multi-platform build produces. Prefer the one whose
+    /// image is actually RV32 ELF; fall back to the first bootable entry,
+    /// which is what a BIOS would do.
+    private static func preferredEntryIndex(_ reader: DiscReader, entries: [DiscBootEntry]) -> Int? {
+        let bootable = entries.indices.filter { entries[$0].bootable }
         guard !bootable.isEmpty else { return nil }
-        let reader = DiscReader(data)
-        return bootable.first { DiscImage.imageKind(reader, entry: $0) == .elf32RISCVCandidate }
-            ?? bootable.first
+        if let elf = bootable.first(where: { imageKind(reader, entry: entries[$0]) == .elf32RISCVCandidate }) {
+            return elf
+        }
+        return bootable.first
     }
 
     /// Whether one entry starts with an ELF, and whether that ELF is the one
@@ -289,12 +306,8 @@ final class DiscImage {
     }
 
     private static func bootImageKind(_ reader: DiscReader, entries: [DiscBootEntry]) -> DiscInfo.BootImageKind? {
-        let bootable = entries.filter { $0.bootable }
-        if bootable.contains(where: { imageKind(reader, entry: $0) == .elf32RISCVCandidate }) {
-            return .elf32RISCVCandidate
-        }
-        guard let first = bootable.first else { return nil }
-        return imageKind(reader, entry: first)
+        guard let index = preferredEntryIndex(reader, entries: entries) else { return nil }
+        return imageKind(reader, entry: entries[index])
     }
 
     static func looksLikeISO(_ data: Data) -> Bool {
@@ -345,6 +358,7 @@ final class DiscImage {
 
         let files = rootFiles(reader, pvd: pvd)
         let boots = bootEntries(reader)
+        let preferred = preferredEntryIndex(reader, entries: boots)
 
         return DiscInfo(
             format: .iso9660,
@@ -355,7 +369,8 @@ final class DiscImage {
             bootable: boots.contains { $0.bootable },
             bootEntries: boots,
             summary: summaryText(label: label, sectorCount: sectors, bootEntries: boots),
-            bootImageKind: bootImageKind(reader, entries: boots)
+            bootImageKind: bootImageKind(reader, entries: boots),
+            preferredBootIndex: preferred
         )
     }
 
@@ -528,7 +543,10 @@ final class DiscImage {
                 var named = entry
                 named.section = section.isEmpty ? nil : section
                 result.append(named)
+                // Bit 5 says a Section Entry Extension follows this entry.
+                let hasExtension = (reader.byte(cursor + 1) ?? 0) & 0x20 != 0
                 cursor += 32
+                if hasExtension { cursor += 32 }
             }
             if indicator == 0x91 { break }
         }
@@ -551,7 +569,8 @@ final class DiscImage {
             loadSegment: segment,
             sectorCount: sectors,
             loadLBA: load,
-            bootable: indicator == 0x88
+            // An LBA of 0 points at the ISO header, not at a boot image.
+            bootable: indicator == 0x88 && load > 0
         )
     }
 

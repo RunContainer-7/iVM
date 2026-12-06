@@ -42,7 +42,7 @@
           <tr><td>Networking</td><td class="no">no</td><td>No NIC model, no host bridge</td></tr>
           <tr><td>Framebuffer / GPU</td><td class="no">no</td><td>Text console only</td></tr>
           <tr><td>Attach and read an ISO</td><td class="yes">yes</td><td>Parsed, mounted read-only, readable by the guest</td></tr>
-          <tr><td>Boot an ISO</td><td class="part">RV32 only</td><td>An El Torito image built for RV32IMA boots — flat code, or the ELF32 kernel itself, flattened at boot; an x86 or UEFI ISO needs an engine for its architecture and firmware — see <a href="engines.html#iso">ISO boot</a></td></tr>
+          <tr><td>Boot an ISO</td><td class="part">RV32 only</td><td>An El Torito image built for RV32IMA boots — flat code, or the ELF32 kernel itself, flattened at boot. A PC/EFI ISO is attempted too, warns, and stops if it prints nothing; it still needs an engine for its architecture and firmware — see <a href="engines.html#iso">ISO boot</a></td></tr>
           <tr><td>Linux / Windows guests</td><td class="no">no</td><td>Needs everything above</td></tr>
           <tr><td>ARM64 / x86-64 guests</td><td class="no">no</td><td>The engine slot exists; the engine does not</td></tr>
           <tr><td>Snapshots / save state</td><td class="no">no</td><td>RAM lives only in the running process</td></tr>
