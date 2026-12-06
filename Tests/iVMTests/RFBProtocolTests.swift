@@ -143,7 +143,7 @@ final class RFBProtocolTests: XCTestCase {
     func testRawUpdateLandsInTheFramebuffer() {
         let (proto, output) = ready(width: 4, height: 2)
         var updates = 0
-        proto.onUpdate = { updates += 1 }
+        proto.onUpdate = { _ in updates += 1 }
         output.reset()
 
         var update = updateHeader(count: 1)
@@ -156,6 +156,20 @@ final class RFBProtocolTests: XCTestCase {
         XCTAssertEqual(proto.framebuffer.pixel(x: 0, y: 0), 0xFF0000)
         XCTAssertEqual(proto.framebuffer.pixel(x: 1, y: 0), 0x00FF00)
         XCTAssertEqual(proto.framebuffer.pixel(x: 3, y: 1), 0x000000, "untouched pixels stay black")
+    }
+
+    func testAnEmptyUpdateStillCompletesTheRequest() {
+        let (proto, output) = ready(width: 4, height: 2)
+        var changes: [Bool] = []
+        var failure: String?
+        proto.onUpdate = { changes.append($0) }
+        proto.onFailure = { failure = $0 }
+        output.reset()
+
+        proto.receive(Data(updateHeader(count: 0)))
+
+        XCTAssertEqual(changes, [false], "a zero-rect update is a complete answer, not silence")
+        XCTAssertNil(failure, "an empty update is not a protocol error")
     }
 
     func testSplitDeliveryDoesNotLoseAPixel() {

@@ -111,14 +111,19 @@ final class RemoteSession: ObservableObject {
                     self.remoteSize = CGSize(width: info.width, height: info.height)
                 }
             }
-            proto.onUpdate = { [weak self] in
+            proto.onUpdate = { [weak self] changed in
                 guard let self = self, self.protocolSession === proto else { return }
-                let image = proto.framebuffer.image()
+                // A zero-rect update completes the request without changing a
+                // pixel. Rebuilding the image would waste a full copy, but the
+                // next request must still go out or the screen freezes.
+                let image = changed ? proto.framebuffer.image() : nil
                 let info = proto.info
                 DispatchQueue.main.async {
                     guard self.connectionID == id else { return }
-                    self.frame = image
-                    self.frames += 1
+                    if let image = image {
+                        self.frame = image
+                        self.frames += 1
+                    }
                     if let info = info {
                         self.serverName = info.name
                         self.remoteSize = CGSize(width: info.width, height: info.height)
@@ -164,8 +169,10 @@ final class RemoteSession: ObservableObject {
 
     func disconnect() {
         connectionID = UUID()
-        ready = false
+        // `ready` belongs to the protocol queue; the main thread only reads
+        // the published state.
         queue.async { [weak self] in
+            self?.ready = false
             self?.transport?.close()
             self?.transport = nil
             self?.protocolSession = nil
@@ -179,14 +186,15 @@ final class RemoteSession: ObservableObject {
     }
 
     private func fail(_ message: String) {
-        ready = false
         queue.async { [weak self] in
+            self?.ready = false
             self?.transport?.close()
             self?.transport = nil
             self?.protocolSession = nil
         }
         DispatchQueue.main.async { [weak self] in
             self?.state = .failed(message)
+            self?.remoteClipboard = nil
         }
     }
 

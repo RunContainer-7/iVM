@@ -35,7 +35,11 @@ final class RFBProtocol {
     /// Called when a server wants a password; the UI shows "signing in".
     var onAuthenticating: (() -> Void)?
     /// Called after a complete FramebufferUpdate has been applied.
-    var onUpdate: (() -> Void)?
+    /// Called after every complete FramebufferUpdate, including one with no
+    /// rectangles. The argument says whether any pixel was written, so the
+    /// session can skip the image rebuild but must still request the next
+    /// update: a zero-rect update is a legal answer to an incremental request.
+    var onUpdate: ((Bool) -> Void)?
     var onFailure: ((String) -> Void)?
     var onClosed: (() -> Void)?
     var onClipboard: ((String) -> Void)?
@@ -409,9 +413,7 @@ final class RFBProtocol {
             return false
         }
         consume(total)
-        if appliedPixels {
-            onUpdate?()
-        }
+        onUpdate?(appliedPixels)
         return true
     }
 

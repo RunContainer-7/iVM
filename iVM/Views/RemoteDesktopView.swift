@@ -446,7 +446,6 @@ final class RemoteCanvasView: UIView {
     private var panOrigin: CGPoint?
     private var dragging = false
     private var scrollAccumulator: CGFloat = 0
-    private var lastPointer: CGPoint?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -545,14 +544,12 @@ final class RemoteCanvasView: UIView {
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         guard allowsInput, let point = framebufferPoint(gesture.location(in: self)) else { return }
-        lastPointer = point
         onClick?(point, 1)
     }
 
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
         guard allowsInput, gesture.state == .began,
               let point = framebufferPoint(gesture.location(in: self)) else { return }
-        lastPointer = point
         onClick?(point, 4)
     }
 
@@ -561,14 +558,12 @@ final class RemoteCanvasView: UIView {
         switch gesture.state {
         case .began:
             dragging = false
-            lastPointer = point
             onPointer?(point, 0)
         case .changed:
             let translation = gesture.translation(in: self)
             if !dragging, abs(translation.x) + abs(translation.y) > 7 {
                 dragging = true
             }
-            lastPointer = point
             onPointer?(point, dragging ? 1 : 0)
         case .ended, .cancelled, .failed:
             if dragging {

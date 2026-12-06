@@ -178,6 +178,11 @@ struct ModeSlide: View {
             }
 
             InlineNote(
+                text: "Emulate and Simulate run RISC-V code only. A Windows or x86 Linux installer cannot boot on this CPU — choose Teleoperate to drive that PC's real screen.",
+                symbol: "exclamationmark.triangle"
+            )
+
+            InlineNote(
                 text: "A machine keeps its mode. Virtualise is listed with its reason instead of being hidden: iOS has no hypervisor API, so no entitlement can make it work.",
                 symbol: "lock.shield"
             )

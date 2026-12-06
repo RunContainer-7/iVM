@@ -187,6 +187,9 @@ struct RemoteConfiguration: Codable, Hashable {
         if host.contains(" ") {
             return "A host name cannot contain spaces."
         }
+        if host.trimmingCharacters(in: .whitespacesAndNewlines).count > 253 {
+            return "The host name is longer than the 253 characters DNS allows."
+        }
         if !(1...65535).contains(port) {
             return "The port must be between 1 and 65535. VNC uses 5900 by default."
         }

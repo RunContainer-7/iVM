@@ -8,12 +8,8 @@ enum RemoteKeysym {
     static let tab: UInt32 = 0xFF09
     static let lineFeed: UInt32 = 0xFF0A
     static let escape: UInt32 = 0xFF1B
-    static let insert: UInt32 = 0xFF63
-    static let delete: UInt32 = 0xFFFF
     static let home: UInt32 = 0xFF50
     static let end: UInt32 = 0xFF57
-    static let pageUp: UInt32 = 0xFF55
-    static let pageDown: UInt32 = 0xFF56
     static let left: UInt32 = 0xFF51
     static let up: UInt32 = 0xFF52
     static let right: UInt32 = 0xFF53
@@ -34,10 +30,6 @@ enum RemoteKeysym {
             // Unicode keysyms: 0x01000000 plus the code point.
             return scalar.value > 0x7F ? 0x0100_0000 | scalar.value : nil
         }
-    }
-
-    static func keysyms(for text: String) -> [UInt32] {
-        text.unicodeScalars.compactMap(keysym(for:))
     }
 }
 
