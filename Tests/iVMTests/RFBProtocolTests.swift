@@ -281,11 +281,38 @@ final class RFBProtocolTests: XCTestCase {
         proto.receive(Data("RFB 003.008\n".utf8))
         proto.receive(Data([1, 1]))
         proto.receive(Data([0, 0, 0, 0]))
-        proto.receive(Data(serverInit(width: 5000, height: 100, name: "big")))
+        proto.receive(Data(serverInit(width: 9000, height: 100, name: "big")))
 
         let message = failure ?? ""
-        XCTAssertTrue(message.contains("4096"), message)
+        XCTAssertTrue(message.contains("8192"), message)
         XCTAssertEqual(proto.framebuffer.snapshot().width, 0, "nothing may be allocated for a refused size")
+    }
+
+    func testAFiveKDesktopIsAccepted() {
+        // A 5K iMac is 5120×2880 and must be able to connect: this is the
+        // computer most likely to be running Screen Sharing.
+        let output = Recipient()
+        let proto = RFBProtocol { output.data.append($0) }
+        proto.receive(Data("RFB 003.008\n".utf8))
+        proto.receive(Data([1, 1]))
+        proto.receive(Data([0, 0, 0, 0]))
+        proto.receive(Data(serverInit(width: 5120, height: 2880, name: "iMac")))
+
+        XCTAssertEqual(proto.framebuffer.snapshot().width, 5120)
+        XCTAssertEqual(proto.framebuffer.snapshot().height, 2880)
+    }
+
+    func testADesktopResizeBeyondTheLimitIsRefused() {
+        let (proto, _) = ready(width: 4, height: 2)
+        var failure: String?
+        proto.onFailure = { failure = $0 }
+
+        var update = updateHeader(count: 1)
+        update.append(contentsOf: rect(x: 0, y: 0, width: 9000, height: 6000, encoding: -223))
+        proto.receive(Data(update))
+
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(proto.framebuffer.snapshot().width, 4, "the old screen must stay usable")
     }
 
     func testAnOversizedNameIsRefused() {

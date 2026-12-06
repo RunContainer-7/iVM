@@ -596,7 +596,4 @@ final class RemoteCanvasView: UIView {
         }
     }
 
-    // MARK: - Pointer position for the scroll wheel
-
-    var pointerPosition: CGPoint? { lastPointer }
 }

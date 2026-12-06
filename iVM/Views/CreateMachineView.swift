@@ -311,6 +311,10 @@ struct CreateMachineView: View {
             }.value
             await MainActor.run {
                 isReadingDisc = false
+                // The user may have switched to a mode with no disc while the
+                // file was being read; do not put it back into a draft that
+                // can no longer use it.
+                guard draft.discURL == url, draft.mode == .emulate else { return }
                 draft.attachDisc(url: url, info: info)
                 if info == nil {
                     errorMessage = "That file could not be read as a disc image."

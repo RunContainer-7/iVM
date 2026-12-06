@@ -40,9 +40,11 @@
 
     <h2 id="teleoperate">Does Teleoperate need a jailbreak or a special server?</h2>
     <p>No. It is a plain VNC client: RFB 3.3, 3.7 or 3.8 with None or VNC authentication. On macOS, Screen
-    Sharing is already a server. Windows and Linux need TightVNC, RealVNC, TigerVNC or x11vnc. Turn off TLS,
-    VeNCrypt, SASL and Apple Remote Management, which iVM reports by name rather than pretending to speak. The
-    password is stored in the Keychain; the library file never holds it.</p>
+    Sharing is already a server — but open its <em>Computer Settings</em> and turn on “VNC viewers may control
+    screen with password”. That is the RFB password iVM uses; Apple Remote Management authentication is a
+    different scheme and is reported by name rather than pretended. Windows and Linux need TightVNC, RealVNC,
+    TigerVNC or x11vnc. Turn off TLS, VeNCrypt and SASL too. The password is stored in the Keychain; the library
+    file never holds it.</p>
 
     <h2 id="what-run">What can I actually run, then?</h2>
     <p>RV32IMA machine code: the bundled demo firmware, a flat binary you assemble yourself, or an ELF32 RISC-V executable linked at <code>0x8000_0000</code>. Since 0.2.0 that

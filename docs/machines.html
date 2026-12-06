@@ -110,8 +110,9 @@
     challenge-response), and Raw, CopyRect, RRE and Hextile decoding. The desktop-size extension is honoured, so
     a server that changes resolution resizes the screen.</p>
     <p>The server has to offer plain RFB. Apple Remote Management, VeNCrypt, TLS and SASL are named in the error
-    rather than left to time out. On macOS, turn on Screen Sharing; on Windows or Linux, run TightVNC, RealVNC,
-    TigerVNC or x11vnc. The two machines must reach each other, and iOS must be allowed Local Network access.</p>
+    rather than left to time out. On macOS, turn on Screen Sharing and then enable “VNC viewers may control screen
+    with password” in its Computer Settings; on Windows or Linux, run TightVNC, RealVNC, TigerVNC or x11vnc. The
+    two machines must reach each other, and iOS must be allowed Local Network access.</p>
     <p>The password is not part of <code>MachineSpec</code>. It is a Keychain item keyed by the machine's UUID,
     so <code>library.json</code> — visible in Files — never contains a credential. Deleting the machine deletes
     the item. In the console, the key bar sends escape, tab, arrows and modifiers, the iOS keyboard types into

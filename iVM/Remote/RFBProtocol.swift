@@ -59,6 +59,9 @@ final class RFBProtocol {
     private var securityType: UInt8 = 0
     private var failed = false
     private var unsupportedEncoding: Int32?
+    /// Whether the last update actually wrote a pixel. Servers send empty
+    /// updates as keepalives; copying a full framebuffer for one is waste.
+    private var appliedPixels = false
 
     init(password: String = "", send: @escaping (Data) -> Void) {
         self.password = password
@@ -70,11 +73,11 @@ final class RFBProtocol {
     func receive(_ data: Data) {
         guard !failed else { return }
         buffer.append(contentsOf: data)
-        // A frame is at most a few megabytes; 64 MB is already more than a
-        // 4K raw screen. Past that the server is not speaking this protocol,
-        // and waiting for it to finish would exhaust the app's memory.
-        guard buffer.count <= 64 * 1024 * 1024 else {
-            fail("The server sent more than 64 MB without completing a message. The connection is not usable.")
+        // A full raw update of the largest accepted screen is 96 MB; 128 MiB
+        // leaves room for the header and rect records. Past that the server
+        // is not speaking this protocol, and waiting would exhaust memory.
+        guard buffer.count <= 128 * 1024 * 1024 else {
+            fail("The server sent more than 128 MB without completing a message. The connection is not usable.")
             return
         }
         pump()
@@ -120,15 +123,6 @@ final class RFBProtocol {
         var bytes: [UInt8] = [5, UInt8(truncatingIfNeeded: buttonMask)]
         Self.appendU16(&bytes, max(0, min(x, 65535)))
         Self.appendU16(&bytes, max(0, min(y, 65535)))
-        sendBytes(Data(bytes))
-    }
-
-    func sendClientCutText(_ text: String) {
-        guard phase == .ready else { return }
-        let utf8 = Array(text.utf8.prefix(1 << 20))
-        var bytes: [UInt8] = [6, 0, 0, 0]
-        Self.appendU32(&bytes, UInt32(utf8.count))
-        bytes.append(contentsOf: utf8)
         sendBytes(Data(bytes))
     }
 
@@ -310,10 +304,14 @@ final class RFBProtocol {
         let name = String(decoding: buffer[24..<(24 + nameLength)], as: UTF8.self)
         consume(24 + nameLength)
 
-        // 4K screens are 3840 wide. A larger claim would allocate a buffer
-        // this app cannot afford, so it is refused with the number.
-        guard width > 0, height > 0, width <= 4096, height <= 4096 else {
-            fail("The server reported an unusable screen size (\(width)×\(height)). iVM accepts up to 4096×4096.")
+        // A 5K iMac and a 6K Pro Display XDR must both be able to connect:
+        // the limit is total pixels, not a 4K width. Beyond it the allocation
+        // would be something a phone cannot afford, and the number is named.
+        guard width > 0, height > 0,
+              width <= RFBFramebuffer.maximumDimension,
+              height <= RFBFramebuffer.maximumDimension,
+              width * height <= RFBFramebuffer.maximumPixels else {
+            fail("The server reported \(width)×\(height). iVM accepts up to 24 megapixels (a 6K display) and \(RFBFramebuffer.maximumDimension) pixels per side.")
             return false
         }
 
@@ -399,7 +397,9 @@ final class RFBProtocol {
             return false
         }
         consume(total)
-        onUpdate?()
+        if appliedPixels {
+            onUpdate?()
+        }
         return true
     }
 
@@ -462,6 +462,7 @@ final class RFBProtocol {
     }
 
     private func applyRects() -> Bool {
+        appliedPixels = false
         var reader = ByteReader(buffer)
         guard reader.u8() != nil, reader.u8() != nil, let count = reader.u16() else { return false }
         for _ in 0..<count {
@@ -476,9 +477,11 @@ final class RFBProtocol {
                     bytes: buffer, cursor: &cursor, format: .requested
                 )
                 reader.index = cursor
+                appliedPixels = true
             case 1:
                 guard let sourceX = reader.u16(), let sourceY = reader.u16() else { return false }
                 framebuffer.applyCopyRect(x: x, y: y, width: width, height: height, sourceX: sourceX, sourceY: sourceY)
+                appliedPixels = true
             case 2:
                 var cursor = reader.index
                 guard framebuffer.applyRRE(
@@ -486,6 +489,7 @@ final class RFBProtocol {
                     bytes: buffer, cursor: &cursor
                 ) else { return false }
                 reader.index = cursor
+                appliedPixels = true
             case 5:
                 var cursor = reader.index
                 framebuffer.applyHextile(
@@ -493,12 +497,21 @@ final class RFBProtocol {
                     bytes: buffer, cursor: &cursor
                 )
                 reader.index = cursor
+                appliedPixels = true
             case -223:
                 // Desktop size extension: the rectangle *is* the new screen.
-                framebuffer.resize(width: width, height: height)
+                // If it cannot be allocated, the session must fail rather
+                // than request and draw a size the framebuffer does not have.
+                let accepted = framebuffer.resize(width: width, height: height)
+                    || (framebuffer.width == width && framebuffer.height == height)
+                guard accepted else {
+                    fail("The server resized the desktop to \(width)×\(height), beyond iVM's 24-megapixel limit.")
+                    return false
+                }
                 if let current = info {
                     info = ServerInfo(width: width, height: height, name: current.name)
                 }
+                appliedPixels = true
             default:
                 return false
             }

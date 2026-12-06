@@ -697,7 +697,7 @@ struct RemoteHostSlide: View {
             .cardSurface()
 
             InlineNote(
-                text: "On macOS: System Settings ▸ General ▸ Sharing ▸ Screen Sharing. On Windows or Linux, run TightVNC, RealVNC, TigerVNC or x11vnc. The two computers must be able to reach each other.",
+                text: "On macOS: System Settings ▸ General ▸ Sharing ▸ Screen Sharing, then Computer Settings and turn on “VNC viewers may control screen with password”. iVM speaks that, not Apple Remote Management. On Windows or Linux, run TightVNC, RealVNC, TigerVNC or x11vnc. The two computers must be able to reach each other.",
                 symbol: "display"
             )
         }

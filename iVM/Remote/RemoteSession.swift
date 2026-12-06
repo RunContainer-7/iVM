@@ -49,7 +49,6 @@ final class RemoteSession: ObservableObject {
     @Published private(set) var remoteSize = CGSize.zero
     @Published private(set) var frame: CGImage?
     @Published private(set) var frames = 0
-    @Published private(set) var lastFrame: Date?
     /// True when the machine was created read-only. The view hides its input
     /// and the session refuses to send any.
     @Published private(set) var viewOnly = false
@@ -85,7 +84,6 @@ final class RemoteSession: ObservableObject {
         remoteSize = .zero
         frame = nil
         frames = 0
-        lastFrame = nil
 
         queue.async { [weak self] in
             guard let self = self, self.connectionID == id else { return }
@@ -118,7 +116,6 @@ final class RemoteSession: ObservableObject {
                     guard self.connectionID == id else { return }
                     self.frame = image
                     self.frames += 1
-                    self.lastFrame = Date()
                     if let info = info {
                         self.serverName = info.name
                         self.remoteSize = CGSize(width: info.width, height: info.height)
@@ -168,7 +165,6 @@ final class RemoteSession: ObservableObject {
         frames = 0
         serverName = ""
         remoteSize = .zero
-        lastFrame = nil
     }
 
     private func fail(_ message: String) {

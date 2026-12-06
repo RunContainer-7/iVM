@@ -112,11 +112,15 @@ struct RFBPixelFormat: Equatable {
 /// a finished `CGImage`, built under the same lock, so nothing outside this
 /// class ever touches the buffer.
 final class RFBFramebuffer {
+    /// A 6K display is 6016×3384 (20.4 MP). 24 MP leaves room for a wide
+    /// virtual desktop while bounding the buffer at 96 MB.
+    static let maximumPixels = 24_000_000
+    static let maximumDimension = 8192
+
     private let lock = NSLock()
     private var pixels: [UInt8] = []
     private(set) var width = 0
     private(set) var height = 0
-    private(set) var generation = 0
 
     var isEmpty: Bool {
         lock.lock()
@@ -127,9 +131,12 @@ final class RFBFramebuffer {
     /// Allocates for a new screen size. Returns true when the size changed.
     @discardableResult
     func resize(width newWidth: Int, height newHeight: Int) -> Bool {
-        // Four bytes per pixel; 4096² is already 64 MB. A server asking for
-        // more is refused by the protocol before this is reached.
-        guard newWidth > 0, newHeight > 0, newWidth <= 4096, newHeight <= 4096 else { return false }
+        // Four bytes per pixel. A server asking for more than this is
+        // refused by the protocol before allocation, and this guard keeps any
+        // other caller honest too.
+        guard newWidth > 0, newHeight > 0,
+              newWidth <= Self.maximumDimension, newHeight <= Self.maximumDimension,
+              newWidth * newHeight <= Self.maximumPixels else { return false }
         lock.lock()
         defer { lock.unlock() }
         guard newWidth != width || newHeight != height else { return false }
@@ -140,7 +147,6 @@ final class RFBFramebuffer {
         for index in stride(from: 0, to: pixels.count, by: 4) {
             pixels[index + 3] = 255
         }
-        generation += 1
         return true
     }
 

@@ -136,9 +136,10 @@
     so a phone with no QEMU and no special entitlements can drive a Mac, a Windows PC or a Linux box on the
     same network.</p>
     <p>The server must offer plain RFB with None or VNC authentication: Apple Remote Management, VeNCrypt,
-    TLS and SASL are reported by name instead of hanging. On macOS, Screen Sharing is the server; on Windows
-    and Linux, TightVNC, RealVNC, TigerVNC or x11vnc. The password is a Keychain item, not a field in the
-    library file. iOS asks for Local Network permission the first time, because it gates exactly this.</p>
+    TLS and SASL are reported by name instead of hanging. On macOS, Screen Sharing is the server — open
+    <em>Computer Settings</em> and enable “VNC viewers may control screen with password”. On Windows and Linux,
+    run TightVNC, RealVNC, TigerVNC or x11vnc. The password is a Keychain item, not a field in the library file.
+    iOS asks for Local Network permission the first time, because it gates exactly this.</p>
 
     <h2 id="disc">The disc device</h2>
     <p>An imported <code>.iso</code> or <code>.img</code> is attached read-only and mapped where a guest can read
