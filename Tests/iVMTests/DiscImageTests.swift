@@ -244,14 +244,14 @@ final class DiscImageTests: XCTestCase {
         let elf = try XCTUnwrap(Data(base64Encoded: ClangKernelFixture.elfBase64, options: .ignoreUnknownCharacters))
         let disc = try DiscImage(data: makeISO(
             bootProgram: bootProgram(),
-            defaultBootable: true,
             sectionEntry: true,
+            defaultBootable: true,
             sectionBootData: elf
         ))
         XCTAssertEqual(disc.info.bootEntries.count, 2)
         XCTAssertTrue(disc.info.bootEntries[0].bootable, "the default entry is a real option")
-        XCTAssertEqual(disc.info.bootImageKind, .elf32RISCVCandidate, "the RISC-V section wins")
-        XCTAssertEqual(disc.info.architectureHint, .riscv)
+        XCTAssertEqual(disc.info.bootImageKind, DiscInfo.BootImageKind.elf32RISCVCandidate, "the RISC-V section wins")
+        XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.riscv)
 
         let boot = try XCTUnwrap(disc.bootImage())
         XCTAssertEqual(boot.entry.section, "RISC-V")
@@ -265,8 +265,8 @@ final class DiscImageTests: XCTestCase {
         // The catalog says four 512-byte sectors, less than the ELF's segment
         // needs; the loader has to read the file the headers describe.
         let disc = try DiscImage(data: makeISO(bootData: elf, sectorCount: 4))
-        XCTAssertEqual(disc.info.bootImageKind, .elf32RISCVCandidate)
-        XCTAssertEqual(disc.info.architectureHint, .riscv, "a real RV32 ELF outranks filename guesses")
+        XCTAssertEqual(disc.info.bootImageKind, DiscInfo.BootImageKind.elf32RISCVCandidate)
+        XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.riscv, "a real RV32 ELF outranks filename guesses")
         XCTAssertTrue(disc.info.canBootEngine)
 
         let boot = try XCTUnwrap(disc.bootImage())
