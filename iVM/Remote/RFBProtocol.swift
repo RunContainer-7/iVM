@@ -339,8 +339,14 @@ final class RFBProtocol {
         case 0:
             return readFramebufferUpdate()
         case 1:
+            // SetColourMapEntries: header, then count × 6-byte entries. Ignored
+            // on a true-colour connection, but the bytes still have to go or
+            // the next message is read from the middle of this one.
             guard buffer.count >= 6 else { return false }
-            consume(6)
+            let entries = be16(at: 4)
+            let total = 6 + entries * 6
+            guard buffer.count >= total else { return false }
+            consume(total)
             return true
         case 2:
             consume(1)
