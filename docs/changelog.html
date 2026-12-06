@@ -38,7 +38,7 @@
       selected as the boot medium automatically.</li>
       <li><strong>Every bootable disc is offered.</strong> A UEFI entry or an <code>EFI/BOOT</code> directory no
       longer hides a disc that may be carrying a flat RV32 image. The entry is attempted, the sheet warns, and the
-      30-second silent-boot stop stays.</li>
+      30-second silent-boot stop stays. This reverses 0.3.0's policy of never selecting PC media.</li>
       <li><strong>The translator covers the same path.</strong> The disc image is flattened into RAM before the CPU
       starts, so ARM64 blocks run it exactly like an imported kernel. A test drives the ISO's ELF through the
       translator whenever the host grants executable pages.</li>

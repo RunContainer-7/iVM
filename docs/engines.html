@@ -168,10 +168,11 @@
     <p>The disc can be the boot medium. With no <code>.bin</code> attached, the El Torito image is loaded at
     <code>0x8000_0000</code> and the CPU starts on it — what a BIOS does with the catalog, minus the firmware. A
     disc built for this architecture boots and prints.</p>
-    <p>0.3.3 reads the whole catalog, including section headers, and follows whichever entry is bootable. If that
-    entry points at an ELF32 RISC-V file — a common way to put the kernel itself on a disc — iVM reads the length
-    the ELF's program headers need (even when the catalog's sector count is short) and flattens it, so the CPU
-    starts on the kernel rather than on an ELF header. A flat RV32 boot image still loads unchanged.</p>
+    <p>0.3.3 reads the whole catalog, including section headers, and picks one entry to follow: an ELF32 RISC-V
+    image first, then a section whose ID names RISC-V, then flat code, then the first bootable entry. If that entry
+    points at an ELF32 RISC-V file — a common way to put the kernel itself on a disc — iVM reads the length the
+    ELF's program headers need (even when the catalog's sector count is short) and flattens it, so the CPU starts
+    on the kernel rather than on an ELF header. A flat RV32 boot image still loads unchanged.</p>
     <p>What that does not do is turn an Ubuntu ISO into a working machine, and the gap is not in the parser:</p>
     <ol>
       <li><strong>A guest architecture the engine can run.</strong> El Torito has no platform id for RISC-V, so the

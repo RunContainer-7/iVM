@@ -59,9 +59,12 @@ struct DiscInfo: Equatable {
     var bootImageKind: BootImageKind? = nil
     /// Index into `bootEntries` of the entry the loader will follow.
     var preferredBootIndex: Int? = nil
+    /// Bytes the chosen entry can actually load; nil when it points past the
+    /// end of the disc or names an ELF the file does not contain.
+    var bootImageBytes: Int? = nil
 
-    /// The entry the loader follows: an ELF32 RISC-V image if one is offered,
-    /// otherwise the first bootable entry, which is what a BIOS would use.
+    /// The entry the loader follows: an ELF32 RISC-V image, a section labelled
+    /// RISC-V, or the first bootable entry, which is what a BIOS would use.
     var preferredBootEntry: DiscBootEntry? {
         guard let index = preferredBootIndex, bootEntries.indices.contains(index) else { return nil }
         return bootEntries[index]
@@ -87,6 +90,17 @@ extension DiscInfo {
         if text.contains("riscv") || text.contains("rv32") || text.contains("rv64") {
             return .riscv
         }
+        // El Torito has no RISC-V platform id, but a multi-platform builder
+        // can name the section. Judge the entry that will actually run, not
+        // every entry on the disc: a UEFI section next to a flat x86 default
+        // is still PC media, while a RISC-V section is not.
+        if let preferred = preferredBootEntry {
+            if let section = preferred.section?.lowercased(),
+               section.contains("risc") || section.contains("rv32") || section.contains("rv64") {
+                return .riscv
+            }
+            if preferred.platform == "UEFI" { return .pc }
+        }
         if bootEntries.contains(where: { $0.platform == "UEFI" }) { return .pc }
         let pcMarkers = ["isolinux/", "syslinux/", "casper/", "efi/boot/", "boot/grub/", "images/pxeboot/"]
         if files.contains(where: { file in
@@ -103,6 +117,9 @@ extension DiscInfo {
         guard bootable else {
             return "No El Torito boot catalog. The guest can read the sectors, but the disc cannot boot."
         }
+        guard canBootEngine else {
+            return "The boot entry points outside the disc, or its ELF is truncated, so the image cannot be loaded."
+        }
         switch architectureHint {
         case .riscv:
             if bootImageKind == .elf32RISCVCandidate {
@@ -116,18 +133,13 @@ extension DiscInfo {
         }
     }
 
-    /// Every disc with a bootable catalog entry is offered as a boot medium.
-    /// The catalog cannot name RISC-V, so refusing PC-looking media would also
-    /// refuse a flat RV32 image that merely carries an EFI directory. The
-    /// session attempts it, warns, and stops a boot that prints nothing.
+    /// Every disc with a bootable catalog entry whose image is actually on the
+    /// disc is offered. The catalog cannot name RISC-V, so refusing PC-looking
+    /// media would also refuse a flat RV32 image that merely carries an EFI
+    /// directory. The session attempts it, warns, and stops a boot that prints
+    /// nothing.
     var canBootEngine: Bool {
-        bootable
-    }
-
-    /// The bytes the entry the loader follows would load, for the detail line.
-    var bootImageBytes: Int? {
-        guard let entry = preferredBootEntry ?? bootEntries.first(where: { $0.bootable }) else { return nil }
-        return max(Int(entry.sectorCount), 1) * 512
+        bootable && preferredBootEntry != nil && bootImageBytes != nil
     }
 }
 
@@ -213,32 +225,32 @@ final class DiscImage {
     /// stops on a word the decoder rejects, but not reliably — x86 bytes can be
     /// legal RISC-V — which is why the session also caps a foreign disc boot.
     func bootImage() -> (entry: DiscBootEntry, bytes: [UInt8])? {
-        guard let entry = preferredBootEntry() else { return nil }
+        guard let entry = preferredBootEntry(), let length = info.bootImageBytes else { return nil }
         let start = Int(entry.loadLBA) * DiscImage.isoLogicalSector
-        guard start >= 0, start < data.count else { return nil }
+        guard start > 0, start + length <= data.count else { return nil }
+        return (entry, [UInt8](data[data.startIndex + start ..< data.startIndex + start + length]))
+    }
 
+    /// The bytes an entry would load: the catalog's sector count, extended to
+    /// the length an ELF's program headers need. Nil when that range does not
+    /// fit on the disc — a truncated kernel must be refused, not zero-filled
+    /// and started as if it were complete.
+    private static func loadableBytes(_ reader: DiscReader, entry: DiscBootEntry) -> Int? {
+        let start = Int(entry.loadLBA) * isoLogicalSector
+        guard start > 0, start < reader.count else { return nil }
         var length = max(Int(entry.sectorCount), 1) * 512
-        // A boot image that is an ELF knows its own length. Builders usually
-        // set the catalog's sector count to match, but not always — and a
-        // short count would otherwise hand the importer a truncated file.
-        if let needed = elfFileLength(at: start) {
+        if let needed = elfFileLength(reader, at: start) {
             length = max(length, needed)
         }
         length = min(length, BootImage.maximumBytes)
-
-        let end = min(start + length, data.count)
-        var bytes = [UInt8](data[data.startIndex + start ..< data.startIndex + end])
-        if bytes.count < length {
-            bytes.append(contentsOf: [UInt8](repeating: 0, count: length - bytes.count))
-        }
-        return (entry, bytes)
+        guard length > 0, start + length <= reader.count else { return nil }
+        return length
     }
 
     /// The file length the ELF program headers need. Section headers after the
     /// segments are irrelevant to booting, so this is usually smaller than the
     /// file on disc and never larger than the segments it must contain.
-    private func elfFileLength(at start: Int) -> Int? {
-        let reader = DiscReader(data)
+    private static func elfFileLength(_ reader: DiscReader, at start: Int) -> Int? {
         guard reader.byte(start) == 0x7F,
               reader.byte(start + 1) == 0x45,
               reader.byte(start + 2) == 0x4C,
@@ -273,14 +285,24 @@ final class DiscImage {
     }
 
     /// A disc can offer several entries: an x86 default plus a RISC-V section
-    /// entry is what a multi-platform build produces. Prefer the one whose
-    /// image is actually RV32 ELF; fall back to the first bootable entry,
-    /// which is what a BIOS would do.
+    /// entry is what a multi-platform build produces. Prefer, in order: an
+    /// image that is actually RV32 ELF; a section whose ID names RISC-V, since
+    /// El Torito's platform byte cannot; flat code over another architecture's
+    /// ELF; then the first bootable entry, which is what a BIOS would do.
     private static func preferredEntryIndex(_ reader: DiscReader, entries: [DiscBootEntry]) -> Int? {
         let bootable = entries.indices.filter { entries[$0].bootable }
         guard !bootable.isEmpty else { return nil }
         if let elf = bootable.first(where: { imageKind(reader, entry: entries[$0]) == .elf32RISCVCandidate }) {
             return elf
+        }
+        if let named = bootable.first(where: { entry in
+            guard let section = entry.section?.lowercased() else { return false }
+            return section.contains("risc") || section.contains("rv32") || section.contains("rv64")
+        }) {
+            return named
+        }
+        if let flat = bootable.first(where: { imageKind(reader, entry: entries[$0]) == .flat }) {
+            return flat
         }
         return bootable.first
     }
@@ -303,11 +325,6 @@ final class DiscImage {
             return .otherELF
         }
         return .elf32RISCVCandidate
-    }
-
-    private static func bootImageKind(_ reader: DiscReader, entries: [DiscBootEntry]) -> DiscInfo.BootImageKind? {
-        guard let index = preferredEntryIndex(reader, entries: entries) else { return nil }
-        return imageKind(reader, entry: entries[index])
     }
 
     static func looksLikeISO(_ data: Data) -> Bool {
@@ -368,9 +385,10 @@ final class DiscImage {
             files: files,
             bootable: boots.contains { $0.bootable },
             bootEntries: boots,
-            summary: summaryText(label: label, sectorCount: sectors, bootEntries: boots),
-            bootImageKind: bootImageKind(reader, entries: boots),
-            preferredBootIndex: preferred
+            summary: summaryText(label: label, sectorCount: sectors, bootEntry: preferred.map { boots[$0] }),
+            bootImageKind: preferred.map { imageKind(reader, entry: boots[$0]) },
+            preferredBootIndex: preferred,
+            bootImageBytes: preferred.flatMap { loadableBytes(reader, entry: boots[$0]) }
         )
     }
 
@@ -380,10 +398,11 @@ final class DiscImage {
         return trimmed.isEmpty ? "Untitled disc" : trimmed
     }
 
-    private static func summaryText(label: String, sectorCount: Int, bootEntries: [DiscBootEntry]) -> String {
+    private static func summaryText(label: String, sectorCount: Int, bootEntry: DiscBootEntry?) -> String {
         let sectors = grouped(sectorCount)
-        if let boot = bootEntries.first(where: { $0.bootable }) {
-            return "ISO 9660 · \"\(label)\" · \(sectors) sectors · bootable (\(boot.platform) El Torito)"
+        if let boot = bootEntry {
+            let section = boot.section.map { " · \($0) section" } ?? ""
+            return "ISO 9660 · \"\(label)\" · \(sectors) sectors · bootable (\(boot.platform) El Torito\(section))"
         }
         return "ISO 9660 · \"\(label)\" · \(sectors) sectors · no boot catalog"
     }
@@ -543,10 +562,12 @@ final class DiscImage {
                 var named = entry
                 named.section = section.isEmpty ? nil : section
                 result.append(named)
-                // Bit 5 says a Section Entry Extension follows this entry.
+                // Bit 5 says a Section Entry Extension follows this entry; the
+                // next record's 0x44 indicator proves it is really there.
+                let next = cursor + 32
                 let hasExtension = (reader.byte(cursor + 1) ?? 0) & 0x20 != 0
-                cursor += 32
-                if hasExtension { cursor += 32 }
+                    && reader.byte(next) == 0x44
+                cursor = hasExtension ? next + 32 : next
             }
             if indicator == 0x91 { break }
         }

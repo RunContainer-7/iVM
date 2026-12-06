@@ -261,6 +261,25 @@ final class DiscImageTests: XCTestCase {
         XCTAssertEqual(Array(boot.bytes.prefix(4)), [0x7F, 0x45, 0x4C, 0x46])
     }
 
+    func testPrefersALabeledRISCVSectionOverABootableDefault() throws {
+        // The default entry is bootable x86, but a multi-platform builder can
+        // name the section: the flat image there is the one meant for us.
+        let disc = try DiscImage(data: makeISO(
+            bootProgram: bootProgram(),
+            sectionEntry: true,
+            defaultBootable: true,
+            sectionBootData: Data([0x13, 0x00, 0x00, 0x00]) // nop
+        ))
+        XCTAssertEqual(disc.info.bootImageKind, DiscInfo.BootImageKind.flat)
+        XCTAssertEqual(disc.info.preferredBootEntry?.section, "RISC-V")
+        XCTAssertEqual(disc.info.architectureHint, DiscInfo.ArchitectureHint.riscv)
+        XCTAssertTrue(disc.info.canBootEngine)
+        XCTAssertTrue(disc.info.summary.contains("RISC-V section"), "summary: \(disc.info.summary)")
+
+        let boot = try XCTUnwrap(disc.bootImage())
+        XCTAssertEqual(boot.entry.loadLBA, 21, "the labeled section, not the x86 default")
+    }
+
     func testUEFIMediaIsStillAttempted() throws {
         var bytes = [UInt8](makeISO(bootProgram: bootProgram()))
         let catalog = 19 * 2048
@@ -356,7 +375,21 @@ final class DiscImageTests: XCTestCase {
     func testBootImageRejectsACatalogPastTheEnd() throws {
         let disc = try DiscImage(data: makeISO(bootProgram: bootProgram(), bootLBA: 9999))
         XCTAssertTrue(disc.info.bootable, "the catalog is still readable")
+        XCTAssertFalse(disc.info.canBootEngine, "an entry past EOF must not be offered")
         XCTAssertNil(disc.bootImage(), "an LBA past EOF is not an image")
+    }
+
+    func testRefusesATruncatedELFImage() throws {
+        let elf = try XCTUnwrap(Data(base64Encoded: ClangKernelFixture.elfBase64, options: .ignoreUnknownCharacters))
+        let whole = makeISO(bootData: elf, sectorCount: 4)
+        // Keep the ISO headers and catalog, cut the ELF off inside its load
+        // segment. The loader used to zero-fill the rest and run it.
+        let truncated = Data(whole.prefix(20 * 2048 + 100))
+
+        let disc = try DiscImage(data: truncated)
+        XCTAssertTrue(disc.info.bootable, "the catalog itself is intact")
+        XCTAssertFalse(disc.info.canBootEngine, "the ELF's segments do not fit on the disc")
+        XCTAssertNil(disc.bootImage(), "a truncated kernel must not be zero-filled")
     }
 
     /// The card said "no boot image", so the machine must not quietly boot the

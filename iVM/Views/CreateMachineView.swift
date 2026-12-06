@@ -158,7 +158,7 @@ struct CreateMachineView: View {
             return importedURL.map { "Runs \($0.lastPathComponent) with syscalls handled by the app." }
                 ?? "Needs a RISC-V program; nothing boots."
         case (.emulate, .demo):
-            if let info = discInfo, info.architectureHint == .pc {
+            if let info = discInfo, info.architectureHint == .pc, discBootable {
                 return "Boots the demo firmware. \(info.volumeLabel) looks like PC media; its El Torito entry can still be tried from the disc row."
             }
             return "Boots iVM's RV32IMA demo firmware."
@@ -393,7 +393,7 @@ struct CreateMachineView: View {
                 }
                 .cardSurface()
 
-                if let info = discInfo, info.bootable, info.architectureHint == .pc {
+                if let info = discInfo, info.bootable, discBootable, info.architectureHint == .pc {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 12))
@@ -530,6 +530,9 @@ struct CreateMachineView: View {
             case .demo:
                 if let info = discInfo, info.architectureHint == .pc {
                     return "The bundled firmware boots. This disc looks like PC/EFI media; choose its El Torito entry to try the image as RISC-V."
+                }
+                if let info = discInfo, info.bootable, !discBootable {
+                    return "The bundled firmware boots. This disc's boot entry points past the end of the file, or its ELF is truncated, so the image cannot be loaded."
                 }
                 if discURL != nil, !discBootable {
                     return "The bundled firmware boots. This disc has no El Torito boot catalog, so it is readable but cannot boot."
