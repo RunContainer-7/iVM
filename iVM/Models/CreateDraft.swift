@@ -122,13 +122,20 @@ struct CreateDraft {
         switch mode {
         case .simulate:
             // Simulate has no machine to install an OS into, and no firmware:
-            // it runs one program.
+            // it runs one program. A disc attached earlier would be copied
+            // into a machine that has no disc device, so let it go here.
             path = .customProgram
             bootSource = .image
+            discURL = nil
+            discInfo = nil
         case .teleoperate:
-            // Teleoperate has no local boot medium; the fields are unused but
-            // must hold a value the record can decode.
+            // Teleoperate has no local medium at all. Carrying a disc into it
+            // copied gigabytes for a machine that could never read them — and
+            // a disc over the import cap failed the whole create.
             bootSource = .demo
+            discURL = nil
+            discInfo = nil
+            importedURL = nil
         case .emulate:
             if path == .existingOS {
                 bootSource = (discInfo?.canBootEngine == true) ? .disc : .demo
@@ -268,6 +275,13 @@ struct CreateDraft {
         }
     }
 
+    /// Whether the finished machine keeps the attached disc. Emulate is the
+    /// only mode with a disc device; Teleoperate is another computer and
+    /// Simulate runs one program with no machine around it.
+    var attachesDisc: Bool {
+        discURL != nil && mode == .emulate
+    }
+
     /// Every page must pass before a machine is created.
     var canCreate: Bool {
         guard mode.isSupported else { return false }
@@ -312,7 +326,7 @@ struct CreateDraft {
                 ("Protocol", "RFB (VNC)"),
             ]
         }
-        return [
+        var rows: [(label: String, value: String)] = [
             ("Mode", mode.title),
             ("CPU", mode == .simulate ? "RV32IMA · no machine" : "RV32IMA · 1 vCPU"),
             ("Memory", "\(memoryMB) MB"),
@@ -320,6 +334,12 @@ struct CreateDraft {
             ("JIT", wantsJIT ? "on when the kernel allows" : "off · interpreter only"),
             ("Boots", bootDetail),
         ]
+        // A custom-program machine can still keep a disc for the guest to
+        // read. The disc is not what boots, so say so explicitly.
+        if path == .customProgram, attachesDisc {
+            rows.append(("Disc", "\(discInfo?.volumeLabel ?? "attached") · read-only"))
+        }
+        return rows
     }
 
     /// Things the review page must say out loud, in the app's own words.

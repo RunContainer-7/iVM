@@ -272,6 +272,41 @@ final class RFBProtocolTests: XCTestCase {
         XCTAssertTrue(message.contains("did not ask for"), message)
     }
 
+    func testAnImpossibleScreenSizeIsRefusedBeforeAllocating() {
+        let output = Recipient()
+        let proto = RFBProtocol { output.data.append($0) }
+        var failure: String?
+        proto.onFailure = { failure = $0 }
+
+        proto.receive(Data("RFB 003.008\n".utf8))
+        proto.receive(Data([1, 1]))
+        proto.receive(Data([0, 0, 0, 0]))
+        proto.receive(Data(serverInit(width: 5000, height: 100, name: "big")))
+
+        let message = failure ?? ""
+        XCTAssertTrue(message.contains("4096"), message)
+        XCTAssertEqual(proto.framebuffer.snapshot().width, 0, "nothing may be allocated for a refused size")
+    }
+
+    func testAnOversizedNameIsRefused() {
+        let output = Recipient()
+        let proto = RFBProtocol { output.data.append($0) }
+        var failure: String?
+        proto.onFailure = { failure = $0 }
+
+        proto.receive(Data("RFB 003.008\n".utf8))
+        proto.receive(Data([1, 1]))
+        proto.receive(Data([0, 0, 0, 0]))
+
+        var initMessage: [UInt8] = [0, 4, 0, 2]
+        initMessage.append(contentsOf: RFBPixelFormat.requested.encoded)
+        initMessage.append(contentsOf: [0, 0x01, 0x86, 0xA0]) // 100,000 bytes
+        proto.receive(Data(initMessage))
+
+        XCTAssertNotNil(failure)
+        XCTAssertTrue(failure?.contains("100000") == true, failure ?? "")
+    }
+
     func testClipboardTextIsForwarded() {
         let (proto, _) = ready(width: 2, height: 1)
         var clipboard: String?

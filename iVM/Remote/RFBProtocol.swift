@@ -70,6 +70,13 @@ final class RFBProtocol {
     func receive(_ data: Data) {
         guard !failed else { return }
         buffer.append(contentsOf: data)
+        // A frame is at most a few megabytes; 64 MB is already more than a
+        // 4K raw screen. Past that the server is not speaking this protocol,
+        // and waiting for it to finish would exhaust the app's memory.
+        guard buffer.count <= 64 * 1024 * 1024 else {
+            fail("The server sent more than 64 MB without completing a message. The connection is not usable.")
+            return
+        }
         pump()
     }
 
@@ -293,12 +300,20 @@ final class RFBProtocol {
         let width = Int(be16(at: 0))
         let height = Int(be16(at: 2))
         let nameLength = Int(be32(at: 20))
+        // The length is server-controlled; refuse it before waiting for bytes
+        // that a hostile or broken server may never send.
+        guard nameLength <= 4096 else {
+            fail("The server named its desktop with \(nameLength) bytes, which is not a name.")
+            return false
+        }
         guard buffer.count >= 24 + nameLength else { return false }
         let name = String(decoding: buffer[24..<(24 + nameLength)], as: UTF8.self)
         consume(24 + nameLength)
 
-        guard width > 0, height > 0, width <= 16384, height <= 16384 else {
-            fail("The server reported an unusable screen size (\(width)×\(height)).")
+        // 4K screens are 3840 wide. A larger claim would allocate a buffer
+        // this app cannot afford, so it is refused with the number.
+        guard width > 0, height > 0, width <= 4096, height <= 4096 else {
+            fail("The server reported an unusable screen size (\(width)×\(height)). iVM accepts up to 4096×4096.")
             return false
         }
 
@@ -354,6 +369,10 @@ final class RFBProtocol {
         case 3:
             guard buffer.count >= 8 else { return false }
             let length = Int(be32(at: 4))
+            guard length <= 4 * 1024 * 1024 else {
+                fail("The server sent \(length) bytes of clipboard text; iVM caps it at 4 MB.")
+                return false
+            }
             guard buffer.count >= 8 + length else { return false }
             let text = String(decoding: buffer[8..<(8 + length)], as: UTF8.self)
             consume(8 + length)

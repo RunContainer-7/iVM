@@ -206,7 +206,10 @@ extension DiscInfo {
         }
         switch guestMedia {
         case .riscv32:
-            return "RISC-V boot image. iVM loads it at 0x8000_0000 and runs it."
+            if bootImageKind == .elf32RISCVCandidate {
+                return "Its El Torito image is an ELF32 RISC-V executable: iVM flattens it and starts it at 0x8000_0000."
+            }
+            return "Looks like RISC-V media from its name or section, but the catalog cannot prove the width or privilege level. iVM will try it; this engine is RV32IMA, so a 64-bit or supervisor-mode kernel will still not run."
         case .windows:
             return "Windows install media: x86-64/UEFI code. This engine is RV32IMA, so Windows cannot boot here — the disc can be read, but the CPU it needs is not the CPU this app has. UTM boots Windows only because it bundles QEMU's x86-64 emulator and UEFI firmware. To drive a real Windows PC, use Teleoperate."
         case .linux:

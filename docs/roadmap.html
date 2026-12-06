@@ -43,7 +43,7 @@
           <tr><td>Machine-mode CSRs and traps</td><td>An <code>ecall</code> reaches a handler and <code>mepc</code> points at the faulting instruction</td></tr>
           <tr><td>Timer interrupt</td><td>A guest installs <code>mtvec</code>, enables <code>MTIE</code>, and is interrupted with <code>mcause = 0x8000_0007</code></td></tr>
           <tr><td>Read-only disc</td><td>ISO 9660 and El Torito parsed from hand-built images; a guest reads sector 1 through the window</td></tr>
-          <tr><td>Modes</td><td>Emulate and Simulate start; Virtualise and Teleoperate refuse with a reason and a test asserts it</td></tr>
+          <tr><td>Modes</td><td>Emulate and Simulate start; Teleoperate connects with the RFB client; Virtualise refuses with a reason and a test asserts it</td></tr>
           <tr><td>ARM64 translator</td><td>Generated blocks run the firmware and produce byte-identical output to the interpreter</td></tr>
         </tbody>
       </table>
@@ -67,9 +67,12 @@
     <p><strong>Done when:</strong> an RV32 kernel with a built-in initramfs mounts a virtio disk and writes a file
     that survives a restart.</p>
 
-    <h3 id="teleoperate">4 · Teleoperate</h3>
-    <p>An outbound SSH or TCP serial transport feeding the existing console.</p>
-    <p><strong>Done when:</strong> the app attaches to a QEMU instance on a laptop and the key bar drives it.</p>
+    <h3 id="teleoperate">4 · Teleoperate — shipped in 0.4.0</h3>
+    <p>An RFB (VNC) client written in the app: versions 3.3, 3.7 and 3.8, None and VNC authentication,
+    Raw, CopyRect, RRE and Hextile. It drives Screen Sharing on macOS and TightVNC, RealVNC, TigerVNC or
+    x11vnc elsewhere.</p>
+    <p><strong>Next for it:</strong> TLS/VeNCrypt, and a visible clipboard bridge. The decoder is tested
+    against byte fixtures, not yet against a live server in CI.</p>
 
     <h2 id="later">Later</h2>
 

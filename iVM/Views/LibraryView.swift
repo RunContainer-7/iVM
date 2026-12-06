@@ -41,10 +41,15 @@ struct LibraryView: View {
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                Button {
-                                    machine.session.restart()
-                                } label: {
-                                    Label("Restart", systemImage: "arrow.clockwise")
+                                // Restarting a remote desktop from here would
+                                // open a VNC connection with no console to show
+                                // it or close it. Reconnect from its screen.
+                                if machine.spec.mode != .teleoperate {
+                                    Button {
+                                        machine.session.restart()
+                                    } label: {
+                                        Label("Restart", systemImage: "arrow.clockwise")
+                                    }
                                 }
                                 Button {
                                     sheet = .settings(machine)
@@ -149,10 +154,21 @@ struct MachineCard: View {
                         .lineLimit(1)
 
                     HStack(spacing: 7) {
-                        StatusDot(state: machine.session.state)
-                        Text(machine.session.state.label)
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary)
+                        if machine.spec.mode == .teleoperate {
+                            // The remote session is the truth while connecting:
+                            // MachineSession mirrors it as "running".
+                            Circle()
+                                .fill(remoteStatusColor)
+                                .frame(width: 7, height: 7)
+                            Text(machine.session.remote.state.label)
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            StatusDot(state: machine.session.state)
+                            Text(machine.session.state.label)
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
 
@@ -211,6 +227,15 @@ struct MachineCard: View {
                 .strokeBorder(Color.primary.opacity(0.055), lineWidth: 1)
         )
         .contentShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+    }
+
+    private var remoteStatusColor: Color {
+        switch machine.session.remote.state {
+        case .connected: return Theme.mint
+        case .connecting, .authenticating: return .orange
+        case .failed: return .red.opacity(0.85)
+        case .idle: return Color.secondary.opacity(0.5)
+        }
     }
 
     /// The badge says what the machine *is*, not only how fast it runs.

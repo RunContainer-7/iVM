@@ -329,7 +329,10 @@ struct CreateMachineView: View {
         let spec = draft.makeSpec()
         let machine = library.create(name: draft.effectiveName, spec: spec)
         let bootURL = spec.bootSource == .image ? draft.importedURL : nil
-        let discURL = draft.discURL
+        // Only an Emulate machine has a disc device. The draft drops a disc
+        // when the mode changes, but the copy is gated here too so a future
+        // path cannot quietly copy gigabytes into a remote desktop.
+        let discURL = draft.attachesDisc ? draft.discURL : nil
         let password = draft.remotePassword
 
         Task {

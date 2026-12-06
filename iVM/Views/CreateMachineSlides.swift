@@ -237,16 +237,20 @@ struct MediaSlide: View {
             if draft.mode == .simulate {
                 programCard(showsFirmware: false)
             } else if draft.path == .existingOS {
-                discCard
+                discCard(boots: true)
             } else {
                 programCard(showsFirmware: true)
+                // A custom-program machine can still keep a disc for its
+                // guest to read — the disc is not what boots, but it is
+                // media the machine is allowed to have.
+                discCard(boots: false)
             }
         }
     }
 
-    private var discCard: some View {
+    private func discCard(boots: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Disc")
+            SectionTitle(text: boots ? "Disc" : "Disc · optional")
 
             VStack(alignment: .leading, spacing: 0) {
                 SelectRow(
@@ -271,7 +275,7 @@ struct MediaSlide: View {
                     .padding(14)
                 } else if let info = draft.discInfo {
                     Divider().padding(.leading, 16)
-                    discInspection(info)
+                    discInspection(info, boots: boots)
                 }
 
                 if draft.discURL != nil {
@@ -295,16 +299,23 @@ struct MediaSlide: View {
             .cardSurface()
 
             if let info = draft.discInfo {
-                InlineNote(
-                    text: info.compatibilityNote,
-                    tint: verdictTint(info),
-                    symbol: info.isForeignToThisEngine ? "exclamationmark.triangle.fill" : "info.circle"
-                )
-
-                if info.canBootEngine {
+                if boots {
                     InlineNote(
-                        text: "The machine will load \(info.preferredBootEntry?.platform ?? "this") El Torito image at 0x8000_0000 and run it as RISC-V.",
-                        symbol: "arrow.down.to.line"
+                        text: info.compatibilityNote,
+                        tint: verdictTint(info),
+                        symbol: info.isForeignToThisEngine ? "exclamationmark.triangle.fill" : "info.circle"
+                    )
+
+                    if info.canBootEngine {
+                        InlineNote(
+                            text: "The machine will load \(info.preferredBootEntry?.platform ?? "this") El Torito image at 0x8000_0000 and run it as RISC-V.",
+                            symbol: "arrow.down.to.line"
+                        )
+                    }
+                } else {
+                    InlineNote(
+                        text: "Attached read-only for the guest to read. This machine boots the program above, not the disc.",
+                        symbol: "opticaldisc"
                     )
                 }
             }
@@ -373,7 +384,7 @@ struct MediaSlide: View {
         }
     }
 
-    private func discInspection(_ info: DiscInfo) -> some View {
+    private func discInspection(_ info: DiscInfo, boots: Bool) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(info.volumeLabel)
@@ -411,10 +422,10 @@ struct MediaSlide: View {
             HStack(spacing: 6) {
                 Text(info.guestMedia.title)
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(verdictTint(info))
+                    .foregroundStyle(boots ? verdictTint(info) : Color.secondary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(verdictTint(info).opacity(0.12), in: Capsule())
+                    .background((boots ? verdictTint(info) : Color.secondary).opacity(0.12), in: Capsule())
                 Spacer(minLength: 0)
             }
             .padding(.top, 1)

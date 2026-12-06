@@ -104,6 +104,43 @@ final class CreateDraftTests: XCTestCase {
         XCTAssertFalse(draft.makeSpec().usesDemoFirmware)
     }
 
+    func testSwitchingToTeleoperateDropsTheLocalMedium() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.existingOS)
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/disc.iso"), info: makeDisc(bootable: true))
+        XCTAssertTrue(draft.attachesDisc)
+
+        draft.chooseMode(.teleoperate)
+        XCTAssertNil(draft.discURL, "a remote desktop must not carry a disc it cannot read")
+        XCTAssertNil(draft.discInfo)
+        XCTAssertFalse(draft.attachesDisc)
+        XCTAssertEqual(draft.makeSpec().bootSource, .demo)
+    }
+
+    func testSwitchingToSimulateDropsTheDisc() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/disc.iso"), info: makeDisc(bootable: true))
+        draft.chooseMode(.simulate)
+        XCTAssertNil(draft.discURL, "Simulate has no disc device")
+        XCTAssertFalse(draft.attachesDisc)
+    }
+
+    func testACustomProgramCanKeepAReadableDisc() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+
+        let info = makeDisc(bootable: false, label: "DATA")
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/data.iso"), info: info)
+
+        XCTAssertTrue(draft.attachesDisc, "the guest can read a disc that does not boot")
+        XCTAssertTrue(draft.canContinue(from: .third))
+        XCTAssertEqual(draft.makeSpec().bootSource, .demo)
+        XCTAssertTrue(draft.summaryRows.contains { $0.label == "Disc" }, "the review must not hide the disc")
+    }
+
     // MARK: - Teleoperate rules
 
     func testTeleoperateNeedsAHost() {
@@ -231,6 +268,16 @@ final class CreateDraftTests: XCTestCase {
         )
         XCTAssertEqual(info.guestMedia, .linux)
         XCTAssertTrue(info.isForeignToThisEngine)
+    }
+
+    func testARiscvLabelWithoutAnElfIsCautious() {
+        // A distro ISO can carry "riscv" in its label and still be RV64 with a
+        // supervisor-mode kernel. That is not this engine, and the note says
+        // so instead of promising a boot.
+        let info = makeDisc(bootable: true, label: "riscv64 linux 6.1", files: [])
+        XCTAssertEqual(info.guestMedia, .riscv32)
+        XCTAssertTrue(info.compatibilityNote.contains("64-bit"), info.compatibilityNote)
+        XCTAssertTrue(info.compatibilityNote.contains("RV32IMA"), info.compatibilityNote)
     }
 
     func testARV32ElfOutranksPCFileNames() {

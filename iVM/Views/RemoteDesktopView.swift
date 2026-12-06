@@ -30,6 +30,31 @@ struct RemoteDesktopScreen: View {
             VStack(spacing: 0) {
                 statusStrip
 
+                // A connection lost after the first frame used to leave a
+                // frozen picture and a tiny label. The reason stays visible
+                // until the user reconnects or leaves.
+                if let failure = remote.state.failureMessage {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.orange)
+                            .padding(.top, 1)
+                        Text(failure)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(Theme.consoleText.opacity(0.9))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button("Retry") {
+                            session.restart()
+                        }
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.mint)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(Color.orange.opacity(0.12))
+                }
+
                 ZStack {
                     RemoteCanvas(
                         image: remote.frame,
@@ -41,10 +66,8 @@ struct RemoteDesktopScreen: View {
                         onClick: { point, button in
                             remote.click(at: point, button: button, modifiers: modifiers)
                         },
-                        onScroll: { button in
-                            let size = remote.remoteSize
-                            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                            remote.click(at: center, button: button)
+                        onScroll: { point, button in
+                            remote.click(at: point, button: button, modifiers: modifiers)
                         }
                     )
                     .opacity(remote.frame == nil ? 0 : 1)
@@ -54,20 +77,22 @@ struct RemoteDesktopScreen: View {
                     }
                 }
 
-                if showKeys {
+                if showKeys, !remote.viewOnly {
                     keyBar
                 }
             }
 
-            KeyCapture(
-                activation: keyboardTrigger,
-                onText: { remote.sendText($0, modifiers: modifiers) },
-                onDelete: { remote.sendKey(keysym: RemoteKeysym.backspace, modifiers: modifiers) },
-                onReturn: { remote.sendKey(keysym: RemoteKeysym.return, modifiers: modifiers) }
-            )
-            .frame(width: 1, height: 1)
-            .opacity(0.02)
-            .allowsHitTesting(false)
+            if !remote.viewOnly {
+                KeyCapture(
+                    activation: keyboardTrigger,
+                    onText: { remote.sendText($0, modifiers: modifiers) },
+                    onDelete: { remote.sendKey(keysym: RemoteKeysym.backspace, modifiers: modifiers) },
+                    onReturn: { remote.sendKey(keysym: RemoteKeysym.return, modifiers: modifiers) }
+                )
+                .frame(width: 1, height: 1)
+                .opacity(0.02)
+                .allowsHitTesting(false)
+            }
         }
         .navigationTitle(machine.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -108,6 +133,7 @@ struct RemoteDesktopScreen: View {
                     Image(systemName: keyboardUp ? "keyboard.chevron.compact.down" : "keyboard")
                         .foregroundStyle(.white)
                 }
+                .disabled(remote.viewOnly)
                 .accessibilityLabel(keyboardUp ? "Hide keyboard" : "Show keyboard")
             }
 
@@ -331,6 +357,7 @@ struct RemoteDesktopScreen: View {
     }
 
     private func toggleKeyboard() {
+        guard !remote.viewOnly else { return }
         if keyboardUp {
             UIApplication.shared.sendAction(
                 #selector(UIResponder.resignFirstResponder),
@@ -354,7 +381,7 @@ struct RemoteCanvas: UIViewRepresentable {
     var allowsInput: Bool
     var onPointer: (CGPoint, Int) -> Void
     var onClick: (CGPoint, Int) -> Void
-    var onScroll: (Int) -> Void
+    var onScroll: (CGPoint, Int) -> Void
 
     func makeUIView(context: Context) -> RemoteCanvasView {
         let view = RemoteCanvasView()
@@ -377,7 +404,9 @@ struct RemoteCanvas: UIViewRepresentable {
 final class RemoteCanvasView: UIView {
     var onPointer: ((CGPoint, Int) -> Void)?
     var onClick: ((CGPoint, Int) -> Void)?
-    var onScroll: ((Int) -> Void)?
+    /// Carries the point over the remote screen: a wheel event lands where the
+    /// fingers are, not at the centre of the desktop.
+    var onScroll: ((CGPoint, Int) -> Void)?
 
     var image: CGImage? {
         didSet { setNeedsDisplay() }
@@ -539,11 +568,16 @@ final class RemoteCanvasView: UIView {
         let translation = gesture.translation(in: self)
         if scaleToFit {
             guard gesture.state == .changed else { return }
+            let point = framebufferPoint(gesture.location(in: self))
+                ?? CGPoint(
+                    x: CGFloat(image?.width ?? 0) / 2,
+                    y: CGFloat(image?.height ?? 0) / 2
+                )
             scrollAccumulator += translation.y
             gesture.setTranslation(.zero, in: self)
             while abs(scrollAccumulator) >= 16 {
                 let up = scrollAccumulator > 0
-                onScroll?(up ? 4 : 5)
+                onScroll?(point, up ? 4 : 5)
                 scrollAccumulator += up ? -16 : 16
             }
         } else {

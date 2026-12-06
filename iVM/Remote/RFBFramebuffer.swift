@@ -127,7 +127,9 @@ final class RFBFramebuffer {
     /// Allocates for a new screen size. Returns true when the size changed.
     @discardableResult
     func resize(width newWidth: Int, height newHeight: Int) -> Bool {
-        guard newWidth > 0, newHeight > 0, newWidth <= 16384, newHeight <= 16384 else { return false }
+        // Four bytes per pixel; 4096² is already 64 MB. A server asking for
+        // more is refused by the protocol before this is reached.
+        guard newWidth > 0, newHeight > 0, newWidth <= 4096, newHeight <= 4096 else { return false }
         lock.lock()
         defer { lock.unlock() }
         guard newWidth != width || newHeight != height else { return false }
