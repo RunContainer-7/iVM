@@ -180,6 +180,7 @@ final class MachineSession: ObservableObject {
         // RV32IMA boots; a desktop ISO's x86 or UEFI image is loaded too, and
         // its bytes simply run as RISC-V.
         var image = bootImage() ?? []
+        var sourceBytes = image.count
         var discBoot: DiscBootEntry?
         // Only a machine that was told to boot its disc does so. Otherwise a
         // missing boot.bin would silently start the attached disc while the
@@ -187,6 +188,7 @@ final class MachineSession: ObservableObject {
         if image.isEmpty, spec.mode == .emulate, spec.bootSource == .disc,
            let fromDisc = discImage?.bootImage() {
             image = fromDisc.bytes
+            sourceBytes = image.count
             discBoot = fromDisc.entry
         }
 
@@ -195,16 +197,17 @@ final class MachineSession: ObservableObject {
             return
         }
 
-        // A boot.bin can be replaced outside the create flow (the folder is in
-        // Files), and RAM can be lowered after import. Validate here too, so a
-        // truncated kernel never runs as if it were complete.
-        if spec.bootSource == .image {
-            do {
-                image = try BootImage.flatImage(from: Data(image))
-            } catch {
-                state = .halted(error.localizedDescription)
-                return
-            }
+        // Every medium goes through the same importer. An ELF becomes the flat
+        // image the CPU starts on — including a disc's El Torito image, which
+        // is often the kernel ELF itself — and a flat image passes through.
+        // A boot.bin can also be replaced outside the create flow (the folder
+        // is in Files), and RAM can be lowered after import, so validate here
+        // too and never run a truncated kernel as if it were complete.
+        do {
+            image = try BootImage.flatImage(from: Data(image))
+        } catch {
+            state = .halted(error.localizedDescription)
+            return
         }
         do {
             try BootImage.validateFit(imageBytes: image.count, ramBytes: spec.memoryBytes)
@@ -229,7 +232,7 @@ final class MachineSession: ObservableObject {
         }
 
         console.clear()
-        if let banner = discBanner(discImage, booting: discBoot, imageBytes: image.count) {
+        if let banner = discBanner(discImage, booting: discBoot, imageBytes: image.count, sourceBytes: sourceBytes) {
             console.append(Array(banner.utf8))
         }
 
@@ -332,7 +335,7 @@ final class MachineSession: ObservableObject {
 
     /// What the guest cannot tell you about its own disc, printed before it
     /// boots: what the file is, and whether this engine can execute it.
-    private func discBanner(_ disc: DiscImage?, booting: DiscBootEntry?, imageBytes: Int) -> String? {
+    private func discBanner(_ disc: DiscImage?, booting: DiscBootEntry?, imageBytes: Int, sourceBytes: Int) -> String? {
         guard let disc = disc else { return nil }
         let fileCount = disc.info.files.count
         var lines = ["[disc] \(disc.info.summary)"]
@@ -340,7 +343,11 @@ final class MachineSession: ObservableObject {
             lines[0] += " · \(fileCount) file\(fileCount == 1 ? "" : "s")"
         }
         if let entry = booting {
-            lines.append("[disc] booting the El Torito image: \(imageBytes) bytes, loaded at 0x8000_0000.")
+            if imageBytes != sourceBytes {
+                lines.append("[disc] booting the El Torito image: \(sourceBytes) bytes on disc, flattened to \(imageBytes) bytes at 0x8000_0000 (\(entry.mediaName)).")
+            } else {
+                lines.append("[disc] booting the El Torito image: \(imageBytes) bytes, loaded at 0x8000_0000 (\(entry.mediaName)).")
+            }
             lines.append("[disc] the catalog cannot say which architecture this image is for, so it runs as RISC-V; if nothing appears within \(Int(quietLimit)) seconds the session stops it.")
         } else if disc.info.bootable {
             let platforms = Set(disc.info.bootEntries.map { $0.platform })

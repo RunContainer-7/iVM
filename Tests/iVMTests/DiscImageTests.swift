@@ -18,7 +18,16 @@ final class DiscImageTests: XCTestCase {
     ///     17  El Torito boot record  → catalog at 19
     ///     18  root directory         → HELLO.TXT at 20
     ///     19  boot catalog
-    private func makeISO(bootProgram: [UInt32] = [], bootLBA: UInt32 = 20) -> Data {
+    private func makeISO(
+        bootProgram: [UInt32] = [],
+        bootLBA: UInt32 = 20,
+        bootData: Data? = nil,
+        sectorCount: UInt16? = nil,
+        sectionEntry: Bool = false,
+        defaultBootable: Bool = false,
+        sectionBootData: Data? = nil,
+        sectionLBA: UInt32 = 21
+    ) -> Data {
         let sector = 2048
         var bytes = [UInt8](repeating: 0, count: 24 * sector)
 
@@ -83,6 +92,32 @@ final class DiscImageTests: XCTestCase {
         writeRecord(at: root + 34, extent: 18, size: UInt32(sector), flags: 0x02, name: [0x01])
         writeRecord(at: root + 68, extent: 20, size: 5, flags: 0x00, name: Array("HELLO.TXT;1".utf8))
 
+        // The boot image: words, or a real file (an ELF, for the boot test).
+        let imageStart = Int(bootLBA) * sector
+        var imageBytes: [UInt8] = []
+        if let bootData = bootData {
+            imageBytes = [UInt8](bootData)
+        } else {
+            for word in bootProgram {
+                imageBytes.append(UInt8(truncatingIfNeeded: word))
+                imageBytes.append(UInt8(truncatingIfNeeded: word >> 8))
+                imageBytes.append(UInt8(truncatingIfNeeded: word >> 16))
+                imageBytes.append(UInt8(truncatingIfNeeded: word >> 24))
+            }
+        }
+        let bootBytes = imageBytes.isEmpty ? 2048 : imageBytes.count
+        let sectors = sectorCount ?? UInt16((bootBytes + 511) / 512)
+        if imageStart >= 0, imageStart + imageBytes.count <= bytes.count {
+            bytes.replaceSubrange(imageStart..<(imageStart + imageBytes.count), with: imageBytes)
+        }
+        if let sectionBootData = sectionBootData {
+            let sectionStart = Int(sectionLBA) * sector
+            let sectionBytes = [UInt8](sectionBootData)
+            if sectionStart >= 0, sectionStart + sectionBytes.count <= bytes.count {
+                bytes.replaceSubrange(sectionStart..<(sectionStart + sectionBytes.count), with: sectionBytes)
+            }
+        }
+
         // Boot catalog: a 32-byte validation entry, then the initial entry.
         // There is no count field — a parser that reads one is reading the
         // first entry's boot indicator instead.
@@ -91,19 +126,33 @@ final class DiscImageTests: XCTestCase {
         bytes[catalog + 1] = 0x00 // x86
         bytes[catalog + 30] = 0x55
         bytes[catalog + 31] = 0xAA
-        let entry = catalog + 32
-        bytes[entry] = 0x88 // bootable
-        bytes[entry + 1] = 0x00 // no emulation
-        put16(0x7C0, at: entry + 2)
-        let bootBytes = bootProgram.isEmpty ? 2048 : bootProgram.count * 4
-        put16(UInt16((bootBytes + 511) / 512), at: entry + 6)
-        put32(bootLBA, at: entry + 8)
 
-        let imageStart = Int(bootLBA) * sector
-        if imageStart >= 0, imageStart + bootProgram.count * 4 <= bytes.count {
-            for (index, word) in bootProgram.enumerated() {
-                put32(word, at: imageStart + index * 4)
-            }
+        func writeEntry(at base: Int, bootable: Bool, sectors: UInt16, lba: UInt32) {
+            bytes[base] = bootable ? 0x88 : 0x00
+            bytes[base + 1] = 0x00 // no emulation
+            put16(0x7C0, at: base + 2)
+            put16(sectors, at: base + 6)
+            put32(lba, at: base + 8)
+        }
+
+        if sectionEntry {
+            // A default entry (bootable or not), then one final section header
+            // with one bootable entry whose platform comes from that header.
+            writeEntry(
+                at: catalog + 32,
+                bootable: defaultBootable,
+                sectors: defaultBootable ? sectors : 0,
+                lba: defaultBootable ? bootLBA : 0
+            )
+            bytes[catalog + 64] = 0x91 // final section header
+            bytes[catalog + 65] = 0x01 // PowerPC, to prove per-section platform
+            put16(1, at: catalog + 66)
+            putString("RISC-V", at: catalog + 68)
+            let sectionSectors = sectionBootData.map { UInt16(($0.count + 511) / 512) } ?? sectors
+            let sectionEntryLBA = sectionBootData == nil ? bootLBA : sectionLBA
+            writeEntry(at: catalog + 96, bootable: true, sectors: sectionSectors, lba: sectionEntryLBA)
+        } else {
+            writeEntry(at: catalog + 32, bootable: true, sectors: sectors, lba: bootLBA)
         }
 
         return Data(bytes)
@@ -173,6 +222,92 @@ final class DiscImageTests: XCTestCase {
 
         let first = UInt32(boot.bytes[0]) | UInt32(boot.bytes[1]) << 8 | UInt32(boot.bytes[2]) << 16 | UInt32(boot.bytes[3]) << 24
         XCTAssertEqual(first, program[0], "the boot image must start at its load LBA")
+    }
+
+    func testBootsASectionEntryWhenTheDefaultIsNotBootable() throws {
+        let disc = try DiscImage(data: makeISO(bootProgram: bootProgram(), sectionEntry: true))
+        XCTAssertEqual(disc.info.bootEntries.count, 2, "the default entry and the section entry are both real")
+        XCTAssertFalse(disc.info.bootEntries[0].bootable)
+
+        let section = try XCTUnwrap(disc.info.bootEntries.last)
+        XCTAssertTrue(section.bootable)
+        XCTAssertEqual(section.platform, "PowerPC", "a section entry takes the header's platform")
+        XCTAssertEqual(section.section, "RISC-V")
+        XCTAssertEqual(section.mediaName, "no emulation")
+
+        let boot = try XCTUnwrap(disc.bootImage(), "the section entry names the boot image")
+        XCTAssertEqual(boot.entry.section, "RISC-V")
+        XCTAssertEqual(boot.entry.loadLBA, 20)
+    }
+
+    func testPrefersARV32ELFSectionOverADefaultEntry() throws {
+        let elf = try XCTUnwrap(Data(base64Encoded: ClangKernelFixture.elfBase64, options: .ignoreUnknownCharacters))
+        let disc = try DiscImage(data: makeISO(
+            bootProgram: bootProgram(),
+            defaultBootable: true,
+            sectionEntry: true,
+            sectionBootData: elf
+        ))
+        XCTAssertEqual(disc.info.bootEntries.count, 2)
+        XCTAssertTrue(disc.info.bootEntries[0].bootable, "the default entry is a real option")
+        XCTAssertEqual(disc.info.bootImageKind, .elf32RISCVCandidate, "the RISC-V section wins")
+        XCTAssertEqual(disc.info.architectureHint, .riscv)
+
+        let boot = try XCTUnwrap(disc.bootImage())
+        XCTAssertEqual(boot.entry.section, "RISC-V")
+        XCTAssertEqual(boot.entry.loadLBA, 21)
+        XCTAssertEqual(boot.bytes.count, 5632, "the ELF's 11 catalog sectors")
+        XCTAssertEqual(Array(boot.bytes.prefix(4)), [0x7F, 0x45, 0x4C, 0x46])
+    }
+
+    func testELFElToritoImageIsReadWholeAndBoots() throws {
+        let elf = try XCTUnwrap(Data(base64Encoded: ClangKernelFixture.elfBase64, options: .ignoreUnknownCharacters))
+        // The catalog says four 512-byte sectors, less than the ELF's segment
+        // needs; the loader has to read the file the headers describe.
+        let disc = try DiscImage(data: makeISO(bootData: elf, sectorCount: 4))
+        XCTAssertEqual(disc.info.bootImageKind, .elf32RISCVCandidate)
+        XCTAssertEqual(disc.info.architectureHint, .riscv, "a real RV32 ELF outranks filename guesses")
+        XCTAssertTrue(disc.info.canBootEngine)
+
+        let boot = try XCTUnwrap(disc.bootImage())
+        XCTAssertEqual(boot.entry.sectorCount, 4)
+        XCTAssertEqual(boot.bytes.count, 4120, "the loader must read as far as the PT_LOAD segment")
+        XCTAssertEqual(Array(boot.bytes.prefix(4)), [0x7F, 0x45, 0x4C, 0x46])
+
+        let flat = try BootImage.flatImage(from: Data(boot.bytes))
+        XCTAssertEqual(flat.count, 24)
+
+        var spec = MachineSpec()
+        spec.mode = .emulate
+        spec.memoryMB = 32
+        spec.bootSource = .disc
+        let session = MachineSession(spec: spec, bootImage: { nil }, disc: { disc }, quietLimit: 5)
+        session.start()
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, !session.console.text.contains("H") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        defer { session.stop() }
+
+        let output = session.console.text
+        XCTAssertTrue(output.contains("flattened to 24 bytes"), "the banner did not explain the flattening: \(output)")
+        XCTAssertTrue(output.contains("H"), "the ISO's ELF never ran: \(output)")
+    }
+
+    /// The ISO path and the translator share one image: an ELF boot image
+    /// flattened from a disc must run through ARM64 blocks when this host
+    /// allows executable pages.
+    func testDiscBootedELFCodeRunsUnderJITWhenAvailable() throws {
+        let elf = try XCTUnwrap(Data(base64Encoded: ClangKernelFixture.elfBase64, options: .ignoreUnknownCharacters))
+        let disc = try DiscImage(data: makeISO(bootData: elf))
+        let boot = try XCTUnwrap(disc.bootImage())
+        let flat = try BootImage.flatImage(from: Data(boot.bytes))
+
+        let machine = RV32Machine(image: flat, memoryBytes: 4096, disc: disc, enableJIT: true)
+        try XCTSkipUnless(machine.jitActive, "executable pages are refused on this host")
+        XCTAssertEqual(machine.runSlice(200), "Guest exited (ecall)")
+        XCTAssertTrue(machine.jitHasRun, "the disc's code never entered a translated block")
+        XCTAssertEqual(String(decoding: machine.takeOutput(), as: UTF8.self), "H")
     }
 
     func testBootImageRejectsACatalogPastTheEnd() throws {

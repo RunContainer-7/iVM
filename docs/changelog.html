@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.3.2 boots your own RV32IMA OS from a flat binary or an ELF32 RISC-V executable; 0.3.1 makes document opening reliable and keeps the About sheet safe.">
+<meta name="description" content="What changed in each iVM release: 0.3.3 boots an RV32IMA ISO through its full El Torito catalog and flattens an ELF boot image; 0.3.2 boots your own OS from a flat binary or an ELF32 RISC-V executable.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,25 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v033">0.3.3 — a proper ISO boots</h2>
+    <p><strong>Released 6 December 2026.</strong> A disc built for this engine now boots through the catalog, not just through its first entry.</p>
+    <ul>
+      <li><strong>The whole El Torito catalog is read.</strong> Section headers (0x90/0x91) and their entries are
+      parsed, each with the platform from its own header. A disc that only offers section entries boots instead of
+      reporting that it has no usable catalog.</li>
+      <li><strong>An ELF boot image is flattened.</strong> Many builders put the kernel ELF itself at the El Torito
+      load address. iVM reads the length the ELF's program headers need, even when the catalog's sector count is
+      short, and flattens it exactly like an imported <code>.elf</code>. An invalid ELF is refused with the
+      importer's reason instead of having its header executed as code.</li>
+      <li><strong>A real RV32 ELF outranks filename guesses.</strong> A disc with an EFI directory — which
+      grub-mkrescue adds to everything — is still recognised as RISC-V when its boot image is ELF32 RISC-V, and is
+      selected as the boot medium automatically.</li>
+      <li><strong>The translator covers the same path.</strong> The disc image is flattened into RAM before the CPU
+      starts, so ARM64 blocks run it exactly like an imported kernel. A test drives the ISO's ELF through the
+      translator whenever the host grants executable pages.</li>
+      <li><strong>Version 0.3.3, build 16.</strong> The firmware still says 0.3.</li>
+    </ul>
 
     <h2 id="v032">0.3.2 — boot the OS you built</h2>
     <p><strong>Released 5 December 2026.</strong> For a kernel linked at the RAM base, there is no conversion step left.</p>
@@ -290,7 +309,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.2 · MIT</span>
+  <span>iVM 0.3.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

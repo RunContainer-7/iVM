@@ -112,7 +112,9 @@
     iVM runs. A PIE, a 64-bit ELF, another architecture, or an entry point anywhere other than
     <code>0x8000_0000</code> is rejected with the reason instead of being executed as garbage. Both
     <code>.elf</code> and <code>.bin</code> are declared for Files, so it can offer iVM when you tap one
-    (Share → iVM is the fallback if Files only shows Quick Look; this association is new).</p>
+    (Share → iVM is the fallback if Files only shows Quick Look). An ISO can carry that same ELF as its El Torito
+    boot image: iVM reads the catalog, follows the bootable entry, and flattens the ELF it finds there before the
+    CPU starts.</p>
 
     <p>The machine contract, before you write a line of linker script:</p>
     <div class="tablewrap">
@@ -249,7 +251,7 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.2 · MIT</span>
+  <span>iVM 0.3.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

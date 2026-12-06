@@ -1,8 +1,9 @@
 window.IVM_SEARCH = [
+  { t: "What changed in 0.3.3", s: "Changelog · 0.3.3", u: "changelog.html#v033", k: "iso el torito section header elf boot image flatten jit" },
   { t: "What changed in 0.3.2", s: "Changelog · 0.3.2", u: "changelog.html#v032", k: "elf own os kernel flat binary load entry" },
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative" },
   { t: "Boot an OS you built", s: "Machines · Own OS", u: "machines.html#own-os", k: "elf elf32 riscv kernel linker entry uart memory map build clang" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.3.2 unsigned download" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.3.3 unsigned download" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },
 
   { t: "Sideloading with Sideloadly", s: "Install · Windows", u: "install.html#sideloadly", k: "windows itunes icloud usb apple id sign trust" },

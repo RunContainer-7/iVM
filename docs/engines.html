@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.3.2: an RV32IMA interpreter, an ARM64 block translator, four modes with honest status, and a read-only disc device.">
+<meta name="description" content="What executes the guest in iVM 0.3.3: an RV32IMA interpreter, an ARM64 block translator, four modes with honest status, and a read-only disc device.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -157,8 +157,8 @@
     <ul>
       <li><strong>ISO 9660</strong>: primary volume descriptor, volume label, root directory, one level of
       subdirectories, up to 200 files.</li>
-      <li><strong>El Torito</strong>: the boot catalog, its platform (x86, PowerPC, Mac, UEFI) and the load LBA of
-      each bootable entry.</li>
+      <li><strong>El Torito</strong>: the validation entry, the initial/default entry, and every section header
+      (0x90/0x91) with its own platform (x86, PowerPC, Mac, UEFI) and the load LBA of each bootable entry.</li>
       <li><strong>Everything else</strong>: treated as raw sectors, with the first 32 printable bytes as a label.</li>
     </ul>
     <p>Malformed discs degrade — fewer files, not bootable — instead of failing the import. A truncated download
@@ -168,6 +168,10 @@
     <p>The disc can be the boot medium. With no <code>.bin</code> attached, the El Torito image is loaded at
     <code>0x8000_0000</code> and the CPU starts on it — what a BIOS does with the catalog, minus the firmware. A
     disc built for this architecture boots and prints.</p>
+    <p>0.3.3 reads the whole catalog, including section headers, and follows whichever entry is bootable. If that
+    entry points at an ELF32 RISC-V file — a common way to put the kernel itself on a disc — iVM reads the length
+    the ELF's program headers need (even when the catalog's sector count is short) and flattens it, so the CPU
+    starts on the kernel rather than on an ELF header. A flat RV32 boot image still loads unchanged.</p>
     <p>What that does not do is turn an Ubuntu ISO into a working machine, and the gap is not in the parser:</p>
     <ol>
       <li><strong>A guest architecture the engine can run.</strong> El Torito has no platform id for RISC-V, so the
@@ -196,7 +200,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.2 · MIT</span>
+  <span>iVM 0.3.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

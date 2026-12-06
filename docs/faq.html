@@ -58,13 +58,14 @@
     <code>Emulate · JIT · ARM64 blocks</code>. See <a href="engines.html#jit-probe">the translator</a>.</p>
 
     <h2 id="iso">Can it boot an ISO?</h2>
-    <p>Yes, if the disc's El Torito boot image is code this engine can run. Opening a .iso from Files starts here. With no <code>.bin</code> attached, the
-    image is loaded at <code>0x8000_0000</code> and the CPU starts on it — a disc built for RV32IMA boots and
-    prints. A desktop ISO (x86-64 or ARM64) is also loaded and its bytes run as RISC-V: usually the CPU stops on a
-    word it cannot decode and names it, but not always, and either way it is not the program the disc meant to boot —
-    that needs an engine for its architecture. Sectors are readable through the window at
-    <code>0x1000_2000</code>. Details on
-    <a href="engines.html#iso">ISO boot</a>.</p>
+    <p>Yes, if the disc's El Torito boot image is code this engine can run. Opening a .iso from Files starts here. iVM
+    reads the whole boot catalog — the default entry and every section entry — and, with no <code>.bin</code> attached,
+    loads the selected image at <code>0x8000_0000</code>. If that image is an ELF32 RISC-V executable (a common way
+    to put the kernel itself on the disc) it is flattened first, exactly like an imported <code>.elf</code>. A disc
+    built for RV32IMA boots and prints. A desktop ISO (x86-64 or ARM64) is also loaded and its bytes run as RISC-V:
+    usually the CPU stops on a word it cannot decode and names it, but not always, and either way it is not the
+    program the disc meant to boot — that needs an engine for its architecture. Sectors are readable through the
+    window at <code>0x1000_2000</code>. Details on <a href="engines.html#iso">ISO boot</a>.</p>
 
     <h2 id="app-store">Why isn't it on the App Store?</h2>
     <p>App Review guideline 2.5.2 restricts apps that execute downloaded code, and a virtual machine is the
@@ -111,7 +112,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.3.2 · MIT</span>
+  <span>iVM 0.3.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
