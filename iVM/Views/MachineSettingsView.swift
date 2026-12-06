@@ -182,7 +182,7 @@ struct MachineSettingsView: View {
                     Text("Port")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                     Spacer()
-                    TextField("5900", value: $remotePort, format: .number)
+                    TextField("5900", value: $remotePort, format: .number.grouping(.never))
                         .font(.system(size: 15, weight: .medium, design: .monospaced))
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)

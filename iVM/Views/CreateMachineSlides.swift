@@ -251,9 +251,7 @@ struct MediaSlide: View {
             VStack(alignment: .leading, spacing: 0) {
                 SelectRow(
                     title: draft.discURL?.lastPathComponent ?? "Attach an ISO or .img",
-                    detail: draft.discURL == nil
-                        ? "ISO 9660, El Torito and raw images — read-only for the guest"
-                        : (draft.discInfo == nil ? "Reading the volume…" : "Attached read-only"),
+                    detail: discDetail,
                     selected: false,
                     accessory: draft.discURL == nil ? "Choose" : "Replace",
                     symbol: "opticaldisc",
@@ -311,6 +309,21 @@ struct MediaSlide: View {
                 }
             }
         }
+    }
+
+    /// The row's second line, which must not keep saying "reading" after the
+    /// read has failed.
+    private var discDetail: String {
+        guard draft.discURL != nil else {
+            return "ISO 9660, El Torito and raw images — read-only for the guest"
+        }
+        if isReadingDisc { return "Reading the volume…" }
+        guard let info = draft.discInfo else {
+            return "This file could not be read as a disc image."
+        }
+        if !info.bootable { return "Read-only · no El Torito boot catalog" }
+        if !info.canBootEngine { return "Read-only · its boot entry cannot be loaded" }
+        return "Read-only, bootable · \(info.guestMedia.title)"
     }
 
     private func programCard(showsFirmware: Bool) -> some View {
@@ -651,7 +664,7 @@ struct RemoteHostSlide: View {
                     Text("Port")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                     Spacer()
-                    TextField("5900", value: $draft.remote.port, format: .number)
+                    TextField("5900", value: $draft.remote.port, format: .number.grouping(.never))
                         .font(.system(size: 15, weight: .medium, design: .monospaced))
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
