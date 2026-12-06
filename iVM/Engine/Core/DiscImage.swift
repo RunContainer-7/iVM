@@ -295,8 +295,8 @@ final class DiscImage {
         if let elf = bootable.first(where: { imageKind(reader, entry: entries[$0]) == .elf32RISCVCandidate }) {
             return elf
         }
-        if let named = bootable.first(where: { entry in
-            guard let section = entry.section?.lowercased() else { return false }
+        if let named = bootable.first(where: { index in
+            guard let section = entries[index].section?.lowercased() else { return false }
             return section.contains("risc") || section.contains("rv32") || section.contains("rv64")
         }) {
             return named
@@ -386,7 +386,7 @@ final class DiscImage {
             bootable: boots.contains { $0.bootable },
             bootEntries: boots,
             summary: summaryText(label: label, sectorCount: sectors, bootEntry: preferred.map { boots[$0] }),
-            bootImageKind: preferred.map { imageKind(reader, entry: boots[$0]) },
+            bootImageKind: preferred.flatMap { imageKind(reader, entry: boots[$0]) },
             preferredBootIndex: preferred,
             bootImageBytes: preferred.flatMap { loadableBytes(reader, entry: boots[$0]) }
         )
