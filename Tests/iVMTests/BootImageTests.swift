@@ -36,6 +36,19 @@ final class BootImageTests: XCTestCase {
         XCTAssertEqual(String(decoding: machine.takeOutput(), as: UTF8.self), "hi\n")
     }
 
+    func testACompilerBuiltELFIsFlattenedAndRuns() throws {
+        let data = try XCTUnwrap(Data(base64Encoded: ClangKernelFixture.elfBase64, options: .ignoreUnknownCharacters))
+        XCTAssertEqual(data.count, 5312, "the compiler-built fixture changed size")
+
+        let flat = try BootImage.flatImage(from: data)
+        XCTAssertEqual(flat.count, 20, "only the PT_LOAD payload should be flattened")
+        XCTAssertEqual(Array(flat.prefix(4)), [0xB7, 0x02, 0x00, 0x10], "the entry instruction did not survive")
+
+        let machine = RV32Machine(image: flat, memoryBytes: 4096, enableJIT: false)
+        XCTAssertEqual(machine.step(reasonFor: 20), "Guest exited (ecall)")
+        XCTAssertEqual(String(decoding: machine.takeOutput(), as: UTF8.self), "H")
+    }
+
     func testRejectsAPositionIndependentExecutable() {
         let elf = makeELF(program: [0x73, 0x00, 0x00, 0x00], type: 3)
         XCTAssertThrowsError(try BootImage.flatImage(from: elf)) { error in

@@ -24,7 +24,7 @@
     </header>
 
     <h2 id="linux">Can it run Linux?</h2>
-    <p>No. It cannot run any operating system. The engine has machine mode, CSRs, a timer and a read-only disc,
+    <p>No. It cannot run Linux. The engine has machine mode, CSRs, a timer and a read-only disc,
     but no supervisor mode, no MMU, no device tree, nothing that can keep a file, and no engine for the
     architecture a Linux image is built for — a kernel would fault at its first supervisor-mode CSR write. See
     <a href="limits.html#guests">why “no Linux” is not a bug report</a>. If you need Linux on iOS today, UTM SE
@@ -51,7 +51,7 @@
 
     <h2 id="jit">Would JIT make it faster?</h2>
     <p>Yes, and 0.3 ships the translator: RV32IMA basic blocks are compiled to ARM64 and run from executable
-    memory, with the interpreter handling CSRs, syscalls and MMIO. Whether it runs depends on one thing — whether
+    memory, with the interpreter handling CSRs, syscalls, atomics and MMIO. Whether it runs depends on one thing — whether
     the kernel lets this process map executable pages. A normal sideload usually refuses, so the strip reads
     <code>Emulate · Interpreter (no JIT)</code>. Sign with get-task-allow (a development certificate does) and
     enable JIT with StikDebug, then tap <strong>Check again</strong>: the strip reads

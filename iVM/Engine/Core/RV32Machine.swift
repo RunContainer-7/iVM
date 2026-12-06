@@ -72,9 +72,12 @@ final class RV32Machine {
     init(image: [UInt8], memoryBytes: Int, disc: DiscImage? = nil, enableJIT: Bool = true) {
         let size = max(memoryBytes, 4096)
         ram = [UInt8](repeating: 0, count: size)
-        let count = min(image.count, size)
-        if count > 0 {
-            ram.replaceSubrange(0..<count, with: image[0..<count])
+        if image.count > size {
+            // Callers validate the image against the RAM first; refuse rather
+            // than silently boot a truncated kernel if one ever does not.
+            invalid = String(format: "Boot image is %d bytes, larger than %d bytes of RAM", image.count, size)
+        } else if !image.isEmpty {
+            ram.replaceSubrange(0..<image.count, with: image)
         }
         self.disc = disc
         // Boot ROM convention, and what the docs promise: a fresh machine has

@@ -48,7 +48,7 @@
           <tr><td>Snapshots / save state</td><td class="no">no</td><td>RAM lives only in the running process</td></tr>
           <tr><td>Multiple vCPUs</td><td class="no">no</td><td>One thread, one core, by design</td></tr>
           <tr><td>Mode picker</td><td class="yes">yes</td><td>Emulate and Simulate work; the other two explain why not</td></tr>
-          <tr><td>ARM64 block translator</td><td class="yes">yes, when pages are granted</td><td>RV32IMA blocks compiled to ARM64; interpreter handles CSRs, syscalls and MMIO</td></tr>
+          <tr><td>ARM64 block translator</td><td class="yes">yes, when pages are granted</td><td>RV32IMA blocks compiled to ARM64; interpreter handles CSRs, syscalls, atomics and MMIO</td></tr>
           <tr><td>JIT without get-task-allow</td><td class="no">no</td><td>iOS refuses executable pages; the interpreter runs and says so</td></tr>
           <tr><td>Clipboard bridge</td><td class="no">no</td><td>Bytes go to the UART, not the pasteboard</td></tr>
           <tr><td><code>.utm</code> / <code>.qcow2</code> import</td><td class="no">no</td><td>No disk layer to import into</td></tr>

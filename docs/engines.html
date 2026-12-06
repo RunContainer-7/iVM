@@ -46,8 +46,8 @@
     extension's multiply and high-multiply forms, and RAM loads and stores. Every RAM access is bounds-checked
     against the guest window; an access that is not RAM — the UART, the disc window, a fault — exits the block and
     lets the interpreter execute that one instruction. <strong>Not translated:</strong> division and remainder
-    (their zero and overflow rules live in one place), CSRs, <code>ecall</code>, <code>mret</code> and illegal
-    instructions. Those hand back to the interpreter, which stays the reference implementation.</p>
+    (their zero and overflow rules live in one place), atomics (<code>lr.w</code>, <code>sc.w</code> and the
+    <code>amo*.w</code> forms), CSRs, <code>ecall</code>, <code>mret</code> and illegal instructions. Those hand back to the interpreter, which stays the reference implementation.</p>
     <p>One limit worth stating: blocks are cached by address, so a guest that rewrites code it has already run
     would keep executing the old translation. Nothing in the firmware or boot path modifies its own code; a guest
     that does should run with the translator off. Signed and unsigned byte and half loads are translated
@@ -58,7 +58,7 @@
       <table>
         <thead><tr><th>Situation</th><th>The console says</th><th>What runs</th></tr></thead>
         <tbody>
-          <tr><td>Executable pages granted</td><td><code>Emulate · JIT · ARM64 blocks</code>, after the first block has run</td><td>Translated blocks; interpreter for CSRs, syscalls and MMIO</td></tr>
+          <tr><td>Executable pages granted</td><td><code>Emulate · JIT · ARM64 blocks</code>, after the first block has run</td><td>Translated blocks; interpreter for CSRs, syscalls, atomics and MMIO</td></tr>
           <tr><td>Refused by the kernel</td><td><code>Emulate · Interpreter (no JIT)</code></td><td>The interpreter, exactly like UTM SE</td></tr>
         </tbody>
       </table>
