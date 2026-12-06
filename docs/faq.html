@@ -84,7 +84,7 @@
     <h2 id="app-store">Why isn't it on the App Store?</h2>
     <p>App Review guideline 2.5.2 restricts apps that execute downloaded code, and a virtual machine is the
     canonical example. iVM is built for sideloading, which is also why it can ship with zero entitlements and a
-    466 KB binary.</p>
+    713 KB binary.</p>
 
     <h2 id="riscv">Why RISC-V instead of ARM?</h2>
     <p>Three reasons. It is small enough to implement correctly — about forty instructions in one reviewable file.
@@ -106,9 +106,10 @@
     to use the console. The UI has been exercised in CI on an iPhone simulator; iPad layout has not been
     screenshot-verified yet.</p>
 
-    <h2 id="size">Why is it only 466 KB?</h2>
-    <p>Because it is one app target, a handful of Swift files, one icon and no dependencies. There is no QEMU, no
-    framework bundle, no model weights. A virtual machine that fits in an email attachment is a feature.</p>
+    <h2 id="size">Why is it only 713 KB?</h2>
+    <p>Because it is one app target, a few dozen Swift files, one icon and no dependencies. The CPU, the ISO
+    parser and the VNC client are all written here; there is no QEMU, no framework bundle, no model weights. A
+    virtual machine that fits in an email attachment is a feature.</p>
 
     <h2 id="utm-fork">Is it a fork of UTM?</h2>
     <p>No. It shares no code with UTM. The comparison exists because UTM is the app people know, and the
