@@ -280,6 +280,33 @@ final class DiscImageTests: XCTestCase {
         XCTAssertEqual(boot.entry.loadLBA, 21, "the labeled section, not the x86 default")
     }
 
+    func testSkipsAnUnloadableEntryWhenAnotherBoots() throws {
+        // A bootable default past EOF must not hide the valid section.
+        let badDefault = try DiscImage(data: makeISO(
+            bootProgram: bootProgram(),
+            bootLBA: 9999,
+            sectionEntry: true,
+            defaultBootable: true,
+            sectionBootData: Data([0x13, 0x00, 0x00, 0x00]),
+            sectionLBA: 20
+        ))
+        XCTAssertEqual(badDefault.info.preferredBootEntry?.section, "RISC-V")
+        XCTAssertTrue(badDefault.info.canBootEngine)
+        XCTAssertNotNil(badDefault.bootImage())
+
+        // The reverse: a valid default survives a labelled section past EOF.
+        let badSection = try DiscImage(data: makeISO(
+            bootProgram: bootProgram(),
+            sectionEntry: true,
+            defaultBootable: true,
+            sectionBootData: Data([0x13, 0x00, 0x00, 0x00]),
+            sectionLBA: 9999
+        ))
+        XCTAssertNil(badSection.info.preferredBootEntry?.section, "the unloadable section is skipped")
+        XCTAssertEqual(badSection.info.preferredBootEntry?.loadLBA, 20)
+        XCTAssertTrue(badSection.info.canBootEngine)
+    }
+
     func testUEFIMediaIsStillAttempted() throws {
         var bytes = [UInt8](makeISO(bootProgram: bootProgram()))
         let catalog = 19 * 2048

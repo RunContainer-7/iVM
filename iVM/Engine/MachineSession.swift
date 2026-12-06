@@ -266,7 +266,7 @@ final class MachineSession: ObservableObject {
         guard disc.info.bootable else {
             return "This machine has no boot image and its disc has no boot catalog."
         }
-        return "This machine has no boot image, and the disc's boot catalog points outside the image file."
+        return "This machine has no boot image, and the disc's boot entry points outside the file or its ELF is truncated."
     }
 
     func pause() {

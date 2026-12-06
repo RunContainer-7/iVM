@@ -38,7 +38,7 @@ struct DiscInfo: Equatable {
         case raw
     }
 
-    /// What the first bootable entry actually points at. An ISO whose El
+    /// What the chosen bootable entry actually points at. An ISO whose El
     /// Torito image is the kernel ELF is common for hobby systems, and it is
     /// the one case where the catalog can name this engine's architecture
     /// without guessing from file names.
@@ -278,10 +278,11 @@ final class DiscImage {
         return end
     }
 
-    /// The entry the loader follows. The parser stores the choice so the
-    /// detail line and the CPU cannot disagree about it.
+    /// The entry the loader follows. The parser stores the choice — and only
+    /// chooses entries that are loadable — so the detail line and the CPU
+    /// cannot disagree about it.
     private func preferredBootEntry() -> DiscBootEntry? {
-        info.preferredBootEntry ?? info.bootEntries.first(where: { $0.bootable })
+        info.preferredBootEntry
     }
 
     /// A disc can offer several entries: an x86 default plus a RISC-V section
@@ -290,7 +291,12 @@ final class DiscImage {
     /// El Torito's platform byte cannot; flat code over another architecture's
     /// ELF; then the first bootable entry, which is what a BIOS would do.
     private static func preferredEntryIndex(_ reader: DiscReader, entries: [DiscBootEntry]) -> Int? {
-        let bootable = entries.indices.filter { entries[$0].bootable }
+        // A bootable entry that points past the end of the file is not an
+        // option. Filtering before ranking means one bad entry cannot refuse a
+        // disc that also offers a loadable one.
+        let bootable = entries.indices.filter { index in
+            entries[index].bootable && loadableBytes(reader, entry: entries[index]) != nil
+        }
         guard !bootable.isEmpty else { return nil }
         if let elf = bootable.first(where: { imageKind(reader, entry: entries[$0]) == .elf32RISCVCandidate }) {
             return elf

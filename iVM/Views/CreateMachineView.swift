@@ -528,7 +528,7 @@ struct CreateMachineView: View {
         case .emulate:
             switch bootSource {
             case .demo:
-                if let info = discInfo, info.architectureHint == .pc {
+                if let info = discInfo, info.architectureHint == .pc, discBootable {
                     return "The bundled firmware boots. This disc looks like PC/EFI media; choose its El Torito entry to try the image as RISC-V."
                 }
                 if let info = discInfo, info.bootable, !discBootable {
