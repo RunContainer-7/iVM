@@ -459,6 +459,7 @@ final class MachineSession: ObservableObject {
             text += " · \(architecture.title)"
         }
         text += "\n[disc] \(disc.info.compatibilityNote)\n"
+        text += "[disc] \(reason)\n"
         console.append(Array(text.utf8))
         state = .halted(reason)
         return true
