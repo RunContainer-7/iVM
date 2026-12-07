@@ -39,8 +39,8 @@ iVM takes the honest interpreter route from the start and owns it:
 
 - **Library and overview** — create, rename, delete machines; each keeps its own colour and folder.
   Tapping a machine opens its overview — system, boot medium, snapshots and a controls page — instead of
-  powering it on. Start is the only thing that boots it, so a tap cannot allocate RAM or run an installer
-  by accident.
+  powering it on. Powering on is always a separate action (Start on the overview, the console's power button
+  or Restart), so a tap cannot allocate RAM or run an installer by accident.
 - **Five-page create flow** — mode, system, medium, hardware, review. The mode page is always
   first, so Virtualise / Emulate / Simulate / Teleoperate is a real choice; the pages after it
   change with the mode. Continue is disabled with the reason attached when a page has nothing
@@ -61,8 +61,10 @@ iVM takes the honest interpreter route from the start and owns it:
   El Torito entry, and the boot image's own header — ELF machine, PE machine and UEFI subsystem. ISO 9660 volumes
   and El Torito catalogs are parsed on the host; the guest reads sectors through a 2 KB window at
   `0x1000_2000`. A disc can be the boot medium: with no `.bin`, its El Torito image is loaded and run, so a disc
-  built for RV32IMA boots. A Windows or desktop-Linux image is identified from its PE/ELF header, not only from
-  its file names, and **refused before it executes** — x86 or ARM64 code is never handed to the RISC-V CPU. UTM
+  built for RV32IMA boots. A Windows or desktop-Linux image is identified from its PE/ELF header or, when it is a
+  flat BIOS stub such as `etfsboot.com`, from the medium's label and files; either way it is **refused before it
+  executes** — x86 or ARM64 code is never handed to the RISC-V CPU, and the overview disables Start instead of
+  leading into a halt. UTM
   boots those because it bundles QEMU and UEFI firmware; iVM's honest alternative is Teleoperate.
 - **JIT** — RV32IMA basic blocks compiled to ARM64 and executed from executable memory, with
   the interpreter as the fallback and the oracle. Needs `get-task-allow` plus StikDebug; enabling

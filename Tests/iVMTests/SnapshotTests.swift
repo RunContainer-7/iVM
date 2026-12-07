@@ -231,6 +231,22 @@ final class SnapshotTests: XCTestCase {
             restoredSession.console.text.contains("paused at"),
             "the console did not say the CPU is paused: \(restoredSession.console.text)"
         )
+
+        // Stop vetoes a pending restore: Restart must boot the medium again,
+        // not silently bring back the state the user stopped.
+        restoredSession.restart()
+        let restartDeadline = Date().addingTimeInterval(8)
+        while Date() < restartDeadline, !restoredSession.console.text.contains("iVM core") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertTrue(
+            restoredSession.console.text.contains("iVM core"),
+            "Restart after Stop did not boot the medium: \(restoredSession.console.text)"
+        )
+        XCTAssertFalse(
+            restoredSession.console.text.contains("restored"),
+            "a stopped restore came back: \(restoredSession.console.text)"
+        )
     }
 
     /// A machine that was never started has no CPU state to write.

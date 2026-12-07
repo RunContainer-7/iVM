@@ -308,13 +308,18 @@ struct MediaSlide: View {
                     InlineNote(
                         text: info.compatibilityNote,
                         tint: verdictTint(info),
-                        symbol: info.isForeignToThisEngine ? "exclamationmark.triangle.fill" : "info.circle"
+                        symbol: info.bootsOnThisEngine ? "info.circle" : "exclamationmark.triangle.fill"
                     )
 
-                    if info.canBootEngine {
+                    if info.bootsOnThisEngine {
                         InlineNote(
                             text: "The machine will load \(info.preferredBootEntry?.platform ?? "this") El Torito image at 0x8000_0000 and run it as RISC-V.",
                             symbol: "arrow.down.to.line"
+                        )
+                    } else if info.canBootEngine {
+                        InlineNote(
+                            text: "The disc stays attached read-only, but this engine cannot boot its image, so the machine's Start button will be unavailable.",
+                            symbol: "nosign"
                         )
                     }
                 } else {
@@ -440,7 +445,7 @@ struct MediaSlide: View {
 
     private func verdictTint(_ info: DiscInfo) -> Color {
         if !info.canBootEngine { return .red }
-        return info.isForeignToThisEngine ? .orange : Theme.mintDeep
+        return info.bootsOnThisEngine ? Theme.mintDeep : .orange
     }
 
     private func byteText(_ bytes: Int) -> String {

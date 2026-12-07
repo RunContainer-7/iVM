@@ -26,7 +26,8 @@ final class DiscImageTests: XCTestCase {
         sectionEntry: Bool = false,
         defaultBootable: Bool = false,
         sectionBootData: Data? = nil,
-        sectionLBA: UInt32 = 21
+        sectionLBA: UInt32 = 21,
+        rootFileName: String? = nil
     ) -> Data {
         let sector = 2048
         var bytes = [UInt8](repeating: 0, count: 24 * sector)
@@ -91,6 +92,9 @@ final class DiscImageTests: XCTestCase {
         writeRecord(at: root, extent: 18, size: UInt32(sector), flags: 0x02, name: [0x00])
         writeRecord(at: root + 34, extent: 18, size: UInt32(sector), flags: 0x02, name: [0x01])
         writeRecord(at: root + 68, extent: 20, size: 5, flags: 0x00, name: Array("HELLO.TXT;1".utf8))
+        if let rootFileName = rootFileName {
+            writeRecord(at: root + 112, extent: 22, size: 1, flags: 0x00, name: Array(rootFileName.utf8))
+        }
 
         // The boot image: words, or a real file (an ELF, for the boot test).
         let imageStart = Int(bootLBA) * sector
@@ -606,6 +610,19 @@ final class DiscImageTests: XCTestCase {
             bytes[pvd + 40 + index] = byte
         }
         return Data(bytes)
+    }
+
+    /// The label is not the only signal: Windows media also carries
+    /// `bootmgr` at the root, which is what real install discs look like.
+    func testWindowsFileMarkerOnAFlatDiscIsRefusedWithoutAWindowsLabel() throws {
+        let disc = try DiscImage(data: makeISO(bootProgram: bootProgram(), rootFileName: "BOOTMGR;1"))
+        XCTAssertEqual(
+            disc.info.guestMedia,
+            .windows,
+            "the file list identifies the medium even when the label does not"
+        )
+        XCTAssertEqual(disc.info.bootArchitecture, .flat)
+        XCTAssertFalse(disc.info.bootsOnThisEngine)
     }
 
     func testWindowsFlatBootStubIsRefused() throws {

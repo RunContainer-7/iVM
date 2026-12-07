@@ -256,16 +256,31 @@ struct MachineOverviewView: View {
             .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
         }
         .buttonStyle(.plain)
+        .disabled(startDisabled)
+        .opacity(startDisabled ? 0.55 : 1)
         .accessibilityLabel(primaryTitle)
         .accessibilityHint(primaryHint)
     }
 
+    /// A disc the engine has already judged unbootable must not offer a Start
+    /// that can only halt. The verdict above says why, so this removes the
+    /// dead end instead of sending the user into it.
+    private var startDisabled: Bool {
+        guard machine.spec.mode == .emulate,
+              machine.spec.bootSource == .disc,
+              !session.state.isRunning, !session.state.isPaused,
+              let info = discInfo else { return false }
+        return !info.bootsOnThisEngine
+    }
+
     private var primaryIcon: String {
+        if startDisabled { return "nosign" }
         if session.state.isRunning || session.state.isPaused { return "terminal.fill" }
         return machine.spec.mode == .teleoperate ? "wifi" : "play.fill"
     }
 
     private var primaryTitle: String {
+        if startDisabled { return "Cannot start" }
         if session.state.isRunning {
             return machine.spec.mode == .teleoperate ? "Open remote screen" : "Open console"
         }
@@ -275,6 +290,7 @@ struct MachineOverviewView: View {
     }
 
     private var primaryHint: String {
+        if startDisabled { return "medium cannot boot here" }
         if session.state.isRunning || session.state.isPaused {
             return machine.spec.mode == .teleoperate ? "connected" : "running"
         }
@@ -288,6 +304,7 @@ struct MachineOverviewView: View {
     /// Start is deliberate: first start shows the controls once, then powers
     /// on. A running machine just re-opens its console.
     private func start() {
+        guard !startDisabled else { return }
         guard machine.spec.mode.isSupported else {
             beginStart()
             return

@@ -514,7 +514,10 @@ final class MachineSession: ObservableObject {
     }
 
     func stop() {
-        // A Stop is also a veto on any restart that is waiting for the worker.
+        // A Stop is also a veto on any restart that is waiting for the worker,
+        // including a snapshot restore: Start after Stop must boot the medium,
+        // not silently bring back the state the user stopped.
+        pendingRestore = nil
         restartToken += 1
         if spec.mode == .teleoperate {
             remote.disconnect()
@@ -575,8 +578,9 @@ final class MachineSession: ObservableObject {
     /// with a reason instead of a crash here.
     func restore(_ snapshot: SnapshotSummary) {
         guard spec.mode.runsLocally else { return }
-        pendingRestore = snapshot
         stop()
+        // Set after Stop: Stop clears a pending restore on purpose.
+        pendingRestore = snapshot
         let token = restartToken
         startWhenWorkerExits(attempts: 0, token: token)
     }
