@@ -232,20 +232,30 @@ final class SnapshotTests: XCTestCase {
             "the console did not say the CPU is paused: \(restoredSession.console.text)"
         )
 
-        // Stop vetoes a pending restore: Restart must boot the medium again,
-        // not silently bring back the state the user stopped.
-        restoredSession.restart()
-        let restartDeadline = Date().addingTimeInterval(8)
-        while Date() < restartDeadline, !restoredSession.console.text.contains("iVM core") {
+        // Stop vetoes a restore that has not reached its delayed start yet:
+        // the next Start must boot the medium, not quietly restore the state
+        // the user just stopped.
+        let vetoedSession = MachineSession(
+            spec: spec,
+            bootImage: { FirmwareImage.program },
+            stateDirectory: directory
+        )
+        vetoedSession.restore(summary)
+        vetoedSession.stop()
+        vetoedSession.start()
+        defer { vetoedSession.stop() }
+
+        let vetoDeadline = Date().addingTimeInterval(8)
+        while Date() < vetoDeadline, !vetoedSession.console.text.contains("iVM core") {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
         XCTAssertTrue(
-            restoredSession.console.text.contains("iVM core"),
-            "Restart after Stop did not boot the medium: \(restoredSession.console.text)"
+            vetoedSession.console.text.contains("iVM core"),
+            "Start after Stop did not boot the medium: \(vetoedSession.console.text)"
         )
         XCTAssertFalse(
-            restoredSession.console.text.contains("restored"),
-            "a stopped restore came back: \(restoredSession.console.text)"
+            vetoedSession.console.text.contains("restored"),
+            "a stopped restore came back: \(vetoedSession.console.text)"
         )
     }
 

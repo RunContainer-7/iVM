@@ -25,13 +25,13 @@
 
     <h2 id="v050">0.5.0 — a machine page, saved states, and an honest ISO verdict</h2>
     <p><strong>Released 7 December 2026.</strong> Tapping a machine opens it instead of booting it, the CPU and RAM
-    can be saved and restored, and an ISO built for another CPU is refused by its own header before a single
-    instruction runs.</p>
+    can be saved and restored, and an ISO built for another CPU is identified — by its header, or by the medium
+    itself when the boot stub is flat — and refused before a single instruction runs.</p>
     <ul>
       <li><strong>A machine has a page.</strong> The library card opens an overview: mode, CPU, RAM, speed and
       engine; the boot medium with the El Torito entry and the boot image's architecture; saved states; and a
-      controls page. <strong>Start</strong> is the only thing that powers on. Nothing boots, allocates RAM or raises a
-      keyboard just because a card was tapped.</li>
+      controls page. <strong>Start</strong> on the overview is the normal way to power on; the console's power button
+      and Restart also do. Nothing boots, allocates RAM or raises a keyboard just because a card was tapped.</li>
       <li><strong>Snapshots are real.</strong> Save state pauses the worker at an instruction boundary and writes
       registers, CSRs, the timer, the cycle count and RAM to <code>snapshots/&lt;uuid&gt;.ivms</code>. Restore replaces
       the machine with that moment and leaves it paused, ready to continue; it works after a force-quit. The file

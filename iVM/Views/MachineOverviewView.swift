@@ -10,6 +10,7 @@ import SwiftUI
 /// with its own button, and gives the medium a place to say what it is.
 struct MachineOverviewView: View {
     @EnvironmentObject private var library: VMLibrary
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject var machine: VirtualMachine
@@ -166,6 +167,13 @@ struct MachineOverviewView: View {
         }
         .onAppear {
             machine.reloadSnapshots()
+            Task { await readDiscInfo() }
+        }
+        // `disc.img` can be replaced through Files while the app is in the
+        // background. Re-read the medium so a refusal does not stick to a
+        // disc that is no longer there.
+        .onChange(of: scenePhase) { _ in
+            Task { await readDiscInfo() }
         }
     }
 
