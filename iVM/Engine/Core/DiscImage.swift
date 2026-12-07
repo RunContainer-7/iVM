@@ -128,6 +128,29 @@ extension DiscInfo {
         }
     }
 
+    /// What kind of system the medium holds, as far as the files can say.
+    /// El Torito has no architecture field beyond x86/PowerPC/Mac/UEFI, so the
+    /// boot image header is read first and the volume label and files decide
+    /// the rest. It exists so a Windows installer can be told the truth before
+    /// the user waits for a boot that cannot happen.
+    enum GuestMedia: Equatable {
+        case riscv32
+        case windows
+        case linux
+        case pc
+        case unknown
+
+        var title: String {
+            switch self {
+            case .riscv32: return "RISC-V"
+            case .windows: return "Windows · x86-64"
+            case .linux: return "Desktop Linux"
+            case .pc: return "PC/EFI"
+            case .unknown: return "Unknown"
+            }
+        }
+    }
+
     var guestMedia: GuestMedia {
         // A real RV32 ELF boot image outranks every filename: grub-mkrescue and
         // friends add an EFI directory to any disc, including a RISC-V one.
@@ -204,8 +227,21 @@ extension DiscInfo {
 
     /// Whether Start may run the disc's boot image. A loadable entry is not
     /// enough: a PE/COFF Windows image is loadable and still cannot execute.
+    ///
+    /// Flat code has no header to read. When the medium is identified as
+    /// Windows or desktop Linux, that flat image is the installer's BIOS stub
+    /// or floppy-emulation image, not RV32 code, so it is refused too. A flat
+    /// image on an unidentified or PC-labelled disc is still attempted, which
+    /// preserves the RV32-on-a-PC-looking-disc case and keeps the quiet limit
+    /// as the backstop.
     var bootsOnThisEngine: Bool {
-        canBootEngine && !(bootArchitecture?.isForeign ?? false)
+        guard canBootEngine else { return false }
+        if bootArchitecture?.isForeign == true { return false }
+        if bootArchitecture == .flat,
+           guestMedia == .windows || guestMedia == .linux {
+            return false
+        }
+        return true
     }
 
     /// The sentence that has to be true whether it is convenient or not.

@@ -176,7 +176,7 @@ final class SnapshotTests: XCTestCase {
         let session = MachineSession(
             spec: spec,
             bootImage: { FirmwareImage.program },
-            stateDirectory: { directory }
+            stateDirectory: directory
         )
         session.start()
         defer { session.stop() }
@@ -213,7 +213,7 @@ final class SnapshotTests: XCTestCase {
         let restoredSession = MachineSession(
             spec: spec,
             bootImage: { FirmwareImage.program },
-            stateDirectory: { directory }
+            stateDirectory: directory
         )
         restoredSession.restore(summary)
         defer { restoredSession.stop() }
@@ -241,7 +241,7 @@ final class SnapshotTests: XCTestCase {
         let session = MachineSession(
             spec: spec,
             bootImage: { FirmwareImage.program },
-            stateDirectory: { self.temporaryDirectory() }
+            stateDirectory: temporaryDirectory()
         )
 
         let done = expectation(description: "refused")

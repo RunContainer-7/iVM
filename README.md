@@ -194,7 +194,7 @@ different RV32I image — the tool checks that it still boots before it writes t
 ## Roadmap
 
 1. ~~Snapshot and restore machine state~~ — **shipped in 0.5.0**: registers, CSRs, timer and RAM to
-   `snapshots/<uuid>.ivms`, restored paused. Closing the app no longer loses the guest.
+   `snapshots/<uuid>.ivms`, restored paused. A saved machine survives force-quitting the app.
 2. A measured interpreter: pre-decoded words, threaded dispatch, registers in locals.
 3. virtio-blk, so a guest can keep files instead of reading a window.
 4. Teleoperate: an outbound SSH or serial transport for the existing console.

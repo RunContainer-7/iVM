@@ -593,6 +593,52 @@ final class DiscImageTests: XCTestCase {
         XCTAssertTrue(disc.info.bootsOnThisEngine)
     }
 
+    /// Windows install media usually does not carry a PE at the El Torito
+    /// entry: it carries `etfsboot.com`, a flat BIOS stub. The label still says
+    /// what it is, and the session must refuse that too.
+    private func relabelledISO(_ label: String, bootProgram: [UInt32]) -> Data {
+        var bytes = [UInt8](makeISO(bootProgram: bootProgram))
+        let pvd = 16 * 2048
+        for index in 0..<32 {
+            bytes[pvd + 40 + index] = 0x20
+        }
+        for (index, byte) in label.utf8.prefix(32).enumerated() {
+            bytes[pvd + 40 + index] = byte
+        }
+        return Data(bytes)
+    }
+
+    func testWindowsFlatBootStubIsRefused() throws {
+        let disc = try DiscImage(data: relabelledISO("WINDOWS 11", bootProgram: bootProgram()))
+        XCTAssertEqual(disc.info.guestMedia, .windows)
+        XCTAssertEqual(disc.info.bootArchitecture, .flat)
+        XCTAssertTrue(disc.info.canBootEngine, "the stub itself is loadable")
+        XCTAssertFalse(
+            disc.info.bootsOnThisEngine,
+            "a flat stub on Windows media is not RV32 code"
+        )
+
+        var spec = MachineSpec()
+        spec.mode = .emulate
+        spec.memoryMB = 32
+        spec.usesDemoFirmware = false
+        spec.bootSource = .disc
+
+        let session = MachineSession(spec: spec, bootImage: { nil }, disc: { disc }, quietLimit: 5)
+        session.start()
+        defer { session.stop() }
+
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, !session.console.text.contains("not started") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertTrue(session.console.text.contains("not started"), "console: \(session.console.text)")
+        XCTAssertFalse(
+            session.console.text.contains("booting the El Torito image"),
+            "a Windows boot stub must never be handed to the CPU"
+        )
+    }
+
     /// The whole point of reading the header: a Windows boot image must be
     /// stopped with an explanation, not executed as RISC-V.
     func testSessionRefusesAForeignBootImageBeforeRunningIt() throws {

@@ -23,7 +23,7 @@ final class VirtualMachine: ObservableObject, Identifiable {
             bootImage: { [weak self] in self?.loadBootImage() },
             disc: { [weak self] in self?.loadDisc() },
             remoteProvider: { [weak self] in self?.remoteTarget() },
-            stateDirectory: { [weak self] in self?.snapshotsFolder }
+            stateDirectory: folder.appendingPathComponent("snapshots", isDirectory: true)
         )
     }()
 

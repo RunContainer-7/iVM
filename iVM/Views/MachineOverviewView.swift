@@ -106,7 +106,12 @@ struct MachineOverviewView: View {
             guard accepted else { return }
             machine.spec.hasSeenControlTips = true
             library.save()
-            beginStart()
+            // The sheet is still dismissing during this callback; pushing in
+            // the same turn can be dropped by the navigation stack, which is
+            // the same problem the create sheet works around.
+            DispatchQueue.main.async {
+                beginStart()
+            }
         }) {
             ControlTipsView(
                 mode: machine.spec.mode,
@@ -325,22 +330,24 @@ struct MachineOverviewView: View {
     @ViewBuilder
     private var bootVerdict: some View {
         if let info = discInfo, machine.spec.bootSource == .disc {
-            let foreign = isForeign(info)
+            let refused = !info.bootsOnThisEngine
+            let warn = refused || info.bootArchitecture == .flat
+            let tint = verdictTint(info)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Image(systemName: foreign ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                    Image(systemName: warn ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(foreign ? Color.orange : Theme.mintDeep)
-                    Text(foreign ? "This medium cannot boot on this CPU" : "This medium matches this engine")
+                        .foregroundStyle(tint)
+                    Text(verdictTitle(info))
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(foreign ? .orange : Theme.mintDeep)
+                        .foregroundStyle(tint)
                     Spacer(minLength: 0)
                 }
                 Text(info.compatibilityNote)
                     .font(.caption)
-                    .foregroundStyle(foreign ? Color.orange : Color.secondary)
+                    .foregroundStyle(refused ? tint : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if foreign, machine.spec.mode != .teleoperate {
+                if refused, machine.spec.mode != .teleoperate {
                     Text("Teleoperate is the way to drive that operating system today: it shows and controls a real PC over VNC.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -349,11 +356,17 @@ struct MachineOverviewView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                (foreign ? Color.orange : Theme.mintDeep).opacity(0.09),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
+            .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+    }
+
+    /// One verdict for the page and the session: the medium is only offered as
+    /// startable when the same predicate the engine uses allows it.
+    private func verdictTitle(_ info: DiscInfo) -> String {
+        if !info.canBootEngine { return "This medium cannot be loaded" }
+        if !info.bootsOnThisEngine { return "This medium cannot boot on this CPU" }
+        if info.bootArchitecture == .flat { return "This image has no architecture header" }
+        return "This medium matches this engine"
     }
 
     // MARK: - System
@@ -487,13 +500,10 @@ struct MachineOverviewView: View {
         }
     }
 
-    private func isForeign(_ info: DiscInfo) -> Bool {
-        info.isForeignToThisEngine || !info.canBootEngine
-    }
-
     private func verdictTint(_ info: DiscInfo) -> Color {
         if !info.canBootEngine { return .red }
-        return info.isForeignToThisEngine ? .orange : Theme.mintDeep
+        if !info.bootsOnThisEngine || info.bootArchitecture == .flat { return .orange }
+        return Theme.mintDeep
     }
 
     // MARK: - Snapshots

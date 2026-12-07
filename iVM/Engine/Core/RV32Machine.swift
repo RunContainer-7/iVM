@@ -756,9 +756,6 @@ final class RV32Machine {
 
     var programCounter: UInt32 { pc }
 
-    /// Visible for tests: how much of the state file is the CPU, not RAM.
-    var savedStateHeaderBytes: Int { MachineSnapshot.headerBytes }
-
     /// Visible for tests; the guest's own view of a register.
     func registerValue(_ index: Int) -> UInt32 {
         registers[index]

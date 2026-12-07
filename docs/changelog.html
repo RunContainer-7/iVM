@@ -38,9 +38,11 @@
       is a fixed 208-byte little-endian header followed by RAM; a truncated, foreign or newer-format file is
       refused with a reason instead of being half-applied.</li>
       <li><strong>The ISO verdict reads the code, not the filename.</strong> A boot image's ELF machine, PE machine
-      and UEFI subsystem are parsed from the image itself. Windows and desktop-Linux media are identified, and
-      an x86, ARM64, RV64 or UEFI image is <strong>refused before execution</strong> — the old path could hand x86
-      bytes to the RV32 translator. Flat code with no header is still attempted, with the silent-boot stop.</li>
+      and UEFI subsystem are parsed from the image itself. An x86, ARM64, RV64 or UEFI image is
+      <strong>refused before execution</strong> — the old path could hand x86 bytes to the RV32 translator. A
+      Windows or desktop-Linux medium is refused even when its boot entry is a flat BIOS stub (the usual
+      <code>etfsboot.com</code> shape): the label and files identify it, so it is never run as RV32. Flat code on
+      an unidentified disc is still attempted, interpreter-only, with the silent-boot stop.</li>
       <li><strong>First-start controls.</strong> The first Start shows a one-page tour of Start/Stop, the keyboard,
       the key bar, the engine strip, snapshots and discs. It appears once per machine and can be reopened.</li>
       <li><strong>The console is a destination, not a side effect.</strong> Power now resumes a paused machine and

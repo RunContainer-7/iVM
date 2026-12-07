@@ -99,15 +99,20 @@ final class MachineSession: ObservableObject {
     private let bootImage: () -> [UInt8]?
     private let disc: () -> DiscImage?
     private let remoteProvider: (() -> RemoteTarget?)?
-    /// Where saved states live. Nil in tests and for machine that never had a
-    /// folder; a request without it refuses instead of writing somewhere odd.
-    private let stateDirectory: (() -> URL)?
+    /// Where saved states live. Nil only for a machine constructed without a
+    /// folder (a test harness); a request without it refuses rather than
+    /// writing somewhere odd.
+    private let stateDirectory: URL?
     /// The remote desktop a Teleoperate machine runs. Always present so the UI
     /// has one stable object to observe; it only connects in that mode.
     let remote = RemoteSession()
     private var remoteCancellable: AnyCancellable?
     private var machine: RV32Machine?
     private var worker: Thread?
+    /// Guards a save-state request racing the worker's exit. `worker` is nilled
+    /// on the main queue, later than the thread's last instruction, so it is
+    /// not enough to answer "is anybody there?"
+    private var workerAlive = false
     /// How long a disc boot may stay silent before the session stops it. El
     /// Torito has no RISC-V platform id, so the catalog cannot tell us whether
     /// the image is code for this CPU; silence is the only honest signal.
@@ -129,7 +134,7 @@ final class MachineSession: ObservableObject {
     convenience init(spec: MachineSpec,
                      bootImage: @escaping () -> [UInt8]?,
                      disc: @escaping () -> DiscImage? = { nil },
-                     stateDirectory: (() -> URL)? = nil,
+                     stateDirectory: URL? = nil,
                      quietLimit: TimeInterval = 30) {
         self.init(
             specProvider: { spec },
@@ -144,7 +149,7 @@ final class MachineSession: ObservableObject {
          bootImage: @escaping () -> [UInt8]?,
          disc: @escaping () -> DiscImage? = { nil },
          remoteProvider: (() -> RemoteTarget?)? = nil,
-         stateDirectory: (() -> URL)? = nil,
+         stateDirectory: URL? = nil,
          quietLimit: TimeInterval = 30) {
         self.specProvider = specProvider
         self.bootImage = bootImage
@@ -359,7 +364,7 @@ final class MachineSession: ObservableObject {
     /// at the overview and press Start. Nothing boots: RAM and PC come from
     /// the file, and the disc is re-opened read-only so its sectors still work.
     private func startRestored(_ snapshot: SnapshotSummary, disc: DiscImage?) {
-        guard let directory = stateDirectory?() else {
+        guard let directory = stateDirectory else {
             state = .halted(SnapshotError.noStorage.localizedDescription)
             return
         }
@@ -426,6 +431,9 @@ final class MachineSession: ObservableObject {
         thread.qualityOfService = .userInteractive
         thread.stackSize = 512 * 1024
         worker = thread
+        lock.lock()
+        workerAlive = true
+        lock.unlock()
         thread.start()
     }
 
@@ -437,7 +445,12 @@ final class MachineSession: ObservableObject {
             return false
         }
         let architecture = disc.info.bootArchitecture
-        let what = architecture?.title ?? disc.info.guestMedia.title
+        let what: String
+        if let architecture = architecture, architecture != .flat {
+            what = architecture.title
+        } else {
+            what = disc.info.guestMedia.title
+        }
         let reason = "The disc's boot image is \(what) code. This engine executes RV32IMA only, so it was not started."
         console.clear()
         var text = "[disc] \(disc.info.summary)\n"
@@ -523,18 +536,21 @@ final class MachineSession: ObservableObject {
     /// worker owns the registers, so the file is written by that thread at an
     /// instruction boundary; the caller just waits for the result.
     func saveState(named name: String) async throws -> SnapshotSummary {
-        guard spec.mode.runsLocally, machine != nil, worker != nil else {
+        guard spec.mode.runsLocally, machine != nil else {
             throw SnapshotError.notRunning
         }
-        guard let directory = stateDirectory?() else {
+        guard let directory = stateDirectory else {
             throw SnapshotError.noStorage
         }
 
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<SnapshotSummary, Error>) in
             lock.lock()
-            guard captureRequest == nil else {
+            // Checked under the same lock the worker uses to publish its exit,
+            // so a request cannot be queued after the thread has finished.
+            guard workerAlive, captureRequest == nil else {
+                let error: SnapshotError = workerAlive ? .busy : .notRunning
                 lock.unlock()
-                continuation.resume(throwing: SnapshotError.busy)
+                continuation.resume(throwing: error)
                 return
             }
             captureRequest = CaptureRequest(name: name, directory: directory) { result in
@@ -742,11 +758,13 @@ final class MachineSession: ObservableObject {
             console.append(tail)
         }
 
-        // A save-state request that never reached the worker (the guest halted
-        // on the same slice) must fail instead of leaving the caller waiting.
+        // Publish the exit and fail any request that never reached the worker.
+        // Both happen under the lock saveState uses, so a request cannot slip
+        // in between the last slice and this cleanup and wait forever.
         lock.lock()
         let pendingCapture = captureRequest
         captureRequest = nil
+        workerAlive = false
         lock.unlock()
         pendingCapture?.finish(.failure(SnapshotError.notRunning))
 

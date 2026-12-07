@@ -185,12 +185,18 @@
     <code>isolinux/</code>, a distro label) and generic PC/EFI media are identified on the media page, with the
     reason they cannot run here and the Teleoperate alternative. Windows is not a firmware problem first; it is
     an x86-64 problem, and this CPU is RV32IMA.</p>
+    <p>0.5.0 checks the code as well as the label. The chosen boot image's ELF machine, PE machine and UEFI
+    subsystem are read from the image's own header, and an x86, ARM64, RV64 or UEFI image is refused before it
+    executes. A Windows or Linux medium whose entry is a flat BIOS stub — <code>etfsboot.com</code>, for example —
+    is refused too: the label and file list identify it, so those bytes are never handed to the CPU. Flat code on
+    an unidentified disc is still attempted, but interpreter-only, because arbitrary words can look like legal
+    RISC-V and a translated block would execute them as real ARM64.</p>
     <p>What that does not do is turn an Ubuntu ISO into a working machine, and the gap is not in the parser:</p>
     <ol>
       <li><strong>A guest architecture the engine can run.</strong> El Torito has no platform id for RISC-V, so the
-      catalog cannot say what an image is for. The image is loaded and run as RISC-V; a desktop ISO's x86-64 or
-      ARM64 code usually stops on a word this CPU cannot decode — but not reliably, since those bytes can be legal
-      RISC-V too, which is why a disc boot that has printed nothing after 30 seconds is stopped.</li>
+      catalog cannot say what a flat image is for. Header-identified and label-identified PC media is now refused
+      instead of run; only an unidentified flat image is attempted, through the interpreter, and a disc boot that
+      has printed nothing after 30 seconds is stopped.</li>
       <li><strong>Firmware.</strong> UEFI does more than read El Torito: it initialises devices and hands over a
       boot-services table. This engine jumps straight to the image.</li>
       <li><strong>A block device a real OS can drive.</strong> The 2 KB window is enough for a small guest; Linux
