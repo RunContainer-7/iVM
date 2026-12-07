@@ -70,7 +70,10 @@ final class RV32Machine {
     private var reservationAddress: UInt32?
 
     init(image: [UInt8], memoryBytes: Int, disc: DiscImage? = nil, enableJIT: Bool = true) {
-        let size = max(memoryBytes, 4096)
+        // The wizard offers 32–512 MB. A record edited by hand (or decoded
+        // from an older library file) must not be able to ask for an
+        // allocation the phone cannot survive.
+        let size = min(max(memoryBytes, 4096), MachineSpec.maximumMemoryBytes)
         ram = [UInt8](repeating: 0, count: size)
         if image.count > size {
             // Callers validate the image against the RAM first; refuse rather
@@ -110,6 +113,84 @@ final class RV32Machine {
     }
 
     var discInfo: DiscInfo? { disc?.info }
+
+    /// The RAM the machine actually allocated, after clamping.
+    var memoryBytes: Int { ram.count }
+
+    // MARK: - Saved state
+
+    /// The whole machine at an instruction boundary: registers, CSRs, timer,
+    /// cycle count, disc position and RAM. Called only from the worker thread,
+    /// where nothing else is reading these fields.
+    func savedState() -> Data {
+        var writer = SnapshotWriter()
+        writer.bytes(MachineSnapshot.magic)
+        writer.u16(MachineSnapshot.version)
+        writer.u16(0)
+        writer.u32(UInt32(ram.count))
+        writer.u32(pc)
+        for index in 0..<32 {
+            writer.u32(registers[index])
+        }
+        writer.u32(mstatus)
+        writer.u32(mie)
+        writer.u32(mtvec)
+        writer.u32(mepc)
+        writer.u32(mcause)
+        writer.u32(mtval)
+        writer.u32(mscratch)
+        writer.u64(mtime)
+        writer.u64(mtimeCompare)
+        writer.u64(cycles)
+        writer.u32(discLBA)
+        writer.u8(timerPending ? 1 : 0)
+        writer.zeros(7)
+        writer.bytes(ram)
+        return writer.data
+    }
+
+    /// Builds a machine from a saved state. The header is checked before one
+    /// byte of RAM is allocated, so a corrupted or over-large file is refused
+    /// instead of killing the process.
+    static func machine(restoring data: Data, disc: DiscImage?, enableJIT: Bool) throws -> RV32Machine {
+        let bytes = try MachineSnapshot.ramBytes(in: data)
+        let reader = SnapshotReader(data)
+
+        guard let pc = reader.u32(12) else {
+            throw SnapshotError.corrupt("the saved state has no program counter")
+        }
+        let machine = RV32Machine(
+            image: [],
+            memoryBytes: bytes,
+            disc: disc,
+            enableJIT: enableJIT
+        )
+        for index in 0..<32 {
+            guard let value = reader.u32(16 + index * 4) else {
+                throw SnapshotError.corrupt("the saved state is missing registers")
+            }
+            machine.registers[index] = value
+        }
+        machine.registers[0] = 0
+        machine.pc = pc
+        machine.mstatus = reader.u32(144) ?? 0
+        machine.mie = reader.u32(148) ?? 0
+        machine.mtvec = reader.u32(152) ?? 0
+        machine.mepc = reader.u32(156) ?? 0
+        machine.mcause = reader.u32(160) ?? 0
+        machine.mtval = reader.u32(164) ?? 0
+        machine.mscratch = reader.u32(168) ?? 0
+        machine.mtime = reader.u64(172) ?? 0
+        machine.mtimeCompare = reader.u64(180) ?? UInt64.max
+        machine.cycles = reader.u64(188) ?? 0
+        machine.discLBA = reader.u32(196) ?? 0
+        machine.timerPending = (reader.u8(200) ?? 0) != 0
+
+        let start = data.startIndex + MachineSnapshot.headerBytes
+        machine.ram.replaceSubrange(0..<bytes, with: data[start ..< start + bytes])
+        machine.reloadDiscSector()
+        return machine
+    }
 
     // MARK: - Console plumbing
 
@@ -674,6 +755,9 @@ final class RV32Machine {
     // MARK: - Introspection
 
     var programCounter: UInt32 { pc }
+
+    /// Visible for tests: how much of the state file is the CPU, not RAM.
+    var savedStateHeaderBytes: Int { MachineSnapshot.headerBytes }
 
     /// Visible for tests; the guest's own view of a register.
     func registerValue(_ index: Int) -> UInt32 {

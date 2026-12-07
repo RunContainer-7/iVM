@@ -12,9 +12,15 @@ struct ConsoleScreen: View {
     @State private var keyboardTrigger = 0
     @State private var showingEngineInfo = false
     @State private var showingSettings = false
+    @State private var showingTips = false
+    /// The console no longer powers a machine on just because it was opened.
+    /// Start is an action on the overview; only a console reached through it
+    /// boots on appear.
+    private let startsAutomatically: Bool
 
-    init(machine: VirtualMachine) {
+    init(machine: VirtualMachine, startsAutomatically: Bool = true) {
         self.machine = machine
+        self.startsAutomatically = startsAutomatically
         self._session = ObservedObject(wrappedValue: machine.session)
         self._console = ObservedObject(wrappedValue: machine.session.console)
     }
@@ -113,6 +119,20 @@ struct ConsoleScreen: View {
                     }
 
                     Button {
+                        showingTips = true
+                    } label: {
+                        Label("Controls", systemImage: "questionmark.circle")
+                    }
+
+                    if session.state.isRunning || session.state.isPaused {
+                        Button(role: .destructive) {
+                            session.stop()
+                        } label: {
+                            Label("Stop", systemImage: "stop.circle")
+                        }
+                    }
+
+                    Button {
                         showingSettings = true
                     } label: {
                         Label("Settings", systemImage: "slider.horizontal.3")
@@ -124,8 +144,10 @@ struct ConsoleScreen: View {
             }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
-                    if session.state.isRunning || session.state.isPaused {
+                    if session.state.isRunning {
                         session.stop()
+                    } else if session.state.isPaused {
+                        session.resume()
                     } else {
                         session.start()
                     }
@@ -133,16 +155,20 @@ struct ConsoleScreen: View {
                     Image(systemName: powerIcon)
                         .foregroundStyle(session.state.isRunning ? Theme.mint : .white)
                 }
-                .accessibilityLabel(session.state.isRunning ? "Stop machine" : "Start machine")
+                .accessibilityLabel(session.state.isRunning ? "Stop machine" : (session.state.isPaused ? "Resume machine" : "Start machine"))
             }
         }
         .toolbarBackground(Theme.consoleChrome, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .onAppear {
             keyboardTrigger += 1
+            guard startsAutomatically else { return }
             if case .stopped = session.state {
                 session.start()
             }
+        }
+        .sheet(isPresented: $showingTips) {
+            ControlTipsView(mode: machine.spec.mode, isFirstStart: false)
         }
         .alert("Engine", isPresented: $showingEngineInfo) {
             Button("Check again") {
@@ -184,7 +210,8 @@ struct ConsoleScreen: View {
     }
 
     private var powerIcon: String {
-        session.state.isRunning || session.state.isPaused ? "stop.fill" : "play.fill"
+        if session.state.isRunning { return "stop.fill" }
+        return "play.fill"
     }
 
     // MARK: - Terminal
@@ -250,6 +277,12 @@ struct ConsoleScreen: View {
                 Text("paused")
                     .font(.system(size: 12.5, design: .monospaced))
                     .foregroundStyle(Theme.consoleDim)
+                Button("Resume") { session.resume() }
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(Theme.mint, in: Capsule())
+                    .foregroundStyle(Color.black.opacity(0.85))
             default:
                 Text("booting…")
                     .font(.system(size: 12.5, design: .monospaced))

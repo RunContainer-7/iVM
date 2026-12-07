@@ -57,6 +57,10 @@ struct DiscInfo: Equatable {
     var bootEntries: [DiscBootEntry]
     var summary: String
     var bootImageKind: BootImageKind? = nil
+    /// What the boot image's own header says it is, read from its bytes. This
+    /// is stronger than the file names: a Windows ISO's boot image is a PE/COFF
+    /// binary, and no amount of label guessing changes that.
+    var bootArchitecture: BootArchitecture? = nil
     /// Index into `bootEntries` of the entry the loader will follow.
     var preferredBootIndex: Int? = nil
     /// Bytes the chosen entry can actually load; nil when it points past the
@@ -75,27 +79,51 @@ struct DiscInfo: Equatable {
 /// runs. El Torito's own platform byte is useless for this: it has no RISC-V
 /// id, so RISC-V images usually carry the x86 value.
 extension DiscInfo {
-    /// What kind of system the medium holds, as far as the files can say.
-    ///
-    /// El Torito has no architecture field beyond x86/PowerPC/Mac/UEFI, so this
-    /// is a judgement from the volume label, the files at the root and one
-    /// level down, and the boot entry that would actually run. It exists so a
-    /// Windows installer can be told the truth before the user waits for a
-    /// boot that cannot happen.
-    enum GuestMedia: Equatable {
+    /// The architecture of the El Torito image, from the image itself.
+    enum BootArchitecture: Equatable {
         case riscv32
-        case windows
-        case linux
-        case pc
-        case unknown
+        case riscv64
+        case x86
+        case x86_64
+        case aarch64
+        case uefi
+        case otherELF(UInt16)
+        case flat
 
         var title: String {
             switch self {
-            case .riscv32: return "RISC-V"
-            case .windows: return "Windows · x86-64"
-            case .linux: return "Desktop Linux"
-            case .pc: return "PC/EFI"
-            case .unknown: return "Unknown"
+            case .riscv32: return "RV32"
+            case .riscv64: return "RV64"
+            case .x86: return "x86"
+            case .x86_64: return "x86-64"
+            case .aarch64: return "ARM64"
+            case .uefi: return "UEFI"
+            case .otherELF(let machine): return "ELF machine \(machine)"
+            case .flat: return "flat code"
+            }
+        }
+
+        /// True when this engine's RV32IMA CPU cannot execute the image.
+        /// Flat code is not proven either way, so it is attempted and capped by
+        /// the session's quiet limit.
+        var isForeign: Bool {
+            switch self {
+            case .riscv32, .flat: return false
+            default: return true
+            }
+        }
+
+        /// The CPU a PC installer expects, for the verdict sentence.
+        var needsCPU: String {
+            switch self {
+            case .riscv32: return "RISC-V 32"
+            case .riscv64: return "RISC-V 64"
+            case .x86: return "an x86 CPU"
+            case .x86_64: return "an x86-64 CPU"
+            case .aarch64: return "an ARM64 CPU"
+            case .uefi: return "a UEFI-capable PC"
+            case .otherELF(let machine): return "an ELF machine \(machine) CPU"
+            case .flat: return "this CPU"
             }
         }
     }
@@ -109,6 +137,40 @@ extension DiscInfo {
         let label = volumeLabel.lowercased()
         let text = ([label] + paths).joined(separator: " ")
 
+        let windowsMarkers = [
+            "sources/install.wim", "sources/install.esd", "sources/boot.wim",
+            "bootmgr", "sources/setup.exe", "efi/microsoft/", "support/logging/",
+        ]
+        let looksLikeWindows = windowsMarkers.contains(where: { text.contains($0) })
+            || label.hasPrefix("cccoma")
+            || label.hasPrefix("win")
+            || label.contains("x64fre")
+            || label.hasPrefix("esd-")
+
+        let linuxMarkers = [
+            "casper/", "isolinux/", "live/", "images/pxeboot/", "boot/grub/",
+            "arch/", "pool/main/", "md5sum.txt", ".disk/", "vmlinuz", "initrd",
+        ]
+        let looksLikeLinux = linuxMarkers.contains(where: { text.contains($0) })
+            || ["ubuntu", "debian", "fedora", "linux", "mint", "kali", "opensuse", "centos", "alma", "rocky", "manjaro"].contains(where: { label.contains($0) })
+
+        // The boot image's header is the strongest evidence. It can say the
+        // CPU before any file name is considered.
+        if let architecture = bootArchitecture {
+            switch architecture {
+            case .riscv32:
+                return .riscv32
+            case .riscv64, .otherELF:
+                return .pc
+            case .x86, .x86_64, .aarch64, .uefi:
+                if looksLikeWindows { return .windows }
+                if looksLikeLinux { return .linux }
+                return .pc
+            case .flat:
+                break
+            }
+        }
+
         if text.contains("riscv") || text.contains("rv32") || text.contains("rv64") {
             return .riscv32
         }
@@ -117,28 +179,8 @@ extension DiscInfo {
             return .riscv32
         }
 
-        // Windows install media. install.wim and bootmgr are on every one of
-        // them; the volume label catches the builds that put them deeper.
-        let windowsMarkers = [
-            "sources/install.wim", "sources/install.esd", "sources/boot.wim",
-            "bootmgr", "sources/setup.exe", "efi/microsoft/", "support/logging/",
-        ]
-        if windowsMarkers.contains(where: { text.contains($0) })
-            || label.hasPrefix("cccoma")
-            || label.hasPrefix("win")
-            || label.contains("x64fre")
-            || label.hasPrefix("esd-") {
-            return .windows
-        }
-
-        let linuxMarkers = [
-            "casper/", "isolinux/", "live/", "images/pxeboot/", "boot/grub/",
-            "arch/", "pool/main/", "md5sum.txt", ".disk/", "vmlinuz", "initrd",
-        ]
-        if linuxMarkers.contains(where: { text.contains($0) })
-            || ["ubuntu", "debian", "fedora", "linux", "mint", "kali", "opensuse", "centos", "alma", "rocky", "manjaro"].contains(where: { label.contains($0) }) {
-            return .linux
-        }
+        if looksLikeWindows { return .windows }
+        if looksLikeLinux { return .linux }
 
         if preferredBootEntry?.platform == "UEFI"
             || bootEntries.contains(where: { $0.platform == "UEFI" })
@@ -153,10 +195,17 @@ extension DiscInfo {
 
     /// True when the medium is for a CPU this engine is not.
     var isForeignToThisEngine: Bool {
+        if let architecture = bootArchitecture, architecture.isForeign { return true }
         switch guestMedia {
         case .windows, .linux, .pc: return true
         case .riscv32, .unknown: return false
         }
+    }
+
+    /// Whether Start may run the disc's boot image. A loadable entry is not
+    /// enough: a PE/COFF Windows image is loadable and still cannot execute.
+    var bootsOnThisEngine: Bool {
+        canBootEngine && !(bootArchitecture?.isForeign ?? false)
     }
 
     /// The sentence that has to be true whether it is convenient or not.
@@ -166,6 +215,27 @@ extension DiscInfo {
         }
         guard canBootEngine else {
             return "The boot entry points outside the disc, or its ELF is truncated, so the image cannot be loaded."
+        }
+        if let architecture = bootArchitecture {
+            switch architecture {
+            case .x86, .x86_64:
+                return "Its El Torito image is x86 code. Windows and desktop Linux installers need \(architecture.needsCPU) plus BIOS or UEFI firmware; this build's engine is RV32IMA, so those bytes are read but never executed. UTM boots them because it bundles QEMU's x86-64 emulator and UEFI firmware. To drive a real Windows PC, use Teleoperate."
+            case .uefi:
+                return "Its boot image is a UEFI application (PE32+ subsystem 10). UEFI firmware and the PC CPU it targets are not part of this engine, so the disc can be read but not booted. Use Teleoperate to drive a real PC."
+            case .aarch64:
+                return "Its boot image is ARM64 code. This engine is RV32IMA, so the image loads and is not executed. UTM boots ARM64 media by bundling QEMU's ARM64 engine."
+            case .riscv64:
+                return "Its boot image is 64-bit RISC-V. This engine is RV32IMA — 32-bit, machine mode, no MMU — so a 64-bit kernel cannot start here."
+            case .otherELF(let machine):
+                return "Its boot image is ELF code for machine \(machine), not RISC-V (243). This engine executes RV32IMA only."
+            case .riscv32:
+                return "Its El Torito image is an ELF32 RISC-V executable: iVM flattens it and starts it at 0x8000_0000."
+            case .flat:
+                // No header to read: judge it by the catalogue and the files,
+                // exactly as before, and let the session's quiet limit catch
+                // a boot that cannot work.
+                break
+            }
         }
         switch guestMedia {
         case .riscv32:
@@ -364,6 +434,55 @@ final class DiscImage {
         return bootable.first
     }
 
+    /// What the boot image's header says it is. ELF and PE/COFF both carry a
+    /// machine field; a bare sector has neither, so it stays `.flat` and is
+    /// attempted rather than guessed at.
+    private static func architecture(_ reader: DiscReader, entry: DiscBootEntry) -> DiscInfo.BootArchitecture? {
+        let start = Int(entry.loadLBA) * isoLogicalSector
+        guard start >= 0, start < reader.count else { return nil }
+
+        if reader.byte(start) == 0x7F,
+           reader.byte(start + 1) == 0x45,
+           reader.byte(start + 2) == 0x4C,
+           reader.byte(start + 3) == 0x46 {
+            let is64 = reader.byte(start + 4) == 2
+            let machine = reader.u16(start + 18) ?? 0
+            switch machine {
+            case 243: return is64 ? .riscv64 : .riscv32
+            case 3: return .x86
+            case 62: return .x86_64
+            case 183: return .aarch64
+            default: return .otherELF(machine)
+            }
+        }
+
+        if let pe = peArchitecture(reader, at: start) {
+            return pe
+        }
+        return .flat
+    }
+
+    /// A PE/COFF image: MZ header, e_lfanew at 0x3C, then the PE signature.
+    /// `Subsystem == 10` is an EFI application, which is what a Windows or
+    /// Linux UEFI ISO boots.
+    private static func peArchitecture(_ reader: DiscReader, at base: Int) -> DiscInfo.BootArchitecture? {
+        guard reader.byte(base) == 0x4D, reader.byte(base + 1) == 0x5A,
+              let peOffset = reader.u32(base + 0x3C).map(Int.init),
+              peOffset > 0, peOffset < 4096 else { return nil }
+        let pe = base + peOffset
+        guard reader.byte(pe) == 0x50, reader.byte(pe + 1) == 0x45,
+              reader.byte(pe + 2) == 0, reader.byte(pe + 3) == 0,
+              let machine = reader.u16(pe + 4) else { return nil }
+        let subsystem = reader.u16(pe + 24 + 68) ?? 0
+        if subsystem == 10 { return .uefi }
+        switch machine {
+        case 0x014C: return .x86
+        case 0x8664: return .x86_64
+        case 0xAA64: return .aarch64
+        default: return .otherELF(machine)
+        }
+    }
+
     /// Whether one entry starts with an ELF, and whether that ELF is the one
     /// architecture this engine executes.
     private static func imageKind(_ reader: DiscReader, entry: DiscBootEntry) -> DiscInfo.BootImageKind? {
@@ -444,6 +563,7 @@ final class DiscImage {
             bootEntries: boots,
             summary: summaryText(label: label, sectorCount: sectors, bootEntry: preferred.map { boots[$0] }),
             bootImageKind: preferred.flatMap { imageKind(reader, entry: boots[$0]) },
+            bootArchitecture: preferred.flatMap { architecture(reader, entry: boots[$0]) },
             preferredBootIndex: preferred,
             bootImageBytes: preferred.flatMap { loadableBytes(reader, entry: boots[$0]) }
         )

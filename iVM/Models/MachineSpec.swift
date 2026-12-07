@@ -263,9 +263,15 @@ struct MachineSpec: Codable, Hashable {
     var wantsJIT: Bool = true
     /// Only set for Teleoperate machines.
     var remote: RemoteConfiguration? = nil
+    /// Whether the first-start controls page has been shown for this machine.
+    /// Existing records decode to false, so they get the tour once.
+    var hasSeenControlTips: Bool = false
 
     static let memoryRange = 32...512
     static let memoryStep = 32
+    /// One owner for the allocation ceiling. The engine clamps to this even if
+    /// a hand-edited library file asks for more.
+    static let maximumMemoryBytes = 512 * 1024 * 1024
 
     var memoryBytes: Int { memoryMB * 1024 * 1024 }
 
@@ -278,6 +284,7 @@ struct MachineSpec: Codable, Hashable {
         case bootSource
         case wantsJIT
         case remote
+        case hasSeenControlTips
     }
 
     init() {}
@@ -288,7 +295,10 @@ struct MachineSpec: Codable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         architecture = try container.decodeIfPresent(Architecture.self, forKey: .architecture) ?? .riscv32
-        memoryMB = try container.decodeIfPresent(Int.self, forKey: .memoryMB) ?? 64
+        // A library file can be edited in Files. Clamp its RAM to the range the
+        // app actually allocates rather than trusting a number from disk.
+        let storedMemory = try container.decodeIfPresent(Int.self, forKey: .memoryMB) ?? 64
+        memoryMB = min(max(storedMemory, MachineSpec.memoryRange.lowerBound), MachineSpec.memoryRange.upperBound)
         speed = try container.decodeIfPresent(CPUSpeed.self, forKey: .speed) ?? .balanced
         usesDemoFirmware = try container.decodeIfPresent(Bool.self, forKey: .usesDemoFirmware) ?? true
         mode = try container.decodeIfPresent(MachineMode.self, forKey: .mode) ?? .emulate
@@ -298,6 +308,7 @@ struct MachineSpec: Codable, Hashable {
             ?? (usesDemoFirmware ? .demo : .image)
         wantsJIT = try container.decodeIfPresent(Bool.self, forKey: .wantsJIT) ?? true
         remote = try container.decodeIfPresent(RemoteConfiguration.self, forKey: .remote)
+        hasSeenControlTips = try container.decodeIfPresent(Bool.self, forKey: .hasSeenControlTips) ?? false
     }
 }
 

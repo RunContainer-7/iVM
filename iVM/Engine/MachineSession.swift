@@ -99,6 +99,9 @@ final class MachineSession: ObservableObject {
     private let bootImage: () -> [UInt8]?
     private let disc: () -> DiscImage?
     private let remoteProvider: (() -> RemoteTarget?)?
+    /// Where saved states live. Nil in tests and for machine that never had a
+    /// folder; a request without it refuses instead of writing somewhere odd.
+    private let stateDirectory: (() -> URL)?
     /// The remote desktop a Teleoperate machine runs. Always present so the UI
     /// has one stable object to observe; it only connects in that mode.
     let remote = RemoteSession()
@@ -113,6 +116,10 @@ final class MachineSession: ObservableObject {
     private var stopRequested = false
     private var pauseRequested = false
     private var typed: [UInt8] = []
+    /// A state the next start should restore instead of booting a medium.
+    private var pendingRestore: SnapshotSummary?
+    /// A save-state request the worker services at an instruction boundary.
+    private var captureRequest: CaptureRequest?
     /// Invalidates a pending restart when the user stops the machine.
     private var restartToken = 0
     /// Set when the user enables JIT while the machine is running. The worker
@@ -122,19 +129,28 @@ final class MachineSession: ObservableObject {
     convenience init(spec: MachineSpec,
                      bootImage: @escaping () -> [UInt8]?,
                      disc: @escaping () -> DiscImage? = { nil },
+                     stateDirectory: (() -> URL)? = nil,
                      quietLimit: TimeInterval = 30) {
-        self.init(specProvider: { spec }, bootImage: bootImage, disc: disc, quietLimit: quietLimit)
+        self.init(
+            specProvider: { spec },
+            bootImage: bootImage,
+            disc: disc,
+            stateDirectory: stateDirectory,
+            quietLimit: quietLimit
+        )
     }
 
     init(specProvider: @escaping () -> MachineSpec,
          bootImage: @escaping () -> [UInt8]?,
          disc: @escaping () -> DiscImage? = { nil },
          remoteProvider: (() -> RemoteTarget?)? = nil,
+         stateDirectory: (() -> URL)? = nil,
          quietLimit: TimeInterval = 30) {
         self.specProvider = specProvider
         self.bootImage = bootImage
         self.disc = disc
         self.remoteProvider = remoteProvider
+        self.stateDirectory = stateDirectory
         self.quietLimit = quietLimit
         let initial = specProvider()
         self.speedValue = initial.speed
@@ -233,13 +249,34 @@ final class MachineSession: ObservableObject {
         }
         let discImage = disc()
 
+        // A restore is a start with an existing CPU state instead of a medium.
+        // It is consumed once, so a later Start after Stop boots normally.
+        if let snapshot = pendingRestore {
+            pendingRestore = nil
+            startRestored(snapshot, disc: discImage)
+            return
+        }
+
         // A disc can be the boot medium: with no .bin, the El Torito image is
         // what the machine powers on from. This is how a disc built for
-        // RV32IMA boots; a desktop ISO's x86 or UEFI image is loaded too, and
-        // its bytes simply run as RISC-V.
+        // RV32IMA boots. A PC installer's image is loaded into RAM too — but
+        // its header says it is x86 or UEFI code, and executing that as RISC-V
+        // is how a machine used to crash. `refusesToBoot` stops it here, with
+        // the reason printed, before any RAM is allocated.
         var image = bootImage() ?? []
         var sourceBytes = image.count
         var discBoot: DiscBootEntry?
+
+        // Refuse a foreign boot image before reading its bytes into memory or
+        // allocating RAM. This is the difference between a message and a
+        // machine that executes an installer's x86 code as RISC-V.
+        if image.isEmpty, spec.mode == .emulate, spec.bootSource == .disc,
+           let disc = discImage, let entry = disc.info.preferredBootEntry,
+           disc.info.canBootEngine, !disc.info.bootsOnThisEngine {
+            _ = refusesToBoot(disc, entry: entry)
+            return
+        }
+
         // Only a machine that was told to boot its disc does so. Otherwise a
         // missing boot.bin would silently start the attached disc while the
         // library card still said "no boot image".
@@ -274,11 +311,17 @@ final class MachineSession: ObservableObject {
             return
         }
 
+        // A disc image with no recognizable header is attempted, but never
+        // translated: arbitrary 32-bit words can look like legal RISC-V, and a
+        // translated block executes them as real ARM64. The interpreter stops
+        // on the first word the ISA does not have, which is how a foreign
+        // boot sector stays a halt instead of a crash.
+        let unverifiedDisc = discBoot != nil && discImage?.info.bootArchitecture == .flat
         let machine = RV32Machine(
             image: image,
             memoryBytes: spec.memoryBytes,
             disc: discImage,
-            enableJIT: spec.wantsJIT
+            enableJIT: spec.wantsJIT && !unverifiedDisc
         )
         machine.simulateSyscalls = spec.mode == .simulate
         self.machine = machine
@@ -298,6 +341,9 @@ final class MachineSession: ObservableObject {
         if let banner = discBanner(discImage, booting: discBoot, imageBytes: image.count, sourceBytes: sourceBytes) {
             console.append(Array(banner.utf8))
         }
+        if unverifiedDisc, spec.wantsJIT {
+            console.append(Array("[disc] this image has no header to prove its CPU, so the ARM64 translator is off for this boot.\n".utf8))
+        }
 
         lock.lock()
         stopRequested = false
@@ -306,16 +352,103 @@ final class MachineSession: ObservableObject {
         lock.unlock()
 
         state = .running
+        launchWorker(machine, discBoot: discBoot != nil)
+    }
 
+    /// Puts a saved CPU back on its worker thread, paused so the user can look
+    /// at the overview and press Start. Nothing boots: RAM and PC come from
+    /// the file, and the disc is re-opened read-only so its sectors still work.
+    private func startRestored(_ snapshot: SnapshotSummary, disc: DiscImage?) {
+        guard let directory = stateDirectory?() else {
+            state = .halted(SnapshotError.noStorage.localizedDescription)
+            return
+        }
+        let url = SnapshotStore.url(for: snapshot, in: directory)
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            state = .halted("The saved state could not be read: \(error.localizedDescription)")
+            return
+        }
+
+        let machine: RV32Machine
+        do {
+            let bytes = try MachineSnapshot.ramBytes(in: data)
+            guard bytes == spec.memoryBytes else {
+                throw SnapshotError.memoryChanged(
+                    haveMB: spec.memoryMB,
+                    needMB: bytes / (1024 * 1024)
+                )
+            }
+            machine = try RV32Machine.machine(restoring: data, disc: disc, enableJIT: spec.wantsJIT)
+        } catch {
+            state = .halted(error.localizedDescription)
+            return
+        }
+
+        machine.simulateSyscalls = spec.mode == .simulate
+        self.machine = machine
+        if spec.mode == .simulate {
+            engineKind = .simulate
+            engineNote = "Restored state runs in Simulate mode: ecall is handled by the app, as before."
+        } else if machine.jitActive {
+            engineKind = .interpreter(jitCapable: true)
+            engineNote = "Executable pages are available. The first translated block after Start switches this machine to the ARM64 translator."
+        } else {
+            engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
+            engineNote = JITSupport.engineDetail
+        }
+
+        console.clear()
+        let stamp = snapshot.createdAt.formatted(date: .abbreviated, time: .shortened)
+        let banner = "[state] restored \"\(snapshot.name)\" · saved \(stamp) · \(snapshot.memoryMB) MB\n"
+            + "[state] the CPU is paused at 0x\(String(format: "%08X", machine.programCounter)) with \(machine.memoryBytes / (1024 * 1024)) MB of RAM.\n"
+        console.append(Array(banner.utf8))
+
+        lock.lock()
+        stopRequested = false
+        pauseRequested = true
+        typed.removeAll()
+        jitRequested = false
+        lock.unlock()
+
+        state = .paused
+        launchWorker(machine, discBoot: false)
+    }
+
+    private func launchWorker(_ machine: RV32Machine, discBoot: Bool) {
         let startedWithJIT = machine.jitActive
         let thread = Thread { [weak self] in
-            self?.run(machine, discBoot: discBoot != nil, startedWithJIT: startedWithJIT)
+            self?.run(machine, discBoot: discBoot, startedWithJIT: startedWithJIT)
         }
         thread.name = "ivm.riscv"
         thread.qualityOfService = .userInteractive
         thread.stackSize = 512 * 1024
         worker = thread
         thread.start()
+    }
+
+    /// A boot image for a different CPU is not something this engine can run,
+    /// and pretending otherwise used to execute x86 bytes as RISC-V. The
+    /// header is enough to know before one instruction runs.
+    private func refusesToBoot(_ disc: DiscImage, entry: DiscBootEntry) -> Bool {
+        guard disc.info.canBootEngine, !disc.info.bootsOnThisEngine else {
+            return false
+        }
+        let architecture = disc.info.bootArchitecture
+        let what = architecture?.title ?? disc.info.guestMedia.title
+        let reason = "The disc's boot image is \(what) code. This engine executes RV32IMA only, so it was not started."
+        console.clear()
+        var text = "[disc] \(disc.info.summary)\n"
+        text += "[disc] boot image: \(entry.platform) El Torito · \(entry.mediaName)"
+        if let architecture = architecture {
+            text += " · \(architecture.title)"
+        }
+        text += "\n[disc] \(disc.info.compatibilityNote)\n"
+        console.append(Array(text.utf8))
+        state = .halted(reason)
+        return true
     }
 
     private func startRemote() {
@@ -381,6 +514,51 @@ final class MachineSession: ObservableObject {
     }
 
     func restart() {
+        stop()
+        let token = restartToken
+        startWhenWorkerExits(attempts: 0, token: token)
+    }
+
+    /// Writes the live machine to a saved state and leaves it paused. The
+    /// worker owns the registers, so the file is written by that thread at an
+    /// instruction boundary; the caller just waits for the result.
+    func saveState(named name: String) async throws -> SnapshotSummary {
+        guard spec.mode.runsLocally, machine != nil, worker != nil else {
+            throw SnapshotError.notRunning
+        }
+        guard let directory = stateDirectory?() else {
+            throw SnapshotError.noStorage
+        }
+
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<SnapshotSummary, Error>) in
+            lock.lock()
+            guard captureRequest == nil else {
+                lock.unlock()
+                continuation.resume(throwing: SnapshotError.busy)
+                return
+            }
+            captureRequest = CaptureRequest(name: name, directory: directory) { result in
+                continuation.resume(with: result)
+            }
+            pauseRequested = true
+            lock.unlock()
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                if self.state.isRunning {
+                    self.state = .paused
+                }
+                self.engineNote = "The machine paused at an instruction boundary to write its state to disk."
+            }
+        }
+    }
+
+    /// Replaces the machine with a saved state and starts it paused. The file
+    /// is opened on the next start, so a missing or corrupt snapshot is a halt
+    /// with a reason instead of a crash here.
+    func restore(_ snapshot: SnapshotSummary) {
+        guard spec.mode.runsLocally else { return }
+        pendingRestore = snapshot
         stop()
         let token = restartToken
         startWhenWorkerExits(attempts: 0, token: token)
@@ -465,12 +643,30 @@ final class MachineSession: ObservableObject {
             let enableJIT = jitRequested
             jitRequested = false
             let incoming = typed
+            let capture = captureRequest
+            captureRequest = nil
             typed.removeAll(keepingCapacity: true)
             lock.unlock()
 
             if shouldStop {
+                capture?.finish(.failure(SnapshotError.notRunning))
                 reason = nil
                 break
+            }
+
+            // Saving state happens here, between slices, while the registers
+            // and RAM are not being read by the CPU loop. The machine stays
+            // paused afterwards, so the file is one consistent moment.
+            if let capture = capture {
+                do {
+                    let data = machine.savedState()
+                    let summary = try SnapshotStore.write(data, named: capture.name, to: capture.directory)
+                    capture.finish(.success(summary))
+                } catch {
+                    capture.finish(.failure(error))
+                }
+                lastOutput = Date()
+                continue
             }
 
             // Enabling JIT while the machine runs installs the translator
@@ -546,6 +742,14 @@ final class MachineSession: ObservableObject {
             console.append(tail)
         }
 
+        // A save-state request that never reached the worker (the guest halted
+        // on the same slice) must fail instead of leaving the caller waiting.
+        lock.lock()
+        let pendingCapture = captureRequest
+        captureRequest = nil
+        lock.unlock()
+        pendingCapture?.finish(.failure(SnapshotError.notRunning))
+
         DispatchQueue.main.async {
             self.machine = nil
             self.worker = nil
@@ -555,6 +759,29 @@ final class MachineSession: ObservableObject {
                 self.state = .stopped
             }
         }
+    }
+}
+
+/// One in-flight save-state request. The worker finishes it exactly once,
+/// even when the guest halts before the request is serviced.
+private final class CaptureRequest {
+    let name: String
+    let directory: URL
+    private let lock = NSLock()
+    private var completion: ((Result<SnapshotSummary, Error>) -> Void)?
+
+    init(name: String, directory: URL, completion: @escaping (Result<SnapshotSummary, Error>) -> Void) {
+        self.name = name
+        self.directory = directory
+        self.completion = completion
+    }
+
+    func finish(_ result: Result<SnapshotSummary, Error>) {
+        lock.lock()
+        let handler = completion
+        completion = nil
+        lock.unlock()
+        handler?(result)
     }
 }
 

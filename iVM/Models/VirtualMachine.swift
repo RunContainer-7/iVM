@@ -13,13 +13,17 @@ final class VirtualMachine: ObservableObject, Identifiable {
 
     @Published var name: String
 
+    /// Saved states shown by the overview. Empty until the folder is read.
+    @Published private(set) var snapshots: [SnapshotSummary] = []
+
     /// Created on first use so the boot image and disc are read lazily.
     lazy var session: MachineSession = {
         MachineSession(
             specProvider: { [weak self] in self?.spec ?? MachineSpec() },
             bootImage: { [weak self] in self?.loadBootImage() },
             disc: { [weak self] in self?.loadDisc() },
-            remoteProvider: { [weak self] in self?.remoteTarget() }
+            remoteProvider: { [weak self] in self?.remoteTarget() },
+            stateDirectory: { [weak self] in self?.snapshotsFolder }
         )
     }()
 
@@ -29,6 +33,36 @@ final class VirtualMachine: ObservableObject, Identifiable {
         self.createdAt = createdAt
         self.spec = spec
         self.folder = folder
+        self.snapshots = SnapshotStore.load(from: folder.appendingPathComponent("snapshots", isDirectory: true))
+    }
+
+    /// One folder per machine, one file per saved CPU state.
+    var snapshotsFolder: URL {
+        folder.appendingPathComponent("snapshots", isDirectory: true)
+    }
+
+    func reloadSnapshots() {
+        snapshots = SnapshotStore.load(from: snapshotsFolder)
+    }
+
+    /// Asks the session to write the live CPU state. The session pauses the
+    /// machine and finishes on its worker thread, so the published list is
+    /// refreshed on the main queue afterwards.
+    func saveState(named name: String) async throws -> SnapshotSummary {
+        let summary = try await session.saveState(named: name)
+        await MainActor.run {
+            self.reloadSnapshots()
+        }
+        return summary
+    }
+
+    func restoreSnapshot(_ snapshot: SnapshotSummary) {
+        session.restore(snapshot)
+    }
+
+    func deleteSnapshot(_ snapshot: SnapshotSummary) {
+        SnapshotStore.remove(snapshot, from: snapshotsFolder)
+        reloadSnapshots()
     }
 
     var bootImageURL: URL {

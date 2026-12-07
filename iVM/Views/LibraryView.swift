@@ -35,7 +35,7 @@ struct LibraryView: View {
                     } else {
                         ForEach(library.machines) { machine in
                             NavigationLink {
-                                ConsoleScreen(machine: machine)
+                                MachineOverviewView(machine: machine)
                             } label: {
                                 MachineCard(machine: machine)
                             }

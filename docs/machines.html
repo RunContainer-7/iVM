@@ -283,8 +283,13 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
         </tbody>
       </table>
     </div>
-    <p>There is no snapshot yet, so “running state” cannot survive anything. That is the first item on the
-    <a href="roadmap.html">roadmap</a>, and the folder layout is already shaped for it.</p>
+    <p>Since 0.5.0, “running state” is the exception: Save state on the machine's overview writes the registers,
+    CSRs, timer and RAM to <code>snapshots/&lt;uuid&gt;.ivms</code> inside the machine's folder. Restore comes back
+    paused at the same instruction, even after the app was force-quit. The table above is about the live session;
+    a saved state is a file, and deleting the machine deletes it with the rest of the folder.</p>
+    <p>The overview is also where Start lives. Tapping a machine no longer powers it on: it opens the system,
+    the boot medium with its verdict, the saved states and a controls page, and nothing allocates RAM or runs
+    guest code until Start or Restore is pressed.</p>
 
     <nav data-chrome="pager"></nav>
   </main>
@@ -293,7 +298,7 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 </div>
 
 <footer class="foot">
-  <span>iVM 0.4.0 · MIT</span>
+  <span>iVM 0.5.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

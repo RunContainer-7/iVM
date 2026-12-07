@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.4.0 adds a five-page create flow and a working VNC remote desktop, and names Windows media it cannot boot; 0.3.3 boots an RV32IMA ISO through its full El Torito catalog.">
+<meta name="description" content="What changed in each iVM release: 0.5.0 adds a machine overview, saved states and a first-start control tour, and refuses a foreign ISO boot image by its header; 0.4.0 adds a five-page create flow and a working VNC remote desktop.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,31 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v050">0.5.0 — a machine page, saved states, and an honest ISO verdict</h2>
+    <p><strong>Released 7 December 2026.</strong> Tapping a machine opens it instead of booting it, the CPU and RAM
+    can be saved and restored, and an ISO built for another CPU is refused by its own header before a single
+    instruction runs.</p>
+    <ul>
+      <li><strong>A machine has a page.</strong> The library card opens an overview: mode, CPU, RAM, speed and
+      engine; the boot medium with the El Torito entry and the boot image's architecture; saved states; and a
+      controls page. <strong>Start</strong> is the only thing that powers on. Nothing boots, allocates RAM or raises a
+      keyboard just because a card was tapped.</li>
+      <li><strong>Snapshots are real.</strong> Save state pauses the worker at an instruction boundary and writes
+      registers, CSRs, the timer, the cycle count and RAM to <code>snapshots/&lt;uuid&gt;.ivms</code>. Restore replaces
+      the machine with that moment and leaves it paused, ready to continue; it works after a force-quit. The file
+      is a fixed 208-byte little-endian header followed by RAM; a truncated, foreign or newer-format file is
+      refused with a reason instead of being half-applied.</li>
+      <li><strong>The ISO verdict reads the code, not the filename.</strong> A boot image's ELF machine, PE machine
+      and UEFI subsystem are parsed from the image itself. Windows and desktop-Linux media are identified, and
+      an x86, ARM64, RV64 or UEFI image is <strong>refused before execution</strong> — the old path could hand x86
+      bytes to the RV32 translator. Flat code with no header is still attempted, with the silent-boot stop.</li>
+      <li><strong>First-start controls.</strong> The first Start shows a one-page tour of Start/Stop, the keyboard,
+      the key bar, the engine strip, snapshots and discs. It appears once per machine and can be reopened.</li>
+      <li><strong>The console is a destination, not a side effect.</strong> Power now resumes a paused machine and
+      stops a running one; Stop lives in the menu alongside Pause, Restart and Controls.</li>
+      <li><strong>Version 0.5.0, build 19.</strong> The firmware still says 0.3.</li>
+    </ul>
 
     <h2 id="v040">0.4.0 — five pages, and a remote desktop</h2>
     <p><strong>Released 6 December 2026.</strong> Pressing + is now five pages that each ask one question, Teleoperate is a working VNC client, and the app names a medium built for another CPU before you wait for a boot that cannot happen.</p>
@@ -333,7 +358,7 @@ invalidates the block cache, and a failed mapping stops the engine asking again 
 </div>
 
 <footer class="foot">
-  <span>iVM 0.4.0 · MIT</span>
+  <span>iVM 0.5.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

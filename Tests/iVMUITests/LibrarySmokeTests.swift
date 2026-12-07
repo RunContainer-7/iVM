@@ -53,8 +53,26 @@ final class LibrarySmokeTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 15), "the machine card never appeared")
         attach("library")
 
-        // 3. Open the console; the firmware boots on its own.
+        // 3. Tapping the card opens the overview, not a running machine.
         card.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["SYSTEM"].waitForExistence(timeout: 10),
+            "the machine card did not open its overview"
+        )
+        XCTAssertTrue(app.staticTexts["BOOT MEDIUM"].exists, "the overview never showed the medium")
+        XCTAssertTrue(app.staticTexts["SNAPSHOTS"].exists, "the overview never showed snapshots")
+        attach("overview")
+
+        // The first start shows the control tour once, then powers on.
+        let start = app.buttons["Start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "the overview has no Start button")
+        start.tap()
+
+        let tour = app.buttons["Start the machine"]
+        XCTAssertTrue(tour.waitForExistence(timeout: 10), "the first start skipped the control tour")
+        attach("controls")
+        tour.tap()
 
         let banner = app.staticTexts.containing(
             NSPredicate(format: "label CONTAINS %@", "iVM core")

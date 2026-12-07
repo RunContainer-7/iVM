@@ -51,10 +51,14 @@
 
     <h2 id="next">Next</h2>
 
-    <h3 id="snapshots">1 · Snapshots</h3>
-    <p>Write registers, CSRs and RAM to <code>Documents/iVM/&lt;uuid&gt;/state.bin</code>, restore on demand.</p>
+    <h3 id="snapshots">1 · Snapshots — shipped in 0.5.0</h3>
+    <p>Registers, CSRs, the timer and RAM are written to
+    <code>Documents/iVM/&lt;uuid&gt;/snapshots/&lt;uuid&gt;.ivms</code> and restored on demand. Restore replaces the
+    machine with that moment and leaves it paused; a truncated, foreign or newer-format file is refused instead of
+    half-applied.</p>
     <p><strong>Done when:</strong> pause a booted machine, force-quit the app, relaunch, restore, and the console
-    continues from the same prompt.</p>
+    continues from the same prompt. <em>Met in 0.5.0:</em> the round trip is covered by tests that save a running
+    session, restore it into a new session, and assert the CPU and RAM match.</p>
 
     <h3 id="interpreter">2 · A measured interpreter</h3>
     <p>Pre-decoded instruction words, direct-threaded dispatch, registers in locals, a fast path for RAM. The
@@ -126,7 +130,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.4.0 · MIT</span>
+  <span>iVM 0.5.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

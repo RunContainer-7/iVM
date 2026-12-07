@@ -535,6 +535,96 @@ final class DiscImageTests: XCTestCase {
         XCTAssertEqual(disc.sector(0).count, 512)
     }
 
+    // MARK: - Boot-image architecture
+
+    /// A minimal PE/COFF file: MZ, e_lfanew, PE signature, machine and the
+    /// optional-header subsystem. This is the header a Windows or UEFI boot
+    /// image actually starts with.
+    private func peBootImage(subsystem: UInt16) -> Data {
+        var bytes = [UInt8](repeating: 0, count: 4096)
+        bytes[0] = 0x4D
+        bytes[1] = 0x5A
+        let pe = 0x80
+        bytes[0x3C] = UInt8(pe)
+        bytes[pe] = 0x50
+        bytes[pe + 1] = 0x45
+        bytes[pe + 2] = 0x00
+        bytes[pe + 3] = 0x00
+        bytes[pe + 4] = 0x64 // machine 0x8664, x86-64
+        bytes[pe + 5] = 0x86
+        let optional = pe + 24
+        bytes[optional] = 0x0B // PE32+ magic
+        bytes[optional + 1] = 0x02
+        bytes[optional + 68] = UInt8(truncatingIfNeeded: subsystem)
+        bytes[optional + 69] = UInt8(truncatingIfNeeded: subsystem >> 8)
+        return Data(bytes)
+    }
+
+    func testPEBootImageIsIdentifiedByItsHeader() throws {
+        let disc = try DiscImage(data: makeISO(bootData: peBootImage(subsystem: 3)))
+
+        XCTAssertEqual(disc.info.bootArchitecture, .x86_64)
+        XCTAssertTrue(disc.info.isForeignToThisEngine, "x86-64 is not this CPU")
+        XCTAssertFalse(disc.info.bootsOnThisEngine, "loadable is not the same as executable")
+        XCTAssertTrue(disc.info.canBootEngine, "the catalog entry itself is loadable")
+        XCTAssertTrue(
+            disc.info.compatibilityNote.contains("x86"),
+            "unexpected verdict: \(disc.info.compatibilityNote)"
+        )
+    }
+
+    func testUEFIBootImageIsIdentifiedByItsSubsystem() throws {
+        let disc = try DiscImage(data: makeISO(bootData: peBootImage(subsystem: 10)))
+
+        XCTAssertEqual(disc.info.bootArchitecture, .uefi)
+        XCTAssertTrue(disc.info.isForeignToThisEngine)
+        XCTAssertTrue(
+            disc.info.compatibilityNote.contains("UEFI"),
+            "unexpected verdict: \(disc.info.compatibilityNote)"
+        )
+    }
+
+    func testRISCVBootImageIsNotForeign() throws {
+        let elf = try XCTUnwrap(Data(base64Encoded: ClangKernelFixture.elfBase64, options: .ignoreUnknownCharacters))
+        let disc = try DiscImage(data: makeISO(bootData: elf))
+
+        XCTAssertEqual(disc.info.bootArchitecture, .riscv32)
+        XCTAssertFalse(disc.info.isForeignToThisEngine)
+        XCTAssertTrue(disc.info.bootsOnThisEngine)
+    }
+
+    /// The whole point of reading the header: a Windows boot image must be
+    /// stopped with an explanation, not executed as RISC-V.
+    func testSessionRefusesAForeignBootImageBeforeRunningIt() throws {
+        let disc = try DiscImage(data: makeISO(bootData: peBootImage(subsystem: 3)))
+        var spec = MachineSpec()
+        spec.mode = .emulate
+        spec.memoryMB = 32
+        spec.usesDemoFirmware = false
+        spec.bootSource = .disc
+
+        let session = MachineSession(spec: spec, bootImage: { nil }, disc: { disc }, quietLimit: 5)
+        session.start()
+        defer { session.stop() }
+
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, !session.console.text.contains("not started") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTAssertEqual(session.state.label, "Halted")
+        if case .halted(let reason) = session.state {
+            XCTAssertTrue(reason.contains("x86-64"), "unexpected reason: \(reason)")
+        } else {
+            XCTFail("the session did not halt on a foreign boot image")
+        }
+        XCTAssertTrue(session.console.text.contains("not started"), "console: \(session.console.text)")
+        XCTAssertFalse(
+            session.console.text.contains("booting the El Torito image"),
+            "the foreign image must never be handed to the CPU"
+        )
+    }
+
     func testEmptyImageThrows() {
         XCTAssertThrowsError(try DiscImage(data: Data())) { error in
             guard let discError = error as? DiscError, case .empty = discError else {

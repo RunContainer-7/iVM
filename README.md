@@ -37,7 +37,10 @@ iVM takes the honest interpreter route from the start and owns it:
 
 ## What it does today
 
-- **Library** — create, rename, delete machines; each keeps its own colour and folder.
+- **Library and overview** — create, rename, delete machines; each keeps its own colour and folder.
+  Tapping a machine opens its overview — system, boot medium, snapshots and a controls page — instead of
+  powering it on. Start is the only thing that boots it, so a tap cannot allocate RAM or run an installer
+  by accident.
 - **Five-page create flow** — mode, system, medium, hardware, review. The mode page is always
   first, so Virtualise / Emulate / Simulate / Teleoperate is a real choice; the pages after it
   change with the mode. Continue is disabled with the reason attached when a page has nothing
@@ -54,13 +57,13 @@ iVM takes the honest interpreter route from the start and owns it:
 - **CPU** — RV32IMA: the base set plus multiply/divide, machine-mode CSRs, traps and a
   machine timer that can interrupt a guest.
 - **Your own kernel** — a flat `.bin` or an ELF32 RISC-V executable linked at `0x8000_0000`, imported directly.
-- **Discs** — open a `.iso` or `.img` from Files and iVM inspects it before it runs: volume label, file count, El Torito entry and a verdict on whether this engine can boot it. Attached read-only. ISO 9660 volumes and El Torito boot
-  catalogs are parsed on the host; the guest reads sectors through a 2 KB window at
-  `0x1000_2000`. A disc can be the boot medium: with no `.bin`, its El Torito image is
-  loaded at `0x8000_0000` and run, so a disc built for RV32IMA boots. Windows and desktop-Linux
-  media are identified by label and files (`install.wim`, `bootmgr`, `casper/`, `isolinux/`)
-  and told the truth: x86-64 cannot run on RV32IMA. UTM boots those because it bundles QEMU
-  and UEFI; iVM's honest alternative is Teleoperate.
+- **Discs** — open a `.iso` or `.img` from Files and iVM inspects it before it runs: volume label, file count,
+  El Torito entry, and the boot image's own header — ELF machine, PE machine and UEFI subsystem. ISO 9660 volumes
+  and El Torito catalogs are parsed on the host; the guest reads sectors through a 2 KB window at
+  `0x1000_2000`. A disc can be the boot medium: with no `.bin`, its El Torito image is loaded and run, so a disc
+  built for RV32IMA boots. A Windows or desktop-Linux image is identified from its PE/ELF header, not only from
+  its file names, and **refused before it executes** — x86 or ARM64 code is never handed to the RISC-V CPU. UTM
+  boots those because it bundles QEMU and UEFI firmware; iVM's honest alternative is Teleoperate.
 - **JIT** — RV32IMA basic blocks compiled to ARM64 and executed from executable memory, with
   the interpreter as the fallback and the oracle. Needs `get-task-allow` plus StikDebug; enabling
   it while a machine runs installs the translator between slices. The engine strip always says
@@ -71,6 +74,12 @@ iVM takes the honest interpreter route from the start and owns it:
   that says whether JIT was granted and why.
 - **Session control** — start, pause, resume, restart, stop, with a halt reason when a
   guest faults instead of a silent freeze.
+- **Snapshots** — Save state on the overview writes the registers, CSRs, timer, cycle count and RAM to
+  `Documents/iVM/<uuid>/snapshots/`, at an instruction boundary on the worker thread. Restore replaces the
+  machine with that moment and leaves it paused; a truncated, foreign or newer-format file is refused with a
+  reason. The format is a fixed 208-byte little-endian header and then RAM.
+- **First-start controls** — the first Start on a machine shows a one-page tour of Start/Stop, the keyboard,
+  the key bar, the engine strip, snapshots and discs. It is shown once, and can be reopened from the overview.
 
 The bundled firmware prints a banner and echoes what you type back in upper case, which
 proves the whole path: fetch → decode → execute → RAM → UART → screen → keyboard → UART.
@@ -89,17 +98,20 @@ iVM/
   App/            iVMApp
   Design/         Theme (colour, radii, surfaces)
   Models/         MachineSpec, CreateDraft (wizard rules), VirtualMachine, VMLibrary
+                  SnapshotStore — saved-state files and their index
                   RemoteCredentialStore — VNC passwords in the Keychain
   Engine/
     Core/         RV32Machine — RV32IMA CPU, bus, UART, timer, disc device
-                  DiscImage — ISO 9660 + El Torito parser, guest-media diagnosis
+                  DiscImage — ISO 9660 + El Torito parser, boot-image architecture
+                  MachineSnapshot — the saved-state format
                   JITSupport — runtime executable-memory probe
                   FirmwareImage — generated boot image
     ConsoleBuffer  byte stream → displayable text
     MachineSession thread, slices, input queue, lifecycle, remote mirror
   Remote/         RFBProtocol, RFBFramebuffer, RFBDes, RFBTransport, RFBKeysym
                   RemoteSession + RemoteProbe
-  Views/          Library, CreateMachine (five pages), Console, RemoteDesktop,
+  Views/          Library, MachineOverview (system, media, snapshots, Start),
+                  CreateMachine (five pages), Console, ControlTips, RemoteDesktop,
                   MachineSettings, KeyCapture, About
 ```
 
@@ -107,8 +119,8 @@ iVM/
 state machine, and asks an engine to run a slice. Swapping in a QEMU engine means
 implementing that one loop, not touching the UI.
 
-Machine folders live in `Documents/iVM/<uuid>/`, visible in the Files app, so a future
-engine can drop disk images or saved state beside `boot.bin` without a migration.
+Machine folders live in `Documents/iVM/<uuid>/`, visible in the Files app. `boot.bin`, `disc.img`
+and `snapshots/` sit beside each other, so a saved state is a file you can copy out, not a private database.
 
 ## Getting the IPA
 
@@ -181,7 +193,8 @@ different RV32I image — the tool checks that it still boots before it writes t
 
 ## Roadmap
 
-1. Snapshot and restore machine state (the folder layout already allows it).
+1. ~~Snapshot and restore machine state~~ — **shipped in 0.5.0**: registers, CSRs, timer and RAM to
+   `snapshots/<uuid>.ivms`, restored paused. Closing the app no longer loses the guest.
 2. A measured interpreter: pre-decoded words, threaded dispatch, registers in locals.
 3. virtio-blk, so a guest can keep files instead of reading a window.
 4. Teleoperate: an outbound SSH or serial transport for the existing console.
