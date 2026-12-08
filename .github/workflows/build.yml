@@ -31,6 +31,7 @@ jobs:
   simulator:
     name: Simulator tests
     runs-on: macos-15
+    timeout-minutes: 30
     needs: firmware
     steps:
       - uses: actions/checkout@v4
@@ -87,9 +88,19 @@ jobs:
               done
           exit 0
 
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-test-log
+          path: test.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Screenshot the installed app
         if: always()
         continue-on-error: true
+        timeout-minutes: 3
         run: |
           set +e
           mkdir -p shots
