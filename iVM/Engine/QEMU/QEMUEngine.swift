@@ -2,6 +2,16 @@ import Combine
 import Darwin
 import Foundation
 
+/// QEMU reports fatal startup errors with `exit()`, which would end the whole
+/// app. UTM wraps the same call with a libc exit handler that ends only the
+/// engine thread. `atexit_b` is Darwin's block form of that handler; this plain
+/// form keeps the callback free of Swift captures.
+private let qemuExitGuard: @convention(c) () -> Void = {
+    guard let thread = QEMUEngine.exitThread, pthread_self() == thread else { return }
+    QEMUEngine.shared.handleQEMUExit()
+    pthread_exit(nil)
+}
+
 /// Runs UTM's QEMU x86_64 engine inside iVM, for the x86 engine spike.
 ///
 /// iOS cannot fork or exec, so QEMU is a shared library called on a dedicated
@@ -59,6 +69,11 @@ final class QEMUEngine: ObservableObject {
     private let vncDisplay = 1
     private let logName = "qemu-spike.log"
 
+    /// The pthread that runs QEMU, for the libc exit guard. The guard is
+    /// registered once; later attempts keep the first thread id.
+    fileprivate static var exitThread: pthread_t?
+    private static var exitGuardInstalled = false
+
     private init() {}
 
     var hasStarted: Bool { thread != nil }
@@ -108,7 +123,6 @@ final class QEMUEngine: ObservableObject {
         let cleanupFunction = unsafeBitCast(cleanupSymbol, to: VoidFunction.self)
 
         arguments = makeArguments(qemuDirectory: qemuDirectory)
-        state = .running
         log("engine: \(framework.path)")
         log("qemu: \(arguments.joined(separator: " "))")
 
@@ -121,7 +135,9 @@ final class QEMUEngine: ObservableObject {
             )
         }
         thread.name = "ivm.qemu"
-        thread.qualityOfService = .userInitiated
+        // UTM runs the engine at user-interactive priority; TCI needs the CPU
+        // more than the UI thread does.
+        thread.qualityOfService = .userInteractive
         thread.stackSize = 8 * 1024 * 1024
         self.thread = thread
         thread.start()
@@ -161,6 +177,7 @@ final class QEMUEngine: ObservableObject {
             }
             return
         }
+        installExitGuard()
         let result = initFunction(Int32(arguments.count), vector, environment)
         log("qemu_init returned \(result)")
         guard result == 0 else {
@@ -169,11 +186,35 @@ final class QEMUEngine: ObservableObject {
             }
             return
         }
+        // The VNC server exists once qemu_init has returned; only now is the
+        // engine ready for the RFB client.
+        DispatchQueue.main.async {
+            self.state = .running
+        }
         loopFunction()
         log("qemu_main_loop returned")
         cleanupFunction()
         DispatchQueue.main.async {
             self.state = .exited
+        }
+    }
+
+    /// Register once, on the engine thread, before QEMU can call exit(). The
+    /// handler ignores every other thread, so a normal app exit is unchanged.
+    private func installExitGuard() {
+        QEMUEngine.exitThread = pthread_self()
+        guard !QEMUEngine.exitGuardInstalled else { return }
+        QEMUEngine.exitGuardInstalled = true
+        if atexit(qemuExitGuard) != 0 {
+            log("warning: the QEMU exit guard is not installed")
+        }
+    }
+
+    /// Called by the exit guard on the engine thread, before that thread ends.
+    fileprivate func handleQEMUExit() {
+        log("QEMU called exit() on the engine thread; keeping iVM alive")
+        DispatchQueue.main.async { [weak self] in
+            self?.state = .failed("QEMU called exit()")
         }
     }
 

@@ -183,7 +183,31 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build 2>&1 | tee device-build.log
+
+      - name: Report device build errors
+        if: failure()
+        run: |
+          set +e
+          if [ ! -f device-build.log ]; then
+            echo "::error::the device build produced no log"
+            exit 0
+          fi
+          grep -nE "error:|fatal error:|\*\* BUILD FAILED" device-build.log \
+            | head -15 \
+            | while IFS= read -r line; do
+                echo "::error::${line}"
+              done
+          exit 0
+
+      - name: Upload the device build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-build-log
+          path: device-build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Package the IPA
         run: |
@@ -206,6 +230,9 @@ jobs:
           test -f "$APP/qemu/vgabios-stdvga.bin"
           test -f "$APP/QEMU-NOTICE.txt"
           test -f "$APP/COPYING-QEMU"
+          test -f "$APP/COPYING-GPL-3.0"
+          test -f "$APP/COPYING.LESSER"
+          test -f "$APP/THIRD-PARTY-NOTICES.txt"
           count=$(find "$APP/Frameworks" -maxdepth 1 -name '*.framework' -type d | wc -l | tr -d ' ')
           echo "embedded frameworks: $count"
           test "$count" -eq 22

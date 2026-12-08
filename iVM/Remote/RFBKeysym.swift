@@ -15,6 +15,7 @@ enum RemoteKeysym {
     static let right: UInt32 = 0xFF53
     static let down: UInt32 = 0xFF54
     static let `return`: UInt32 = 0xFF0D
+    static let delete: UInt32 = 0xFFFF
 
     /// One Unicode scalar as a keysym, or nil for control codes with no
     /// meaning as typing input.

@@ -44,7 +44,7 @@ struct AboutView: View {
                     )
                     section(
                         title: "Sideloading",
-                        body: "Grab the unsigned IPA from the GitHub Actions run, then install it with TrollStore, SideStore, AltStore or Sideloadly. The interpreter needs no entitlement, so re-signing does not break the app; the ARM64 translator needs get-task-allow, which a development signature carries. The QEMU spike embeds 22 nested frameworks, so use a signer that re-signs nested code (Sideloadly does); an app-only signature will fail when QEMU loads."
+                        body: "Grab the unsigned IPA from the GitHub Actions run. Install it on iOS 16 or later with a signer that re-signs nested code; Sideloadly does. A signer that only signs the main app will fail when QEMU loads, because the spike embeds 22 frameworks. TrollStore can install on supported firmware. The interpreter needs no entitlement; the ARM64 translator needs get-task-allow, which a development signature carries."
                     )
                     Text("Machines live in the app's Documents folder and are visible in the Files app.")
                         .font(.footnote)

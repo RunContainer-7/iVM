@@ -1,0 +1,51 @@
+iVM x86 engine spike — third-party components
+=============================================
+
+This build embeds unmodified binaries and firmware from the UTM SE 5.0.9-2
+release. iVM's own source remains under the MIT license.
+
+QEMU x86_64 softmmu
+  License: GNU General Public License, version 2 (COPYING-QEMU)
+  Source:  https://github.com/utmapp/qemu  (qemu-10.0.12-utm)
+  Project: https://www.qemu.org/
+
+UTM SE frameworks
+  Project: https://github.com/utmapp/UTM  (v5.0.9-2)
+  UTM's own code is GPLv3; each framework below keeps its own license.
+
+  qemu-x86_64-softmmu                 GPLv2
+  pixman-1.0                          MIT
+  jpeg.62 (libjpeg-turbo)             IJG / BSD-3-Clause
+  epoxy.0 (libepoxy)                  MIT
+  gio-2.0.0, gobject-2.0.0,
+  glib-2.0.0, gmodule-2.0.0           LGPL-2.1-or-later
+  intl.8 (GNU libintl)                LGPL-2.1-or-later
+  iconv.2 (GNU libiconv)              LGPL-2.1
+  ffi.8 (libffi)                      MIT
+  zstd.1                              BSD-3-Clause
+  slirp.0 (libslirp)                  BSD-2-Clause
+  spice-server.1                      LGPL-2.1-or-later
+  ssl.1.1, crypto.1.1 (OpenSSL)       Apache-2.0
+  opus.0                              BSD-3-Clause
+  gstreamer-1.0.0, gstbase-1.0.0,
+  gstapp-1.0.0                        LGPL-2.0-or-later
+  virglrenderer.1                     MIT
+  vulkan.1 (Vulkan loader)            Apache-2.0
+
+Firmware and data
+  SeaBIOS (bios-256k.bin, bios.bin)   LGPLv3
+  SeaVGABIOS (vgabios-*.bin)          LGPLv3
+  edk2 (edk2-*.fd)                    BSD-2-Clause
+  PXE option ROMs                     LGPLv3 / GPLv2
+
+  SeaBIOS: https://www.seabios.org/
+  edk2:    https://github.com/tianocore/edk2
+
+License texts in this bundle
+  COPYING-QEMU       GPLv2
+  COPYING-GPL-3.0    GPLv3
+  COPYING.LESSER     LGPLv3
+
+Every embedded binary comes from the pinned UTM SE IPA recorded in
+Tools/fetch_qemu_ios.sh. No binary was modified; only the original
+_CodeSignature folders were removed before re-signing.

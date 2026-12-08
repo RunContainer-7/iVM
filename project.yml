@@ -10,7 +10,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.6.0"
-    CURRENT_PROJECT_VERSION: "20"
+    CURRENT_PROJECT_VERSION: "21"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     SWIFT_TREAT_WARNINGS_AS_ERRORS: "NO"
@@ -64,6 +64,15 @@ targets:
           fi
           if [ -f "${SRCROOT}/Vendor/QEMU/COPYING-QEMU" ]; then
             cp "${SRCROOT}/Vendor/QEMU/COPYING-QEMU" "$RES/COPYING-QEMU"
+          fi
+          if [ -f "${SRCROOT}/Vendor/QEMU/COPYING-GPL-3.0" ]; then
+            cp "${SRCROOT}/Vendor/QEMU/COPYING-GPL-3.0" "$RES/COPYING-GPL-3.0"
+          fi
+          if [ -f "${SRCROOT}/Vendor/QEMU/COPYING.LESSER" ]; then
+            cp "${SRCROOT}/Vendor/QEMU/COPYING.LESSER" "$RES/COPYING.LESSER"
+          fi
+          if [ -f "${SRCROOT}/Vendor/QEMU/THIRD-PARTY-NOTICES.txt" ]; then
+            cp "${SRCROOT}/Vendor/QEMU/THIRD-PARTY-NOTICES.txt" "$RES/THIRD-PARTY-NOTICES.txt"
           fi
           # A signed device build must re-sign the nested engines; the CI IPA
           # is unsigned and lets the sideloading tool do this.

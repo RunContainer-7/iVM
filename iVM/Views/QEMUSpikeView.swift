@@ -8,6 +8,11 @@ struct QEMUSpikeView: View {
     @ObservedObject private var engine = QEMUEngine.shared
     @StateObject private var remote = RemoteSession()
     @State private var log = ""
+    @State private var keyboardTrigger = 0
+    @State private var keyboardUp = false
+    @State private var modifiers: Set<RemoteModifier> = []
+    @State private var silentTicks = 0
+    @State private var silentReconnects = 0
 
     var body: some View {
         ZStack {
@@ -15,23 +20,49 @@ struct QEMUSpikeView: View {
             VStack(spacing: 0) {
                 statusStrip
                 screen
+                if remote.state.isConnected {
+                    keyBar
+                }
                 controls
                 logPanel
+            }
+
+            if engine.state.isRunning {
+                KeyCapture(
+                    activation: keyboardTrigger,
+                    onText: { remote.sendText($0, modifiers: modifiers) },
+                    onDelete: { remote.sendKey(keysym: RemoteKeysym.backspace, modifiers: modifiers) },
+                    onReturn: { remote.sendKey(keysym: RemoteKeysym.return, modifiers: modifiers) }
+                )
+                .frame(width: 1, height: 1)
+                .opacity(0.02)
+                .allowsHitTesting(false)
             }
         }
         .navigationTitle("x86 engine (TCI)")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: toggleKeyboard) {
+                    Image(systemName: keyboardUp ? "keyboard.chevron.compact.down" : "keyboard")
+                        .foregroundStyle(.white)
+                }
+                .disabled(!engine.state.isRunning)
+                .accessibilityLabel(keyboardUp ? "Hide keyboard" : "Show keyboard")
+            }
+        }
         .onAppear {
             engine.start()
             // qemu_init loads the engine and initializes the VNC server before
-            // the main loop; TCI takes a few seconds on a phone. Retry until
-            // the socket answers instead of showing one connection refusal.
+            // the main loop. Retry until the socket answers instead of showing
+            // one connection refusal.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 connectWithRetry()
             }
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             log = engine.logTail()
+            watchForSilentFrame()
         }
         .onDisappear {
             remote.disconnect()
@@ -98,6 +129,86 @@ struct QEMUSpikeView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    // MARK: - Keys
+
+    /// SeaBIOS's boot menu is keyboard-driven, so pointer input alone cannot
+    /// answer "Press ESC". The key bar sends the special keys the RFB client
+    /// already supports, with the latched modifiers applied to each press.
+    private var keyBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(RemoteModifier.ordered) { modifier in
+                    Button {
+                        if modifiers.contains(modifier) {
+                            modifiers.remove(modifier)
+                        } else {
+                            modifiers.insert(modifier)
+                        }
+                    } label: {
+                        Text(modifier.label)
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(modifiers.contains(modifier) ? Color.black.opacity(0.85) : Theme.consoleText.opacity(0.9))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(
+                                modifiers.contains(modifier) ? Theme.mint : Color.white.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(modifier.name)
+                }
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(width: 1, height: 20)
+                    .padding(.horizontal, 2)
+
+                key("esc", RemoteKeysym.escape)
+                key("tab", RemoteKeysym.tab)
+                key("⌫", RemoteKeysym.backspace)
+                key("del", RemoteKeysym.delete)
+                key("⏎", RemoteKeysym.return)
+                key("←", RemoteKeysym.left)
+                key("↑", RemoteKeysym.up)
+                key("↓", RemoteKeysym.down)
+                key("→", RemoteKeysym.right)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+        }
+        .background(Theme.consoleChrome.opacity(0.75))
+    }
+
+    private func key(_ label: String, _ keysym: UInt32) -> some View {
+        Button {
+            remote.sendKey(keysym: keysym, modifiers: modifiers)
+        } label: {
+            Text(label)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(Theme.consoleText.opacity(0.9))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func toggleKeyboard() {
+        if keyboardUp {
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder),
+                to: nil,
+                from: nil,
+                for: nil
+            )
+            keyboardUp = false
+        } else {
+            keyboardTrigger += 1
+            keyboardUp = true
         }
     }
 
@@ -171,9 +282,13 @@ struct QEMUSpikeView: View {
     // MARK: - Actions
 
     private func connectWithRetry(attempt: Int = 0) {
-        guard engine.state.isRunning, remote.frame == nil else { return }
+        guard attempt < 30, remote.frame == nil else { return }
+        if engine.state == .starting {
+            retryLater(attempt: attempt)
+            return
+        }
+        guard engine.state.isRunning else { return }
         guard !remote.state.isBusy else {
-            // A handshake that is already running gets its own next check.
             retryLater(attempt: attempt)
             return
         }
@@ -184,18 +299,47 @@ struct QEMUSpikeView: View {
     private func retryLater(attempt: Int) {
         guard attempt < 30 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            guard engine.state.isRunning, remote.frame == nil else { return }
-            if case .failed = remote.state {
-                connectWithRetry(attempt: attempt + 1)
-            } else if remote.state.isBusy {
+            guard remote.frame == nil else { return }
+            if engine.state == .starting {
+                // QEMU is still initializing; wait without spending an attempt.
+                retryLater(attempt: attempt)
+                return
+            }
+            guard engine.state.isRunning else { return }
+            if remote.state.isBusy {
                 retryLater(attempt: attempt + 1)
+            } else if case .failed = remote.state {
+                connectWithRetry(attempt: attempt + 1)
+            } else if remote.state == .idle {
+                connectWithRetry(attempt: attempt + 1)
             }
         }
+    }
+
+    /// A connected VNC session can still send no pixels (a lost first update).
+    /// Reconnect a few times before leaving the manual Connect button.
+    private func watchForSilentFrame() {
+        guard engine.state.isRunning, remote.state.isConnected else {
+            silentTicks = 0
+            return
+        }
+        guard remote.frame == nil else {
+            silentTicks = 0
+            silentReconnects = 0
+            return
+        }
+        silentTicks += 1
+        guard silentTicks >= 10, silentReconnects < 3 else { return }
+        silentTicks = 0
+        silentReconnects += 1
+        remote.disconnect()
+        connect()
     }
 
     private func connect() {
         guard engine.state.isRunning else { return }
         remote.connect(engine.target)
+        retryLater(attempt: 0)
     }
 }
 

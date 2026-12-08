@@ -135,7 +135,7 @@ iVM x86 engine spike
 This build embeds QEMU, the emulator UTM uses, taken unmodified from the
 UTM SE iOS build.
 
-  QEMU source:  https://github.com/utmapp/qemu
+  QEMU source:  https://github.com/utmapp/qemu (qemu-10.0.12-utm)
   UTM source:   https://github.com/utmapp/UTM
   UTM release:  https://github.com/utmapp/UTM/releases/tag/v5.0.9-2
 
@@ -144,19 +144,29 @@ The combined binary that includes QEMU is distributed under GPLv2. The
 full license text is in COPYING-QEMU next to this notice.
 
 Firmware shipped with QEMU comes from the same source trees: SeaBIOS and
-the standard VGA BIOS (LGPLv3), and edk2 (BSD-2-Clause).
+the standard VGA BIOS (LGPLv3), and edk2 (BSD-2-Clause). Their licenses,
+and the licenses of the other embedded frameworks, are listed in
+THIRD-PARTY-NOTICES.txt; COPYING.LESSER and COPYING-GPL-3.0 carry the
+LGPLv3 and GPLv3 texts.
 
-The 22 frameworks are UTM's signed builds. An unsigned IPA must be
-re-signed so every nested Mach-O is signed for the installing identity;
-a signer that only signs the main app will fail to load QEMU.
+The 22 frameworks are UTM's builds. Their original signatures are removed
+so the installing signer can re-sign every Mach-O; a signer that only
+signs the main app will fail to load QEMU.
 
 iVM's own source remains under the MIT license. This spike is a test build,
 not a release.
 NOTICE
 
-if [ -f "$ROOT/Tools/GPL-2.0.txt" ]; then
-    cp "$ROOT/Tools/GPL-2.0.txt" "$DEST/COPYING-QEMU"
-fi
+for legal in GPL-2.0.txt GPL-3.0.txt LGPL-3.0.txt THIRD-PARTY-NOTICES.txt; do
+    if [ ! -f "$ROOT/Tools/$legal" ]; then
+        echo "missing Tools/$legal" >&2
+        exit 1
+    fi
+done
+cp "$ROOT/Tools/GPL-2.0.txt" "$DEST/COPYING-QEMU"
+cp "$ROOT/Tools/GPL-3.0.txt" "$DEST/COPYING-GPL-3.0"
+cp "$ROOT/Tools/LGPL-3.0.txt" "$DEST/COPYING.LESSER"
+cp "$ROOT/Tools/THIRD-PARTY-NOTICES.txt" "$DEST/THIRD-PARTY-NOTICES.txt"
 
 touch "$DEST/.ready"
 du -sh "$DEST"
