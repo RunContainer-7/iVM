@@ -52,6 +52,8 @@ final class QEMUEngine: ObservableObject {
     private var arguments: [String] = []
     private var argumentPointers: [UnsafeMutablePointer<CChar>] = []
     private var argumentVector: UnsafeMutablePointer<UnsafePointer<CChar>?>?
+    private var environmentPointers: [UnsafeMutablePointer<CChar>] = []
+    private var environmentVector: UnsafeMutablePointer<UnsafePointer<CChar>?>?
 
     /// The VNC display number; QEMU listens on 5900 + this.
     private let vncDisplay = 1
@@ -149,7 +151,13 @@ final class QEMUEngine: ObservableObject {
             }
             return
         }
-        let result = initFunction(Int32(arguments.count), vector, environmentPointer())
+        guard let environment = makeEnvironmentVector() else {
+            DispatchQueue.main.async {
+                self.state = .failed("could not build the QEMU environment")
+            }
+            return
+        }
+        let result = initFunction(Int32(arguments.count), vector, environment)
         log("qemu_init returned \(result)")
         guard result == 0 else {
             DispatchQueue.main.async {
@@ -202,10 +210,26 @@ final class QEMUEngine: ObservableObject {
         return vector
     }
 
-    private func environmentPointer() -> UnsafeMutablePointer<UnsafePointer<CChar>?>? {
-        guard let environment = _NSGetEnviron() else { return nil }
-        return UnsafeMutableRawPointer(environment)
-            .assumingMemoryBound(to: UnsafePointer<CChar>?.self)
+    /// Darwin's Swift module does not surface `_NSGetEnviron` here, so the
+    /// environment is rebuilt from the values the app already has. QEMU keeps
+    /// the pointers, so the strings live with the engine.
+    private func makeEnvironmentVector() -> UnsafeMutablePointer<UnsafePointer<CChar>?>? {
+        let pairs = ProcessInfo.processInfo.environment.map { "\($0.key)=\($0.value)" }
+        let vector = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: pairs.count + 1)
+        var strings: [UnsafeMutablePointer<CChar>] = []
+        for (index, pair) in pairs.enumerated() {
+            guard let copy = pair.withCString({ strdup($0) }) else {
+                vector.deallocate()
+                strings.forEach { free($0) }
+                return nil
+            }
+            strings.append(copy)
+            vector[index] = UnsafePointer(copy)
+        }
+        vector[pairs.count] = nil
+        environmentPointers = strings
+        environmentVector = vector
+        return vector
     }
 
     // MARK: - Paths
