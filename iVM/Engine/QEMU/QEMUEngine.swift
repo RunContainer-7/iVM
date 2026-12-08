@@ -67,6 +67,9 @@ final class QEMUEngine: ObservableObject {
         guard thread == nil else { return }
         state = .starting
         prepareLog()
+        // UTM points TMPDIR at the app container before qemu_init; QEMU and
+        // its GLib dependencies use it for scratch files.
+        setenv("TMPDIR", NSTemporaryDirectory(), 1)
 
         guard let framework = frameworkBinary() else {
             fail("qemu-x86_64-softmmu.framework is not in this build")
@@ -76,7 +79,10 @@ final class QEMUEngine: ObservableObject {
             fail("the qemu firmware folder is not in this build")
             return
         }
-        guard let handle = dlopen(framework.path, RTLD_NOW | RTLD_LOCAL) else {
+        // UTM loads QEMU with RTLD_LOCAL and default (lazy) binding. RTLD_NOW
+        // would resolve optional backend symbols that are only used when a
+        // display or audio plugin is active.
+        guard let handle = dlopen(framework.path, RTLD_LOCAL) else {
             var why = "dlopen failed"
             if let error = dlerror() {
                 why = String(cString: error)
