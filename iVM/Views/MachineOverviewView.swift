@@ -96,7 +96,11 @@ struct MachineOverviewView: View {
         .navigationDestination(isPresented: $showConsole) {
             ConsoleScreen(machine: machine, startsAutomatically: true)
         }
-        .sheet(isPresented: $showingSettings) {
+        .sheet(isPresented: $showingSettings, onDismiss: {
+            // Settings can detach the disc. The medium rows and the Start gate
+            // read this copy, so leaving the sheet must re-read it.
+            Task { await readDiscInfo() }
+        }) {
             MachineSettingsView(machine: machine)
                 .environmentObject(library)
         }
@@ -172,7 +176,8 @@ struct MachineOverviewView: View {
         // `disc.img` can be replaced through Files while the app is in the
         // background. Re-read the medium so a refusal does not stick to a
         // disc that is no longer there.
-        .onChange(of: scenePhase) { _ in
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
             Task { await readDiscInfo() }
         }
     }
