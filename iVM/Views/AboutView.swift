@@ -40,11 +40,11 @@ struct AboutView: View {
                     )
                     section(
                         title: "What is not here yet",
-                        body: "A Windows or desktop-Linux guest needs a QEMU-backed engine for x86-64 and ARM64, plus UEFI and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic. The x86 engine test above is the first step: UTM's QEMU x86_64 engine running in-process, with its screen shown over VNC. It is a spike, not a finished machine yet. To drive a real PC from iVM today, use Teleoperate."
+                        body: "A Windows or desktop-Linux guest needs a QEMU-backed engine for x86-64 and ARM64, plus UEFI and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic. The x86 engine test above is the first step: UTM SE's QEMU x86_64 engine, running in-process through its TCI interpreter (no JIT), with its screen shown over VNC. It is a spike, not a finished machine yet. To drive a real PC from iVM today, use Teleoperate."
                     )
                     section(
                         title: "Sideloading",
-                        body: "Grab the unsigned IPA from the GitHub Actions run, then install it with TrollStore, SideStore, AltStore or Sideloadly. The interpreter needs no entitlement, so re-signing does not break the app; the ARM64 translator needs get-task-allow, which a development signature carries."
+                        body: "Grab the unsigned IPA from the GitHub Actions run, then install it with TrollStore, SideStore, AltStore or Sideloadly. The interpreter needs no entitlement, so re-signing does not break the app; the ARM64 translator needs get-task-allow, which a development signature carries. The QEMU spike embeds 22 nested frameworks, so use a signer that re-signs nested code (Sideloadly does); an app-only signature will fail when QEMU loads."
                     )
                     Text("Machines live in the app's Documents folder and are visible in the Files app.")
                         .font(.footnote)
@@ -145,7 +145,7 @@ struct AboutView: View {
                     Text("x86 engine test (spike)")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
-                    Text("UTM's QEMU x86_64 · VNC preview")
+                    Text("UTM SE's QEMU x86_64 · TCI, no JIT")
                         .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }

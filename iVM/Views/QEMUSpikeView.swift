@@ -19,7 +19,7 @@ struct QEMUSpikeView: View {
                 logPanel
             }
         }
-        .navigationTitle("x86 engine (spike)")
+        .navigationTitle("x86 engine (TCI)")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             engine.start()
@@ -124,7 +124,7 @@ struct QEMUSpikeView: View {
                 .buttonStyle(SpikeButtonStyle(filled: false))
                 .disabled(!engine.state.isRunning)
             }
-            Text("One QEMU launch per app launch. Restart iVM to start it again.")
+            Text("TCI interpreter · no JIT. QEMU keeps running until iVM is closed.")
                 .font(.system(size: 10, weight: .regular, design: .rounded))
                 .foregroundStyle(Theme.consoleDim)
         }
@@ -182,7 +182,7 @@ struct QEMUSpikeView: View {
     }
 
     private func retryLater(attempt: Int) {
-        guard attempt < 6 else { return }
+        guard attempt < 30 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             guard engine.state.isRunning, remote.frame == nil else { return }
             if case .failed = remote.state {

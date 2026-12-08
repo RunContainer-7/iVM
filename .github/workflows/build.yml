@@ -28,10 +28,13 @@ jobs:
       - name: Assemble and boot the RV32I image
         run: python Tools/assemble_firmware.py --check
 
+  # One macOS job per run. A second macOS job in this repository stays queued
+  # until GitHub cancels it after 15 minutes (seen twice on 2026-12-08), so the
+  # simulator tests and the device IPA are built on the same runner.
   simulator:
-    name: Simulator tests
+    name: Simulator tests and IPA
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: firmware
     steps:
       - uses: actions/checkout@v4
@@ -156,26 +159,18 @@ jobs:
             "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             HEAD:ci-shots
 
-  ipa:
-    name: Build unsigned IPA
-    runs-on: macos-15
-    needs: [firmware, simulator]
-    steps:
-      - uses: actions/checkout@v4
+      # Device build: no signing, so the IPA installs through a signer that
+      # re-signs the embedded QEMU frameworks for the user's own certificate.
+      - name: Cache the pinned UTM SE IPA
+        uses: actions/cache@v4
+        with:
+          path: Vendor/.cache
+          key: utm-se-5.0.9-2-cb640d26b6edf710
 
-      - name: Fetch QEMU engine
+      - name: Fetch the QEMU engine
         run: sh Tools/fetch_qemu_ios.sh
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Show toolchain
-        run: xcodebuild -version && xcodegen --version
-
-      - name: Build
+      - name: Build the unsigned device app
         run: |
           set -o pipefail
           xcodebuild \
@@ -184,24 +179,38 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
+            -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build
 
-      - name: Package IPA
+      - name: Package the IPA
         run: |
           set -euo pipefail
-          APP="build/Build/Products/Release-iphoneos/iVM.app"
+          APP="build-device/Build/Products/Release-iphoneos/iVM.app"
           test -d "$APP"
+          rm -rf out
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
           cd out
           zip -qry iVM-unsigned.ipa Payload
           ls -lh iVM-unsigned.ipa
 
-      - name: Upload IPA
+      - name: Check the embedded engine
+        run: |
+          set -euo pipefail
+          APP="build-device/Build/Products/Release-iphoneos/iVM.app"
+          test -f "$APP/Frameworks/qemu-x86_64-softmmu.framework/qemu-x86_64-softmmu"
+          test -f "$APP/qemu/bios-256k.bin"
+          test -f "$APP/qemu/vgabios-stdvga.bin"
+          test -f "$APP/QEMU-NOTICE.txt"
+          test -f "$APP/COPYING-QEMU"
+          count=$(find "$APP/Frameworks" -maxdepth 1 -name '*.framework' -type d | wc -l | tr -d ' ')
+          echo "embedded frameworks: $count"
+          test "$count" -eq 22
+
+      - name: Upload the IPA
         uses: actions/upload-artifact@v4
         with:
           name: iVM-unsigned-ipa
@@ -209,7 +218,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Attach IPA to release
+      - name: Attach the IPA to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:

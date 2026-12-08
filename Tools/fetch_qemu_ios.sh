@@ -99,6 +99,13 @@ for framework in $FRAMEWORKS; do
     cp -R "$TMP/$APP/Frameworks/$framework.framework" "$DEST/Frameworks/"
 done
 
+for framework in $FRAMEWORKS; do
+    if [ ! -f "$DEST/Frameworks/$framework.framework/$framework" ]; then
+        echo "missing binary for $framework.framework" >&2
+        exit 1
+    fi
+done
+
 for file in $QEMU_FILES; do
     if unzip -q -o "$IPA" "$APP/qemu/$file" -d "$TMP" 2>/dev/null; then
         cp "$TMP/$APP/qemu/$file" "$DEST/qemu/"
@@ -109,6 +116,13 @@ done
 
 unzip -q -o "$IPA" "$APP/qemu/keymaps/*" -d "$TMP"
 cp -R "$TMP/$APP/qemu/keymaps" "$DEST/qemu/"
+
+for file in bios-256k.bin vgabios-stdvga.bin; do
+    if [ ! -f "$DEST/qemu/$file" ]; then
+        echo "missing q35 firmware $file" >&2
+        exit 1
+    fi
+done
 
 # The staged binaries are re-signed by the sideloading tool; UTM's signatures
 # no longer match once the framework sits in another bundle.
@@ -127,11 +141,22 @@ UTM SE iOS build.
 
 QEMU is free software under the GNU General Public License, version 2.
 The combined binary that includes QEMU is distributed under GPLv2. The
-license text is at https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+full license text is in COPYING-QEMU next to this notice.
+
+Firmware shipped with QEMU comes from the same source trees: SeaBIOS and
+the standard VGA BIOS (LGPLv3), and edk2 (BSD-2-Clause).
+
+The 22 frameworks are UTM's signed builds. An unsigned IPA must be
+re-signed so every nested Mach-O is signed for the installing identity;
+a signer that only signs the main app will fail to load QEMU.
 
 iVM's own source remains under the MIT license. This spike is a test build,
 not a release.
 NOTICE
+
+if [ -f "$ROOT/Tools/GPL-2.0.txt" ]; then
+    cp "$ROOT/Tools/GPL-2.0.txt" "$DEST/COPYING-QEMU"
+fi
 
 touch "$DEST/.ready"
 du -sh "$DEST"

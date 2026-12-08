@@ -81,6 +81,10 @@ final class QEMUEngine: ObservableObject {
             fail("the qemu firmware folder is not in this build")
             return
         }
+        if let missing = missingFirmware(in: qemuDirectory) {
+            fail("missing firmware: \(missing)")
+            return
+        }
         // UTM loads QEMU with RTLD_LOCAL and default (lazy) binding. RTLD_NOW
         // would resolve optional backend symbols that are only used when a
         // display or audio plugin is active.
@@ -190,45 +194,38 @@ final class QEMUEngine: ObservableObject {
         ]
     }
 
-    /// QEMU keeps the argv pointers for the process lifetime, so the strings
-    /// are duplicated and held here instead of pointing at Swift temporaries.
     private func makeArgumentVector() -> UnsafeMutablePointer<UnsafePointer<CChar>?>? {
-        var strings: [UnsafeMutablePointer<CChar>] = []
-        let vector = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: arguments.count + 1)
-        for (index, argument) in arguments.enumerated() {
-            guard let copy = argument.withCString({ strdup($0) }) else {
-                vector.deallocate()
-                strings.forEach { free($0) }
-                return nil
-            }
-            strings.append(copy)
-            vector[index] = UnsafePointer(copy)
-        }
-        vector[arguments.count] = nil
-        argumentPointers = strings
-        argumentVector = vector
-        return vector
+        argumentVector = QEMUEngine.makeStringVector(arguments, storage: &argumentPointers)
+        return argumentVector
     }
 
     /// Darwin's Swift module does not surface `_NSGetEnviron` here, so the
-    /// environment is rebuilt from the values the app already has. QEMU keeps
-    /// the pointers, so the strings live with the engine.
+    /// environment is rebuilt from the values the app already has.
     private func makeEnvironmentVector() -> UnsafeMutablePointer<UnsafePointer<CChar>?>? {
         let pairs = ProcessInfo.processInfo.environment.map { "\($0.key)=\($0.value)" }
-        let vector = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: pairs.count + 1)
-        var strings: [UnsafeMutablePointer<CChar>] = []
-        for (index, pair) in pairs.enumerated() {
-            guard let copy = pair.withCString({ strdup($0) }) else {
+        environmentVector = QEMUEngine.makeStringVector(pairs, storage: &environmentPointers)
+        return environmentVector
+    }
+
+    /// QEMU keeps the pointers for the process lifetime, so the strings are
+    /// duplicated and held by the engine instead of pointing at Swift temporaries.
+    private static func makeStringVector(
+        _ values: [String],
+        storage: inout [UnsafeMutablePointer<CChar>]
+    ) -> UnsafeMutablePointer<UnsafePointer<CChar>?>? {
+        let vector = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: values.count + 1)
+        var copies: [UnsafeMutablePointer<CChar>] = []
+        for (index, value) in values.enumerated() {
+            guard let copy = value.withCString({ strdup($0) }) else {
                 vector.deallocate()
-                strings.forEach { free($0) }
+                copies.forEach { free($0) }
                 return nil
             }
-            strings.append(copy)
+            copies.append(copy)
             vector[index] = UnsafePointer(copy)
         }
-        vector[pairs.count] = nil
-        environmentPointers = strings
-        environmentVector = vector
+        vector[values.count] = nil
+        storage = copies
         return vector
     }
 
@@ -246,6 +243,17 @@ final class QEMUEngine: ObservableObject {
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
               isDirectory.boolValue else { return nil }
         return url
+    }
+
+    /// q35 needs SeaBIOS and the standard VGA ROM. Checking first turns a
+    /// QEMU exit() into a message the spike screen can show.
+    private func missingFirmware(in directory: URL) -> String? {
+        for name in ["bios-256k.bin", "vgabios-stdvga.bin"] {
+            if !FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) {
+                return name
+            }
+        }
+        return nil
     }
 
     private func serialPath() -> String {

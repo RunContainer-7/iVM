@@ -62,6 +62,9 @@ targets:
           if [ -f "${SRCROOT}/Vendor/QEMU/QEMU-NOTICE.txt" ]; then
             cp "${SRCROOT}/Vendor/QEMU/QEMU-NOTICE.txt" "$RES/QEMU-NOTICE.txt"
           fi
+          if [ -f "${SRCROOT}/Vendor/QEMU/COPYING-QEMU" ]; then
+            cp "${SRCROOT}/Vendor/QEMU/COPYING-QEMU" "$RES/COPYING-QEMU"
+          fi
           # A signed device build must re-sign the nested engines; the CI IPA
           # is unsigned and lets the sideloading tool do this.
           if [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
