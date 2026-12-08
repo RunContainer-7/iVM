@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.0"
-    CURRENT_PROJECT_VERSION: "19"
+    MARKETING_VERSION: "0.6.0"
+    CURRENT_PROJECT_VERSION: "20"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     SWIFT_TREAT_WARNINGS_AS_ERRORS: "NO"
@@ -41,6 +41,34 @@ targets:
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"
         CODE_SIGN_STYLE: Automatic
         SWIFT_EMIT_LOC_STRINGS: "YES"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    postBuildScripts:
+      - name: Stage QEMU engine
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          # QEMU is a device-only arm64 framework; simulator builds skip it.
+          if [ "${PLATFORM_NAME:-}" != "iphoneos" ]; then exit 0; fi
+          DEST="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+          RES="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          mkdir -p "$DEST"
+          if [ -d "${SRCROOT}/Vendor/QEMU/Frameworks" ]; then
+            cp -R "${SRCROOT}/Vendor/QEMU/Frameworks/." "$DEST/"
+          fi
+          if [ -d "${SRCROOT}/Vendor/QEMU/qemu" ]; then
+            rm -rf "$RES/qemu"
+            cp -R "${SRCROOT}/Vendor/QEMU/qemu" "$RES/qemu"
+          fi
+          if [ -f "${SRCROOT}/Vendor/QEMU/QEMU-NOTICE.txt" ]; then
+            cp "${SRCROOT}/Vendor/QEMU/QEMU-NOTICE.txt" "$RES/QEMU-NOTICE.txt"
+          fi
+          # A signed device build must re-sign the nested engines; the CI IPA
+          # is unsigned and lets the sideloading tool do this.
+          if [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+            find "$DEST" -maxdepth 1 -name '*.framework' -type d -exec \
+              codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" \
+              --preserve-metadata=identifier,entitlements {} \;
+          fi
 
   iVMTests:
     type: bundle.unit-test

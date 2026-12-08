@@ -2,7 +2,7 @@ name: Build iVM
 
 on:
   push:
-    branches: [main]
+    branches: [main, qemu-engine-spike]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -151,6 +151,9 @@ jobs:
     needs: [firmware, simulator]
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fetch QEMU engine
+        run: sh Tools/fetch_qemu_ios.sh
 
       - name: Install XcodeGen
         run: brew install xcodegen

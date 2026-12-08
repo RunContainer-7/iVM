@@ -17,6 +17,7 @@ struct AboutView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header
                     facts
+                    qemuSpike
                     section(
                         title: "The engine",
                         body: "iVM ships its own RV32IMA engine, written from scratch in Swift: multiply and divide, atomics, machine-mode CSRs, traps, a timer and a read-only disc device. No hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
@@ -39,7 +40,7 @@ struct AboutView: View {
                     )
                     section(
                         title: "What is not here yet",
-                        body: "A Windows or desktop-Linux guest needs a QEMU-backed engine for x86-64 and ARM64, plus UEFI and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic; the engine slot is the missing piece. To drive a real PC from iVM today, use Teleoperate."
+                        body: "A Windows or desktop-Linux guest needs a QEMU-backed engine for x86-64 and ARM64, plus UEFI and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic. The x86 engine test above is the first step: UTM's QEMU x86_64 engine running in-process, with its screen shown over VNC. It is a spike, not a finished machine yet. To drive a real PC from iVM today, use Teleoperate."
                     )
                     section(
                         title: "Sideloading",
@@ -127,6 +128,36 @@ struct AboutView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .cardSurface()
+    }
+
+    /// The x86 engine spike is a test door, not a finished engine control.
+    /// It starts QEMU immediately, so it stays out of the machine list.
+    private var qemuSpike: some View {
+        NavigationLink {
+            QEMUSpikeView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "cpu")
+                    .font(.system(size: 20, weight: .light))
+                    .foregroundStyle(Theme.mint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("x86 engine test (spike)")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary)
+                    Text("UTM's QEMU x86_64 · VNC preview")
+                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .cardSurface()
     }
 
