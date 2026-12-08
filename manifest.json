@@ -1,0 +1,98 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "C3904BA2-4991-4DDB-9E45-41B4ECD9719C",
+        "deviceName" : "iPhone SE (3rd generation)",
+        "exportedFileName" : "31A631F1-12CD-474B-8356-8AF32D6BC0BE.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "about_0_7EC0FC11-9F95-44F3-96D2-149A79950BB4.png",
+        "timestamp" : 1796770132.268
+      }
+    ],
+    "testIdentifier" : "LibrarySmokeTests/testAboutSheetOpens()",
+    "testIdentifierURL" : "test://com.apple.xcode/iVM/iVMUITests/LibrarySmokeTests/testAboutSheetOpens"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "C3904BA2-4991-4DDB-9E45-41B4ECD9719C",
+        "deviceName" : "iPhone SE (3rd generation)",
+        "exportedFileName" : "9DAF4803-013F-4F8C-A247-320244E6FBDF.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "echo_0_4D31D3C6-0B81-4D3B-BD97-A8B94242F2C3.png",
+        "timestamp" : 1796770178.072
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "C3904BA2-4991-4DDB-9E45-41B4ECD9719C",
+        "deviceName" : "iPhone SE (3rd generation)",
+        "exportedFileName" : "3004C7F1-8F1E-4BF7-ACA0-FBE46F943514.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "console_0_045494CF-D993-4B77-B2E6-62744D015AD9.png",
+        "timestamp" : 1796770176.168
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "C3904BA2-4991-4DDB-9E45-41B4ECD9719C",
+        "deviceName" : "iPhone SE (3rd generation)",
+        "exportedFileName" : "A7DCAC0E-1DFA-4AF1-BD4E-EA4F47EAB665.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "controls_0_5BD9B321-042A-411F-81BE-5EC1A95F29F6.png",
+        "timestamp" : 1796770172.462
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "C3904BA2-4991-4DDB-9E45-41B4ECD9719C",
+        "deviceName" : "iPhone SE (3rd generation)",
+        "exportedFileName" : "961FB972-9A62-4EEB-B5A4-540417364387.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "overview_0_A58E4193-A2AC-473F-AAE5-E8CF5389C20A.png",
+        "timestamp" : 1796770169.731
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "C3904BA2-4991-4DDB-9E45-41B4ECD9719C",
+        "deviceName" : "iPhone SE (3rd generation)",
+        "exportedFileName" : "030B63DC-286A-477E-8CBE-5A9DDF3B0E9E.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "library_0_8F511487-D0CB-4A3A-910D-123945558628.png",
+        "timestamp" : 1796770167.856
+      }
+    ],
+    "testIdentifier" : "LibrarySmokeTests/testCreateBootAndType()",
+    "testIdentifierURL" : "test://com.apple.xcode/iVM/iVMUITests/LibrarySmokeTests/testCreateBootAndType"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "C3904BA2-4991-4DDB-9E45-41B4ECD9719C",
+        "deviceName" : "iPhone SE (3rd generation)",
+        "exportedFileName" : "2568AF5B-2A9C-46D5-8E32-05C7B654AC6D.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "open-route_0_0637F83F-3342-4A74-9674-5FC59999B2F9.png",
+        "timestamp" : 1796770186.012
+      }
+    ],
+    "testIdentifier" : "LibrarySmokeTests/testFileOpenRouteShowsTheCreateSheet()",
+    "testIdentifierURL" : "test://com.apple.xcode/iVM/iVMUITests/LibrarySmokeTests/testFileOpenRouteShowsTheCreateSheet"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "C3904BA2-4991-4DDB-9E45-41B4ECD9719C",
+        "deviceName" : "iPhone SE (3rd generation)",
+        "exportedFileName" : "771298EE-323C-42DA-8554-679F2DE5DB26.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "teleoperate-host_0_1CC2EC00-FD27-4E74-B2D7-F91A103B09DF.png",
+        "timestamp" : 1796770198.938
+      }
+    ],
+    "testIdentifier" : "LibrarySmokeTests/testModePageShowsTheFourModes()",
+    "testIdentifierURL" : "test://com.apple.xcode/iVM/iVMUITests/LibrarySmokeTests/testModePageShowsTheFourModes"
+  }
+]
