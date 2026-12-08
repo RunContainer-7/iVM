@@ -13,6 +13,9 @@ struct QEMUSpikeView: View {
     @State private var modifiers: Set<RemoteModifier> = []
     @State private var silentTicks = 0
     @State private var silentReconnects = 0
+    /// Bumped whenever a new connection chain starts or the screen leaves, so
+    /// an old delayed retry cannot open a session nobody can see.
+    @State private var connectionGeneration = 0
 
     var body: some View {
         ZStack {
@@ -65,6 +68,7 @@ struct QEMUSpikeView: View {
             watchForSilentFrame()
         }
         .onDisappear {
+            connectionGeneration += 1
             remote.disconnect()
         }
     }
@@ -284,30 +288,34 @@ struct QEMUSpikeView: View {
     private func connectWithRetry(attempt: Int = 0) {
         guard attempt < 30, remote.frame == nil else { return }
         if engine.state == .starting {
-            retryLater(attempt: attempt)
+            retryLater(attempt: attempt, generation: connectionGeneration)
             return
         }
         guard engine.state.isRunning else { return }
         guard !remote.state.isBusy else {
-            retryLater(attempt: attempt)
+            retryLater(attempt: attempt, generation: connectionGeneration)
             return
         }
+        connectionGeneration += 1
+        let generation = connectionGeneration
         remote.connect(engine.target)
-        retryLater(attempt: attempt)
+        retryLater(attempt: attempt, generation: generation)
     }
 
-    private func retryLater(attempt: Int) {
+    private func retryLater(attempt: Int, generation: Int) {
         guard attempt < 30 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            guard remote.frame == nil else { return }
+            // A newer chain, or leaving the screen, invalidates this one.
+            guard generation == connectionGeneration, remote.frame == nil else { return }
             if engine.state == .starting {
-                // QEMU is still initializing; wait without spending an attempt.
-                retryLater(attempt: attempt)
+                // QEMU is still initializing. Count this poll too, so a stuck
+                // qemu_init cannot keep the screen waiting forever.
+                retryLater(attempt: attempt + 1, generation: generation)
                 return
             }
             guard engine.state.isRunning else { return }
             if remote.state.isBusy {
-                retryLater(attempt: attempt + 1)
+                retryLater(attempt: attempt + 1, generation: generation)
             } else if case .failed = remote.state {
                 connectWithRetry(attempt: attempt + 1)
             } else if remote.state == .idle {
@@ -338,8 +346,10 @@ struct QEMUSpikeView: View {
 
     private func connect() {
         guard engine.state.isRunning else { return }
+        connectionGeneration += 1
+        let generation = connectionGeneration
         remote.connect(engine.target)
-        retryLater(attempt: 0)
+        retryLater(attempt: 0, generation: generation)
     }
 }
 

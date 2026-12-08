@@ -171,6 +171,7 @@ jobs:
         run: sh Tools/fetch_qemu_ios.sh
 
       - name: Build the unsigned device app
+        id: devicebuild
         run: |
           set -o pipefail
           xcodebuild \
@@ -186,7 +187,7 @@ jobs:
             build 2>&1 | tee device-build.log
 
       - name: Report device build errors
-        if: failure()
+        if: failure() && steps.devicebuild.outcome == 'failure'
         run: |
           set +e
           if [ ! -f device-build.log ]; then
@@ -201,7 +202,7 @@ jobs:
           exit 0
 
       - name: Upload the device build log
-        if: failure()
+        if: failure() && steps.devicebuild.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: device-build-log
