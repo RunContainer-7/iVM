@@ -8,7 +8,6 @@ struct QEMUSpikeView: View {
     @ObservedObject private var engine = QEMUEngine.shared
     @StateObject private var remote = RemoteSession()
     @State private var log = ""
-    @State private var didAutoConnect = false
 
     var body: some View {
         ZStack {
@@ -24,15 +23,15 @@ struct QEMUSpikeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             engine.start()
+            // qemu_init loads the engine and initializes the VNC server before
+            // the main loop; TCI takes a few seconds on a phone. Retry until
+            // the socket answers instead of showing one connection refusal.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                autoConnect()
+                connectWithRetry()
             }
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             log = engine.logTail()
-            if engine.state.isRunning, remote.frame == nil {
-                autoConnect()
-            }
         }
         .onDisappear {
             remote.disconnect()
@@ -171,15 +170,31 @@ struct QEMUSpikeView: View {
 
     // MARK: - Actions
 
-    private func autoConnect() {
-        guard !didAutoConnect, engine.state.isRunning, remote.frame == nil else { return }
-        didAutoConnect = true
-        connect()
+    private func connectWithRetry(attempt: Int = 0) {
+        guard engine.state.isRunning, remote.frame == nil else { return }
+        guard !remote.state.isBusy else {
+            // A handshake that is already running gets its own next check.
+            retryLater(attempt: attempt)
+            return
+        }
+        remote.connect(engine.target)
+        retryLater(attempt: attempt)
+    }
+
+    private func retryLater(attempt: Int) {
+        guard attempt < 6 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            guard engine.state.isRunning, remote.frame == nil else { return }
+            if case .failed = remote.state {
+                connectWithRetry(attempt: attempt + 1)
+            } else if remote.state.isBusy {
+                retryLater(attempt: attempt + 1)
+            }
+        }
     }
 
     private func connect() {
         guard engine.state.isRunning else { return }
-        didAutoConnect = true
         remote.connect(engine.target)
     }
 }
