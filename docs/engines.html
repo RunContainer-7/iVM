@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.5.0: an RV32IMA interpreter, an ARM64 block translator, four modes with honest status, and a read-only disc device whose boot images are checked by architecture.">
+<meta name="description" content="What executes the guest in iVM 0.6.0: an RV32IMA interpreter, an ARM64 block translator, a QEMU x86-64 TCI test engine, four modes with honest status, and a read-only disc device whose boot images are checked by architecture.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -21,14 +21,16 @@
       <p class="eyebrow">Inside</p>
       <h1>Engines &amp; modes</h1>
       <p class="lede">What runs the guest, what the phone will and will not allow, and what each of the four
-      modes actually promises. Two of them exist; the other two say why not.</p>
+      modes actually promises. Three of them exist; Virtualise says why not.</p>
     </header>
 
     <h2 id="slot">The engine slot</h2>
     <p><code>MachineSession</code> owns the thread, the console, the input queue and the state machine. It asks
     an engine for one thing: run this many instructions, tell me if you halted. Nothing in the UI knows what an
     instruction is.</p>
-    <p>That is why a second engine is a feature and not a rewrite: implement the loop, keep the console.</p>
+    <p>That is why a second engine is a feature and not a rewrite: implement the loop, keep the console. The QEMU
+    x86-64 test screen in 0.6.0 is deliberately outside that seam for now — see
+    <a href="#qemu">the x86 engine test</a>.</p>
 
     <h2 id="interpreter">What runs now</h2>
     <p>Fetch a 32-bit word from the bus, decode it with a switch on the opcode, execute, advance the program
@@ -37,6 +39,34 @@
     <p>0.2 added M for multiply and divide, machine-mode CSRs, traps and the machine timer; 0.3.2 added A
     (<code>lr.w</code>/<code>sc.w</code> and the amos), so the RV32IMA name is literal. The demo firmware still spends its life polling a UART, so none of
     that shows up in its speed — but a guest that computes now gets the right answers.</p>
+
+    <h2 id="qemu">The x86 engine test (QEMU, 0.6.0)</h2>
+    <p>0.6.0 brings a second guest architecture into the app, as a test build rather than a finished engine. UTM
+    SE's QEMU x86-64 framework is loaded into the app process and started on its own thread; it runs QEMU's
+    <strong>TCI</strong> (threaded interpreter), so it needs no JIT entitlement. It is built to run on a normal
+    sideload, but it has not yet been run on a physical device here: CI checks the bundle and the 22 frameworks,
+    while simulator builds skip QEMU. The first device frame and log are the open check.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Step</th><th>What happens</th></tr></thead>
+        <tbody>
+          <tr><td>Load</td><td><code>dlopen</code> on <code>qemu-x86_64-softmmu.framework</code>; call <code>qemu_init</code>, <code>qemu_main_loop</code>, <code>qemu_cleanup</code></td></tr>
+          <tr><td>Machine</td><td><code>-machine q35 -accel tcg -cpu max -smp 1 -m 512</code> with the SeaBIOS and standard VGA firmware</td></tr>
+          <tr><td>Screen</td><td>QEMU's own VNC server on <code>127.0.0.1:5901</code>, drawn by iVM's RFB client in the spike view</td></tr>
+          <tr><td>Input</td><td>Key bar (modifiers, esc, tab, backspace, del, return, arrows), the iOS keyboard, taps and scroll</td></tr>
+          <tr><td>Logs</td><td><code>Documents/qemu-spike.log</code> and the guest serial log <code>Documents/qemu-serial.log</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Open it from <strong>About → x86 engine test (spike)</strong>. The expected screen is SeaBIOS and “No bootable
+    device”: no disk or ISO is attached to QEMU yet, UEFI firmware is not wired up, and the spike is not yet behind
+    the create flow or <code>MachineSession</code>. QEMU can only be launched once per app launch; leaving the spike
+    screen disconnects the view, and reopening it reconnects to the running engine. If QEMU calls <code>exit()</code>
+    on its own thread, an exit guard records it and ends only that thread, so iVM stays open.</p>
+    <p>The framework and firmware are staged at build time from a pinned UTM SE 5.0.9-2 IPA
+    (<code>Tools/fetch_qemu_ios.sh</code>). QEMU is GPLv2: the combined IPA is a GPLv2 work, iVM's own source stays
+    MIT, and the licence texts and notices ship inside the app. The installed app is about 220 MB; the IPA is about
+    35 MB.</p>
 
     <h2 id="jit-probe">The ARM64 translator, which is real</h2>
     <p>iVM translates guest code. A basic block of RV32IMA is decoded once, encoded as ARM64, and run from
@@ -108,6 +138,8 @@
         </tbody>
       </table>
     </div>
+    <p>Emulate is the RV32IMA machine in the create flow. The QEMU x86-64 test screen is reached from About and is not a
+    mode in the create flow yet.</p>
 
     <h3 id="virtualise">Virtualise — disabled, permanently</h3>
     <p>Virtualisation means running guest code directly on the physical CPU under a hypervisor. Apple exposes that
@@ -133,8 +165,8 @@
     <p>Teleoperate runs no guest here at all. It is an RFB (VNC) client: the other computer renders its own
     screen, sends rectangles, and iVM draws them and sends pointer and key events back. The protocol is
     implemented in this app — 3.3, 3.7 and 3.8, None and VNC authentication, Raw, CopyRect, RRE and Hextile —
-    so a phone with no QEMU and no special entitlements can drive a Mac, a Windows PC or a Linux box on the
-    same network.</p>
+    so iVM can drive a Mac, a Windows PC or a Linux box on the same network without using its local engines or any
+    special entitlement.</p>
     <p>The server must offer plain RFB with None or VNC authentication: Apple Remote Management, VeNCrypt,
     TLS and SASL are reported by name instead of hanging. On macOS, Screen Sharing is the server — open
     <em>Computer Settings</em> and enable “VNC viewers may control screen with password”. On Windows and Linux,
@@ -191,6 +223,10 @@
     is refused too: the label and file list identify it, so those bytes are never handed to the CPU. Flat code on
     an unidentified disc is still attempted, but interpreter-only, because arbitrary words can look like legal
     RISC-V and a translated block would execute them as real ARM64.</p>
+    <p>0.6.0 brings a QEMU x86-64 engine into the app, but not to the disc path yet: ISO and disc images are still only
+    read by the RV32 engine, and the QEMU test screen has no drive attached. Windows still does not boot; the next
+    steps are attaching the ISO and a virtual disk to QEMU, wiring the staged EDK2/UEFI firmware, and moving the engine
+    behind the create flow.</p>
     <p>What that does not do is turn an Ubuntu ISO into a working machine, and the gap is not in the parser:</p>
     <ol>
       <li><strong>A guest architecture the engine can run.</strong> El Torito has no platform id for RISC-V, so the
@@ -203,9 +239,9 @@
       wants virtio-blk and a writable target.</li>
       <li><strong>Somewhere to install to.</strong> Live images want to write.</li>
     </ol>
-    <p>RV32 discs boot today. The order that widens that: virtio-blk and supervisor mode → an ARM64 engine →
-    firmware. When those land, ISO and disk images become the same “attach and boot” feature for the ISOs people
-    actually download.</p>
+    <p>RV32 discs boot today. The order that widens that: virtio-blk and supervisor mode for the RV32 engine; for the
+    QEMU x86-64 engine, a disk and ISO drive, the UEFI handoff, and the create-flow wiring. When those land, ISO and
+    disk images become the same “attach and boot” feature for the ISOs people actually download.</p>
 
     <div class="note"><b>The console tells you which case you are in</b>
       <p>It prints the catalog's platform and the image's byte count before the guest runs an instruction, so a
@@ -219,7 +255,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.5.0 · MIT</span>
+  <span>iVM 0.6.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

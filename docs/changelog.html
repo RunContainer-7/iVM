@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.5.0 adds a machine overview, saved states and a first-start control tour, and refuses a foreign ISO boot image by its header; 0.4.0 adds a five-page create flow and a working VNC remote desktop.">
+<meta name="description" content="What changed in each iVM release: 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build and shows its screen over VNC; 0.5.0 adds a machine overview, saved states and a first-start control tour; 0.4.0 adds the five-page create flow and the VNC remote desktop.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,34 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v060">0.6.0 — the x86 engine test build</h2>
+    <p><strong>Released 20 December 2026.</strong> iVM now embeds UTM SE's QEMU x86-64 engine as a test build: the
+    app is built to start a q35 PC inside the process, run SeaBIOS, and draw its screen through iVM's own VNC
+    client. This is milestone 0 — the engine loads, initialises and should show a frame — not a Windows machine
+    yet. The first run on a physical device is still to be confirmed: CI builds and checks the bundle, but the
+    simulator job skips QEMU frameworks.</p>
+    <ul>
+      <li><strong>QEMU in-process, TCI only.</strong> The engine is UTM SE 5.0.9-2's
+      <code>qemu-x86_64-softmmu.framework</code>, loaded with <code>dlopen</code> on a dedicated thread through
+      <code>qemu_init</code> / <code>qemu_main_loop</code> / <code>qemu_cleanup</code>. It is QEMU's threaded
+      interpreter (TCI), so it needs no JIT entitlement. A libc exit handler keeps a QEMU <code>exit()</code> from
+      closing iVM.</li>
+      <li><strong>A test door, not a machine type.</strong> About → <strong>x86 engine test (spike)</strong> starts
+      QEMU directly with a q35 machine, TCG, one 512 MB vCPU and the SeaBIOS firmware. Its serial output goes to
+      <code>Documents/qemu-serial.log</code>; the QEMU log goes to <code>Documents/qemu-spike.log</code>.</li>
+      <li><strong>The screen is iVM's RFB client.</strong> QEMU's VNC server listens on <code>127.0.0.1:5901</code>
+      only. The spike view redraws the frame with <code>RemoteCanvas</code>, retries while QEMU starts, and adds a
+      key bar (modifiers, esc, tab, backspace, del, return, arrows) and the iOS keyboard for the boot menu.</li>
+      <li><strong>Embedded at build time, with licences.</strong> <code>Tools/fetch_qemu_ios.sh</code> pins the
+      UTM SE IPA by SHA-256 and stages 22 frameworks, the SeaBIOS/VGA firmware and the QEMU/EDK2 data files. QEMU
+      is GPLv2: the combined IPA is under GPLv2, iVM's own source stays MIT, and QEMU's licence and third-party
+      notices ship inside the app.</li>
+      <li><strong>What it does not do yet.</strong> No disk or ISO is attached, UEFI is not wired up, and the engine
+      is not yet behind the machine create flow. The expected picture is SeaBIOS and “No bootable device”. QEMU can
+      start only once per app launch; leave the screen and reopen it to reconnect, or relaunch iVM to start over.</li>
+      <li><strong>Version 0.6.0, build 22.</strong> The firmware still says 0.3.</li>
+    </ul>
 
     <h2 id="v050">0.5.0 — a machine page, saved states, and an honest ISO verdict</h2>
     <p><strong>Released 8 December 2026.</strong> Tapping a machine opens it instead of booting it, the CPU and RAM
@@ -361,7 +389,7 @@ invalidates the block cache, and a failed mapping stops the engine asking again 
 </div>
 
 <footer class="foot">
-  <span>iVM 0.5.0 · MIT</span>
+  <span>iVM 0.6.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

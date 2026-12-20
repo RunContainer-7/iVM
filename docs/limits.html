@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What it can't do · iVM docs</title>
-<meta name="description" content="The honest capability matrix for iVM 0.5.0: ISA coverage, the ARM64 translator, missing devices, no Linux guests, saved states in 0.5.0, no ARM64 engine.">
+<meta name="description" content="The honest capability matrix for iVM 0.6.0: ISA coverage, the ARM64 translator, the QEMU x86-64 TCI test engine, missing devices, no Linux or Windows guests, saved states in 0.5.0, no ARM64 engine.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -42,9 +42,10 @@
           <tr><td>Networking</td><td class="no">no</td><td>No NIC model, no host bridge</td></tr>
           <tr><td>Framebuffer / GPU</td><td class="no">no</td><td>Text console only</td></tr>
           <tr><td>Attach and read an ISO</td><td class="yes">yes</td><td>Parsed, mounted read-only, readable by the guest</td></tr>
-          <tr><td>Boot an ISO</td><td class="part">RV32 only</td><td>An El Torito image built for RV32IMA boots — flat code, or the ELF32 kernel itself, flattened at boot. Since 0.5.0 the boot image's header decides: an ELF for another machine, a PE/COFF x86-64 image or a UEFI application is identified and <strong>refused before it runs</strong>, as is a Windows or Linux medium whose entry is a flat BIOS stub. An unidentified flat image is attempted interpreter-only, with the silent-boot stop. PC media still needs an engine for its CPU and firmware — see <a href="engines.html#iso">ISO boot</a></td></tr>
-          <tr><td>Linux / Windows guests</td><td class="no">no</td><td>Their installers are x86-64/ARM64; this engine is RV32IMA. The media page identifies the installer and says so; <a href="engines.html#teleoperate">Teleoperate</a> drives a real PC instead</td></tr>
-          <tr><td>ARM64 / x86-64 guests</td><td class="no">no</td><td>The engine slot exists; the engine does not</td></tr>
+          <tr><td>Boot an ISO</td><td class="part">RV32 only</td><td>An El Torito image built for RV32IMA boots — flat code, or the ELF32 kernel itself, flattened at boot. Since 0.5.0 the boot image's header decides: an ELF for another machine, a PE/COFF x86-64 image or a UEFI application is identified and <strong>refused before it runs</strong>, as is a Windows or Linux medium whose entry is a flat BIOS stub. An unidentified flat image is attempted interpreter-only, with the silent-boot stop. PC media needs an engine for its CPU and firmware; 0.6.0's QEMU x86-64 engine exists as a test screen, but the disc path is not wired to it yet — see <a href="engines.html#iso">ISO boot</a></td></tr>
+          <tr><td>Linux / Windows guests</td><td class="no">no</td><td>The RV32 engine is RV32IMA and refuses their media before it runs. The QEMU x86-64 test engine has no disk, ISO or UEFI handoff yet, so Windows still stops at SeaBIOS. <a href="engines.html#teleoperate">Teleoperate</a> drives a real PC instead</td></tr>
+          <tr><td>QEMU x86-64 TCI engine</td><td class="part">test build, 0.6.0</td><td>UTM SE's QEMU <code>qemu-x86_64-softmmu.framework</code> runs in-process on a dedicated thread, TCI interpreter only (no JIT). It is built to start a q35 PC with SeaBIOS and show its screen over loopback VNC from About → x86 engine test; CI checks the bundle, but the run on a physical device is still to be confirmed. One launch per app launch; needs a signer that re-signs its 22 nested frameworks</td></tr>
+          <tr><td>ARM64 / x86-64 guests from the create flow</td><td class="part">x86-64 only in the QEMU test screen</td><td>The library's engine slot still refuses both. x86-64 is available only through About → x86 engine test, and cannot boot a guest OS yet (no drive or UEFI handoff); ARM64 has no engine</td></tr>
           <tr><td>Snapshots / save state</td><td class="yes">yes, 0.5.0</td><td>Registers, CSRs, the timer and RAM are written to <code>snapshots/&lt;uuid&gt;.ivms</code> and restored paused. A machine can be force-quit and brought back; a corrupt or newer-format file is refused, and RAM must match the machine</td></tr>
           <tr><td>Multiple vCPUs</td><td class="no">no</td><td>One thread, one core, by design</td></tr>
           <tr><td>Five-page create flow</td><td class="yes">yes</td><td>Mode, System, Media, Hardware, Review — the same five pages for every mode</td></tr>
@@ -71,9 +72,10 @@
     careful work and a new class of bug, and it does not make the demo firmware faster, so it is not in.</p>
 
     <h2 id="devices">Four devices, none of them a GPU</h2>
-    <p>The bus serves RAM, a UART, a machine timer and a read-only disc window. There is no framebuffer, no
+    <p>The RV32 bus serves RAM, a UART, a machine timer and a read-only disc window. There is no framebuffer, no
     network, no writable storage and no interrupt controller beyond the timer's MTIP; that is the current device
-    model, not a limit of effort.</p>
+    model, not a limit of effort. The QEMU test engine brings QEMU's own q35 devices (SeaBIOS, VGA, PS/2), but no
+    disk or ISO is attached to it and no networking is configured.</p>
     <p>The next device worth adding is not a GPU — it is a writable block device. A read-only window lets a guest
     read a disc; it cannot keep a file, so it still cannot boot.</p>
 
@@ -82,14 +84,18 @@
     storage device. iVM has two of the six — machine-mode CSRs and a timer — and neither supervisor mode nor
     anything that can keep a file. A kernel given this machine would fault on its first CSR write and the console
     would say <code>Illegal instruction</code> — which is the machine being honest, not broken.</p>
-    <p>If you want Linux on an iPhone today, UTM SE is the app that does it. iVM's path there is written down in
-    the <a href="engines.html">engines</a> page.</p>
+    <p>The 0.6.0 QEMU x86-64 test engine is the start of a second path: it can execute x86-64 code, but until a
+    disk, an ISO and the UEFI handoff are attached to it, there is still no Linux installer to boot. If you want
+    Linux on an iPhone today, UTM SE is the app that does it. iVM's path there is written down in the
+    <a href="engines.html">engines</a> page.</p>
 
-    <h2 id="snapshots">No snapshots</h2>
-    <p>Pause keeps the machine in memory; there is no way to write that memory to disk and come back tomorrow. The
-    folder layout (<code>Documents/iVM/&lt;uuid&gt;/</code>) exists so a <code>state.bin</code> can appear beside
-    <code>boot.bin</code> later without a migration. It is the first roadmap item, and it is the one that would
-    most change how the app feels: suspend a machine, close the app, come back to the same prompt.</p>
+    <h2 id="snapshots">Snapshots: RV32 machines only</h2>
+    <p>Since 0.5.0 the RV32 engine can save state: Save state on the machine's overview writes the registers, CSRs,
+    the timer, the cycle count and RAM to <code>Documents/iVM/&lt;uuid&gt;/snapshots/&lt;uuid&gt;.ivms</code>, and Restore
+    brings the machine back paused at that instruction, even after the app was force-quit. The file is a fixed
+    208-byte little-endian header followed by RAM; a truncated, foreign or newer-format file is refused with a reason,
+    and the RAM size must match the machine.</p>
+    <p>Pausing without saving writes nothing to disk. The QEMU x86-64 test build does not have save state.</p>
 
     <h2 id="phone">Things that are the phone's fault, not iVM's</h2>
     <ul>
@@ -106,7 +112,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.5.0 · MIT</span>
+  <span>iVM 0.6.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

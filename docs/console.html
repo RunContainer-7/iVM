@@ -99,8 +99,9 @@
 
     <h3>What pause actually does</h3>
     <p>The worker checks a flag between slices and sleeps 20 ms at a time while it is set. The thread, the RAM
-    and the program counter all stay alive. This is not a snapshot: there is nothing on disk, and killing the
-    app loses the paused machine.</p>
+    and the program counter all stay alive. Pausing alone writes nothing to disk, so killing the app loses the
+    paused machine; to keep it, use Save state on the machine's overview (see
+    <a href="limits.html#snapshots">snapshots</a>).</p>
 
     <h3>What restart does</h3>
     <p>Stops the thread, waits 120 ms for it to notice, then starts a fresh engine from the boot image. The
@@ -130,7 +131,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.5.0 · MIT</span>
+  <span>iVM 0.6.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

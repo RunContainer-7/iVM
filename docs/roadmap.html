@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap · iVM docs</title>
-<meta name="description" content="What iVM has shipped, and what comes next: snapshots, virtio-blk, an ARM64 engine and the remote console.">
+<meta name="description" content="What iVM has shipped, and what comes next: the QEMU x86-64 test engine, Windows boot, virtio-blk, an ARM64 engine and the remote console.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -30,9 +30,22 @@
       tests and the UI test are the arbiters.</li>
       <li><strong>No new entitlements.</strong> Anything that needs one is a different app with a different
       distribution story.</li>
-      <li><strong>One engine at a time.</strong> A second engine lands behind <code>MachineSession</code>, not
-      beside it.</li>
+      <li><strong>One engine at a time in a machine.</strong> A guest engine lands behind <code>MachineSession</code>,
+      not beside it. The 0.6.0 QEMU test screen is the one deliberate exception, until it can carry a machine.</li>
     </ul>
+
+    <h2 id="shipped-060">Shipped in 0.6.0 — the x86 engine test</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Item</th><th>Proof</th></tr></thead>
+        <tbody>
+          <tr><td>QEMU x86-64 in-process (TCI)</td><td>UTM SE 5.0.9-2's framework staged by pinned SHA-256; <code>dlopen</code> on a dedicated thread; 22 frameworks, firmware and licence files checked by CI</td></tr>
+          <tr><td>SeaBIOS screen over VNC</td><td>q35 machine starts; the spike view draws QEMU's loopback VNC server through iVM's RFB client, with key bar, keyboard and log panel</td></tr>
+          <tr><td>One launch per app launch</td><td>Shared engine state; reopening the spike screen reconnects instead of calling <code>qemu_init</code> again</td></tr>
+          <tr><td>Device test</td><td>Not yet verified on a phone here — the first frame or <code>Documents/qemu-spike.log</code> from a real device is the next check</td></tr>
+        </tbody>
+      </table>
+    </div>
 
     <h2 id="shipped">Shipped in 0.2.0</h2>
     <div class="tablewrap">
@@ -78,6 +91,20 @@
     <p><strong>Next for it:</strong> TLS/VeNCrypt, and a visible clipboard bridge. The decoder is tested
     against byte fixtures, not yet against a live server in CI.</p>
 
+    <h2 id="qemu-plan">After 0.6.0: from SeaBIOS to Windows</h2>
+    <p>0.6.0 proves the engine loads, initialises and draws a frame. A bootable x86-64 machine needs three more
+    pieces, in this order:</p>
+    <ol>
+      <li><strong>A disk and an ISO drive on QEMU.</strong> Attach the chosen installer ISO and a writable virtual
+      disk to the q35 machine instead of booting with none.</li>
+      <li><strong>UEFI.</strong> Hand QEMU the EDK2 firmware that is already staged, so a Windows installer gets the
+      boot services it expects.</li>
+      <li><strong>Wire the engine behind <code>MachineSession</code>.</strong> Then the create flow, the machine
+      overview, pause/stop and the console apply to an x86-64 machine, not just the spike screen.</li>
+    </ol>
+    <p><strong>Done when:</strong> the Windows installer reaches its first screen from an ISO attached in iVM, and
+    the result is confirmed on a device.</p>
+
     <h2 id="later">Later</h2>
 
     <h3 id="arm-engine">5 · An ARM64 engine</h3>
@@ -116,7 +143,8 @@
 
     <h2 id="done">How a release is cut</h2>
     <ol>
-      <li>All three CI jobs green on <code>main</code>.</li>
+      <li>CI green on the branch or <code>main</code> — the <code>firmware</code> self-test and the macOS
+      <code>simulator</code> job that tests, packages and uploads the IPA.</li>
       <li>Bump <code>MARKETING_VERSION</code> in <code>project.yml</code>.</li>
       <li>Tag <code>vX.Y.Z</code> and push. The workflow builds, tests, packages and attaches the IPA to a
       release.</li>
@@ -130,7 +158,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.5.0 · MIT</span>
+  <span>iVM 0.6.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

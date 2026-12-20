@@ -30,20 +30,28 @@
       <table>
         <tbody>
           <tr><th>Device</th><td>iPhone or iPad, <strong>iOS / iPadOS 16.0 or later</strong>, arm64</td></tr>
-          <tr><th>File</th><td><code>iVM-unsigned.ipa</code>, version 0.4.0</td></tr>
+          <tr><th>File</th><td><code>iVM-unsigned.ipa</code>, version 0.6.0</td></tr>
           <tr><th>Bundle ID</th><td><code>com.compuxter.ivm</code></td></tr>
           <tr><th>Signing</th><td>Your Apple ID. <code>get-task-allow</code> enables optional JIT.</td></tr>
-          <tr><th>Space</th><td>About 1 MB installed, plus whatever machines and discs you add</td></tr>
-          <tr><th>Network</th><td>Only to download the file. The app never phones home.</td></tr>
+          <tr><th>Space</th><td>About 220 MB installed (the QEMU engine and its frameworks), plus whatever machines and discs you add</td></tr>
+          <tr><th>Network</th><td>Only to download the file. The app never phones home; the QEMU test engine's VNC server listens on loopback only.</td></tr>
         </tbody>
       </table>
     </div>
 
-    <p><a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.4.0/iVM-unsigned.ipa">Download iVM-unsigned.ipa <span class="sz">v0.4.0</span></a></p>
+    <p><a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.6.0/iVM-unsigned.ipa">Download iVM-unsigned.ipa <span class="sz">v0.6.0 · 35 MB</span></a></p>
 
     <div class="warn"><b>Do not tap this link on your phone and expect an install</b>
       <p>iOS refuses to install an IPA that is not signed with a provisioning profile. Tapping the link
       downloads the file into Files and stops there. Sign it on a computer first — the steps below.</p>
+    </div>
+
+    <div class="warn" id="nested"><b>0.6.0 embeds 22 QEMU frameworks — your signer must re-sign nested code</b>
+      <p>QEMU lives in 22 nested <code>.framework</code> bundles. Their upstream signatures are removed on purpose so
+      your signer can replace them. Sideloadly re-signs nested frameworks; a signer that only signs the outer
+      <code>iVM.app</code> will install the app, but QEMU will fail to load when the x86 engine test starts.
+      TrollStore works on the firmware versions it supports. If the app ends up with a stale signature, delete it
+      and sign the IPA again.</p>
     </div>
 
     <h2 id="sideloadly">Windows: Sideloadly</h2>
@@ -64,7 +72,7 @@
         <p>Unlock it, plug it in, tap <strong>Trust This Computer</strong>, and enter the passcode.</p></li>
       <li><b>Drop the IPA into Sideloadly</b>
         <p>The bundle ID field reads <code>com.compuxter.ivm</code>. Leave it exactly as it is if you plan to
-        update in place later.</p></li>
+        update in place later. Sideloadly re-signs the nested QEMU frameworks during this step.</p></li>
       <li><b>Enter your Apple ID</b>
         <p>A free Apple ID works. With two-factor on, Sideloadly asks for an app-specific password or a code.</p></li>
       <li><b>Press Start</b>
@@ -94,12 +102,20 @@
     <h2 id="xcode">Mac: Xcode</h2>
     <p>Best if you want to read the code while it runs, or use the simulator.</p>
 <pre><code>brew install xcodegen
+sh Tools/fetch_qemu_ios.sh   <span class="cmt"># once: stage QEMU for device builds</span>
 xcodegen generate
 open iVM.xcodeproj</code></pre>
     <p>Pick the <strong>iVM</strong> scheme, select your phone or a simulator, set your team under
     Signing &amp; Capabilities, and press run. The target already points at <code>Config/iVM.entitlements</code>; nothing else to configure.</p>
+    <p><code>Vendor/QEMU</code> is git-ignored and only the CI job and <code>Tools/fetch_qemu_ios.sh</code> create it.
+    Without that step a device build has no QEMU frameworks — the x86 engine test stops with
+    <code>qemu-x86_64-softmmu.framework is not in this build</code>. Simulator builds skip QEMU on purpose, so the
+    simulator cannot run the x86 engine test. The script needs <code>curl</code>, <code>unzip</code> and
+    <code>shasum</code>, which macOS provides.</p>
 
     <h2 id="jit">Optional: enable JIT with StikDebug</h2>
+    <p>The QEMU x86-64 test engine uses QEMU's TCI interpreter and needs no JIT. StikDebug only affects iVM's own
+    RV32 RISC-V translator, described here.</p>
     <p>iVM's ARM64 translator needs one thing from the system: permission to map executable pages. iOS gives that
     to a debugger-attached process with <code>get-task-allow</code>. The project declares it in
     <code>Config/iVM.entitlements</code>, so a development-signed build carries it. The downloadable IPA is
@@ -149,7 +165,7 @@ open iVM.xcodeproj</code></pre>
 </div>
 
 <footer class="foot">
-  <span>iVM 0.5.0 · MIT</span>
+  <span>iVM 0.6.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

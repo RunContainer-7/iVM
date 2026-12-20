@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iVM — a virtual machine for iPhone, with its own CPU</title>
-<meta name="description" content="iVM is a small, honest virtual machine for iOS: a RISC-V CPU written in Swift, an ARM64 block translator when the system allows it, a real terminal over a UART, discs it can inspect and boot, and a library of machines. Installs from an unsigned IPA.">
+<meta name="description" content="iVM is a virtual machine for iOS: a RISC-V CPU written in Swift, an ARM64 block translator when the system allows it, a real terminal over a UART, discs it can inspect and boot, a VNC remote desktop, and a first x86-64 engine from QEMU (TCI, test build). Installs from an unsigned IPA.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -20,11 +20,11 @@
     <section class="hero" id="download">
       <p class="eyebrow">iOS · Swift · RISC-V</p>
       <h1>A virtual machine for your phone, with its own CPU.</h1>
-      <p class="lede">iVM is small on purpose. An RV32IMA processor written in Swift — multiply, traps,
-      a timer — a real terminal wired to a UART, a five-page create flow, a VNC remote desktop for the PC an ISO cannot boot, discs it can inspect and boot, and an ARM64 block translator that switches on when a sideload grants executable memory. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
+      <p class="lede">iVM is a virtual machine for iPhone in Swift: an RV32IMA processor written here — multiply, traps,
+      a timer — a real terminal wired to a UART, a five-page create flow, a VNC remote desktop for the PC an ISO cannot boot, discs it can inspect and boot, an ARM64 block translator that switches on when a sideload grants executable memory, and now the first x86-64 engine: UTM SE's QEMU in TCI mode, behind a test door in About. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
       <div class="hero-actions">
-        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.4.0/iVM-unsigned.ipa">
-          Download v0.4.0 <span class="sz">727 KB</span>
+        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.6.0/iVM-unsigned.ipa">
+          Download v0.6.0 <span class="sz">35 MB</span>
         </a>
         <a class="btn" href="install.html">How to install</a>
         <a class="btn" href="first-boot.html">First boot →</a>
@@ -57,7 +57,7 @@ HELLO, MACHINE
       <a class="card" href="engines.html"><span class="ico">03</span><h3>Engines &amp; modes</h3><p>What emulation means here, and what virtualise, simulate and teleoperate would take.</p></a>
       <a class="card" href="limits.html"><span class="ico">04</span><h3>What it can't do</h3><p>No Linux guests, no ARM64 engine, no writable disk. The honest list, per subsystem.</p></a>
       <a class="card" href="changelog.html#v020"><span class="ico">05</span><h3>New in 0.2.0</h3><p>Modes, discs, traps and a timer.</p></a>
-      <a class="card" href="changelog.html#v040"><span class="ico">06</span><h3>New in 0.4.0</h3><p>A five-page create flow with Teleoperate in it: a real VNC remote desktop, for the Windows PC an ISO cannot boot.</p></a>
+      <a class="card" href="changelog.html#v060"><span class="ico">06</span><h3>New in 0.6.0</h3><p>UTM SE's QEMU x86-64 engine (TCI) is built to start a q35 PC with SeaBIOS; its screen is drawn through iVM's own VNC client. Device run pending.</p></a>
     </div>
 
     <h2 id="compared-to-utm">Compared to UTM</h2>
@@ -69,17 +69,17 @@ HELLO, MACHINE
 
     <div class="tablewrap">
       <table>
-        <thead><tr><th></th><th>iVM 0.5.0</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
+        <thead><tr><th></th><th>iVM 0.6.0</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
         <tbody>
           <tr><td>JIT</td><td><span class="part">ARM64 blocks, with get-task-allow</span></td><td class="no">no</td><td class="yes">yes</td></tr>
           <tr><td>Entitlements needed</td><td><span class="part">get-task-allow (sideload)</span></td><td class="yes">none</td><td class="part">dynamic-codesigning</td></tr>
           <tr><td>Survives re-signing</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">no</td></tr>
-          <tr><td>Guests</td><td><span class="part">RV32IMA only</span></td><td>ARM64, x86-64, RISC-V</td><td>same, faster</td></tr>
+          <tr><td>Guests</td><td><span class="part">RV32IMA; x86-64 via QEMU TCI (test build, no guest OS yet)</span></td><td>ARM64, x86-64, RISC-V</td><td>same, faster</td></tr>
           <tr><td>Discs</td><td><span class="part">read-only ISO / raw</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
           <tr><td>ISO boot</td><td><span class="part">RV32 El Torito</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
           <tr><td>Remote desktop</td><td><span class="part">VNC client built in</span></td><td class="no">no</td><td class="no">no</td></tr>
           <tr><td>Networking</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
-          <tr><td>Binary size</td><td>727 KB</td><td>~130 MB</td><td>~130 MB</td></tr>
+          <tr><td>Binary size</td><td>35 MB IPA (0.6.0, QEMU inside)</td><td>~130 MB</td><td>~130 MB</td></tr>
         </tbody>
       </table>
     </div>
@@ -91,9 +91,9 @@ HELLO, MACHINE
     </div>
 
     <h2 id="status">Status</h2>
-    <p>Version 0.4.0, tagged and built by CI. Every release is produced by three green jobs:
-    a firmware self-test that boots the boot image on a reference CPU, a simulator run of the
-    unit and UI tests, and an unsigned <code>iphoneos</code> build packaged into the IPA.</p>
+    <p>Version 0.6.0, tagged and built by CI. Every release is produced by two green jobs:
+    a firmware self-test that boots the boot image on a reference CPU, and one macOS job that runs the
+    unit and UI tests and builds the unsigned <code>iphoneos</code> app packaged into the IPA.</p>
     <div class="tablewrap">
       <table>
         <thead><tr><th>Part</th><th>State</th></tr></thead>
@@ -108,10 +108,11 @@ HELLO, MACHINE
           <tr><td><code>.bin</code> boot image, <code>.iso</code> / <code>.img</code> disc</td><td class="yes">working</td></tr>
           <tr><td>ISO files open from Files, with a boot-catalog inspection</td><td class="yes">working</td></tr>
           <tr><td>ARM64 block translator, interpreter fallback</td><td class="yes">working, when pages are granted</td></tr>
+          <tr><td>QEMU x86-64 engine (TCI, test build)</td><td class="part">spike: built to start a q35 PC and show SeaBIOS over loopback VNC; device run pending; no disk, ISO or UEFI yet</td></tr>
           <tr><td>Per-machine settings: RAM, speed, media</td><td class="yes">working</td></tr>
-          
-          <tr><td>ARM64 / x86-64 guests</td><td class="no">not implemented</td></tr>
-          <tr><td>Networking, snapshots, writable disk</td><td class="no">not implemented</td></tr>
+          <tr><td>Snapshots / save state (RV32)</td><td class="yes">working</td></tr>
+          <tr><td>x86-64 / ARM64 guests from the create flow</td><td class="no">not implemented</td></tr>
+          <tr><td>Windows boot, networking, writable disk</td><td class="no">not implemented</td></tr>
         </tbody>
       </table>
     </div>
@@ -124,7 +125,7 @@ HELLO, MACHINE
 </div>
 
 <footer class="foot">
-  <span>iVM 0.5.0 · MIT</span>
+  <span>iVM 0.6.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

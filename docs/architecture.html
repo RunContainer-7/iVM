@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Architecture · iVM docs</title>
-<meta name="description" content="The iVM core: RV32I execution, the memory map, the session thread, the generated firmware and the CI that proves it boots.">
+<meta name="description" content="The iVM core: RV32I execution, the memory map, the session thread, the in-process QEMU x86-64 test engine, the generated firmware and the CI that builds the IPA.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -31,15 +31,19 @@
   Models/         MachineSpec       <span class="cmt">// what a machine is made of</span>
                   VirtualMachine    <span class="cmt">// record + lazy runtime session</span>
                   VMLibrary         <span class="cmt">// Documents/iVM, JSON on disk</span>
+                  SnapshotStore     <span class="cmt">// saved-state files + index</span>
   Engine/
     Core/         RV32Machine       <span class="cmt">// CPU, CSRs, timer, bus, UART, disc</span>
                   DiscImage         <span class="cmt">// ISO 9660 + El Torito, read-only</span>
+                  MachineSnapshot   <span class="cmt">// 208-byte header + RAM</span>
                   JITCompiler       <span class="cmt">// RV32IMA basic blocks → ARM64</span>
                   JITSupport        <span class="cmt">// executable-memory probe + refresh</span>
                   FirmwareImage     <span class="cmt">// generated, never hand-edited</span>
+    QEMU/         QEMUEngine        <span class="cmt">// dlopen UTM SE's QEMU x86_64, VNC on loopback</span>
     ConsoleBuffer                   <span class="cmt">// bytes → text, bounded</span>
     MachineSession                  <span class="cmt">// thread, slices, input queue, state</span>
-  Views/          Library, Create, Console, KeyCapture, About</code></pre>
+  Remote/         RFB client + keysyms  <span class="cmt">// Teleoperate and the QEMU spike screen</span>
+  Views/          Library, Create, Overview, Console, KeyCapture, About, QEMUSpike</code></pre>
 
     <p>The rule that keeps it honest: the engine does not import SwiftUI, and the views do not know what an
     instruction is. <code>MachineSession</code> is the seam.</p>
@@ -128,30 +132,53 @@ python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, bo
     <p>That gives two independent implementations of the same ISA that have to agree, which is how the
     mis-encoded shift in an early test was caught: the halves disagreed and one of them was wrong.</p>
 
+    <h2 id="qemu-engine">The QEMU test engine</h2>
+    <p>iOS cannot fork or exec, so the 0.6.0 engine is a shared library called in-process. <code>QEMUEngine</code> is a
+    singleton: it <code>dlopen</code>s <code>qemu-x86_64-softmmu.framework</code>, builds the QEMU argument and
+    environment vectors, and runs <code>qemu_init</code> → <code>qemu_main_loop</code> → <code>qemu_cleanup</code>
+    on a dedicated 8 MB <code>.userInteractive</code> thread. Since QEMU cannot be launched twice in one process, a
+    second visit to the spike reconnects to the VNC server instead of initialising QEMU again.</p>
+    <p>QEMU is told <code>-machine q35 -accel tcg -cpu max -smp 1 -m 512 -display none -vnc 127.0.0.1:1</code>, with the
+    staged firmware directory, the boot menu, and a serial file in <code>Documents/qemu-serial.log</code>. Once
+    <code>qemu_init</code> returns 0 the VNC server exists; <code>QEMUSpikeView</code> connects with iVM's RFB client
+    and retries while the engine starts. stdout and stderr go to <code>Documents/qemu-spike.log</code>, which the screen
+    shows in a copyable panel.</p>
+    <p>QEMU reports fatal startup errors with <code>exit()</code>. A libc <code>atexit</code> handler checks that the
+    call came from the engine thread, records the failure and calls <code>pthread_exit</code>, so QEMU ends and iVM
+    stays alive. Firmware files are checked before <code>dlopen</code>, so a missing <code>bios-256k.bin</code> or
+    <code>vgabios-stdvga.bin</code> is a message, not an abort.</p>
+    <p>The engine is staged, not compiled, by <code>Tools/fetch_qemu_ios.sh</code>: it downloads the pinned UTM SE
+    5.0.9-2 IPA, verifies its SHA-256, copies 22 frameworks and the q35 firmware/keymaps, strips the nested
+    <code>_CodeSignature</code> folders so a sideloading signer can re-sign them, and copies the GPLv2/LGPLv3/GPLv3
+    texts and third-party notices into the bundle. <code>Vendor/QEMU</code> is git-ignored; the device build runs the
+    script, while simulator builds skip the device-only frameworks.</p>
+
     <h2 id="ci">How a build is proven</h2>
-    <p>Three jobs on every push, tag and pull request:</p>
+    <p>Two jobs on every push, tag and pull request:</p>
 
     <div class="tablewrap">
       <table>
         <thead><tr><th>Job</th><th>Runner</th><th>What it proves</th></tr></thead>
         <tbody>
           <tr><td><code>firmware</code></td><td>ubuntu</td><td>The image assembles and boots identically in the reference CPU</td></tr>
-          <tr><td><code>simulator</code></td><td>macos-15</td><td>Unit tests on the CPU, plus an XCUITest that creates a machine, boots it, types and asserts the echo</td></tr>
-          <tr><td><code>ipa</code></td><td>macos-15</td><td><code>xcodegen</code> → <code>xcodebuild</code> for <code>iphoneos</code> with signing disabled → a zipped <code>Payload/iVM.app</code></td></tr>
+          <tr><td><code>simulator</code></td><td>macos-15</td><td>Unit tests on the CPU, an XCUITest that creates a machine, boots it, types and asserts the echo; then stages QEMU, builds the unsigned <code>iphoneos</code> app, checks the 22 frameworks, firmware and notices, packages <code>Payload/iVM.app</code> into <code>iVM-unsigned.ipa</code>, and uploads it</td></tr>
         </tbody>
       </table>
     </div>
 
-    <p>Failure reasons are turned into build annotations, because a job log needs admin rights to download on
-    a public repository. Screenshots from the UI test are published to a <code>ci-shots</code> branch.</p>
+    <p>Only one macOS job runs per workflow run: a second macOS job in this repository stayed queued and was cancelled
+    after 15 minutes, so the simulator tests and the device IPA share one runner. Failure reasons are turned into build
+    annotations, because a job log needs admin rights to download on a public repository. Screenshots from the UI test
+    are published to a <code>ci-shots</code> branch.</p>
 
     <p>Tagging <code>v*</code> attaches the IPA to a GitHub Release. That is how every release exists.</p>
 
     <h2 id="decisions">Three decisions worth naming</h2>
-    <h3>No QEMU</h3>
-    <p>Bundling QEMU means a 100 MB+ static build, a device model surface nobody on this project can test on a
-    phone, and the JIT question coming back. An interpreter you own is smaller, re-signs cleanly, and can be
-    verified. The QEMU engine is a slot, not a dependency.</p>
+    <h3>QEMU as a separate, licensed test engine</h3>
+    <p>iVM's own RV32 engine stays small and MIT. QEMU is not compiled here: 0.6.0 embeds UTM SE 5.0.9-2's prebuilt
+    x86-64 framework as a test spike, staged by <code>Tools/fetch_qemu_ios.sh</code> from a pinned, checksummed IPA.
+    QEMU is GPLv2, so the combined IPA is GPLv2 while iVM's own source stays MIT. The engine lives outside
+    <code>MachineSession</code> until a drive and UEFI firmware can be handed to it.</p>
 
     <h3>No entitlements</h3>
     <p>Every entitlement is a way for a re-signed build to break. Zero entitlements means any certificate works,
@@ -169,7 +196,7 @@ python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, bo
 </div>
 
 <footer class="foot">
-  <span>iVM 0.5.0 · MIT</span>
+  <span>iVM 0.6.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
