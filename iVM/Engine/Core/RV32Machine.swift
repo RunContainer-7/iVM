@@ -229,7 +229,7 @@ final class RV32Machine {
     /// on-disk loaders. The caller has already taken `ramBytes` from a valid
     /// header and checked the memory budget.
     private convenience init(restoringHeader header: Data, ramBytes: Int, disc: DiscImage?, enableJIT: Bool) throws {
-        let reader = SnapshotReader(data: header)
+        let reader = SnapshotReader(header)
         guard let pc = reader.u32(12) else {
             throw SnapshotError.corrupt("the saved state has no program counter")
         }
