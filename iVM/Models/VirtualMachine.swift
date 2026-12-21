@@ -23,7 +23,8 @@ final class VirtualMachine: ObservableObject, Identifiable {
             bootImage: { [weak self] in self?.loadBootImage() },
             disc: { [weak self] in self?.loadDisc() },
             remoteProvider: { [weak self] in self?.remoteTarget() },
-            stateDirectory: folder.appendingPathComponent("snapshots", isDirectory: true)
+            stateDirectory: folder.appendingPathComponent("snapshots", isDirectory: true),
+            bootImageProblem: { [weak self] in self?.bootImageProblem() ?? nil }
         )
     }()
 
@@ -85,21 +86,39 @@ final class VirtualMachine: ObservableObject, Identifiable {
         FileManager.default.fileExists(atPath: discURL.path)
     }
 
+    /// Why boot.bin cannot be loaded, when it exists but is larger than the
+    /// engine will ever accept. Reading such a file into memory at Start is
+    /// how a huge file dropped in through Files could close the app.
+    func bootImageProblem() -> String? {
+        let usesBootFile = spec.mode == .simulate || (spec.mode == .emulate && spec.bootSource == .image)
+        guard usesBootFile else { return nil }
+        guard let values = try? bootImageURL.resourceValues(forKeys: [.fileSizeKey]),
+              let size = values.fileSize, size > BootImage.maximumBytes else { return nil }
+        let sizeMB = (size + 1024 * 1024 - 1) / (1024 * 1024)
+        let limitMB = BootImage.maximumBytes / (1024 * 1024)
+        return "boot.bin is \(sizeMB) MB. The largest boot image iVM loads is \(limitMB) MB. Import a smaller image, or replace boot.bin in Files."
+    }
+
+    /// Reads boot.bin only after its size is known to fit the engine limit.
+    private func loadBootFile() -> [UInt8]? {
+        if bootImageProblem() != nil { return nil }
+        guard let data = try? Data(contentsOf: bootImageURL), !data.isEmpty else { return nil }
+        return [UInt8](data)
+    }
+
     func loadBootImage() -> [UInt8]? {
         // Teleoperate has no local medium at all: the other computer boots.
         if spec.mode == .teleoperate { return nil }
         // Simulate mode runs a program, never firmware: there is no machine to
         // boot. Whatever was imported is the program.
         if spec.mode == .simulate {
-            guard let data = try? Data(contentsOf: bootImageURL), !data.isEmpty else { return nil }
-            return [UInt8](data)
+            return loadBootFile()
         }
         switch spec.bootSource {
         case .demo:
             return FirmwareImage.program
         case .image:
-            guard let data = try? Data(contentsOf: bootImageURL), !data.isEmpty else { return nil }
-            return [UInt8](data)
+            return loadBootFile()
         case .disc:
             // No image on purpose: the session boots the disc's El Torito entry.
             return nil

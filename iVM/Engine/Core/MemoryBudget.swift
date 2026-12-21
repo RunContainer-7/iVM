@@ -19,14 +19,29 @@ enum MemoryBudget {
     /// made while starting. The RAM figure alone is not the whole footprint.
     static let headroomBytes = 32 * 1024 * 1024
 
-    /// A reason not to start the machine, or nil when its RAM fits.
-    static func refusalMessage(requestedBytes: Int, availableBytes: Int?) -> String? {
+    /// How much RAM was asked for and how much iOS allows after headroom, or
+    /// nil when the request fits (or there is no limit to read).
+    private static func shortfall(requestedBytes: Int, availableBytes: Int?) -> (requestedMB: Int, usableMB: Int)? {
         guard let availableBytes = availableBytes else { return nil }
         guard requestedBytes + headroomBytes > availableBytes else { return nil }
         let requestedMB = (requestedBytes + 1024 * 1024 - 1) / (1024 * 1024)
         let usableMB = max(0, availableBytes - headroomBytes) / (1024 * 1024)
+        return (requestedMB, usableMB)
+    }
+
+    /// A reason not to start the machine, or nil when its RAM fits.
+    static func refusalMessage(requestedBytes: Int, availableBytes: Int?) -> String? {
+        guard let short = shortfall(requestedBytes: requestedBytes, availableBytes: availableBytes) else { return nil }
         let range = MachineSpec.memoryRange
-        return "This machine asks for \(requestedMB) MB of RAM, but iOS lets iVM use about \(usableMB) MB more right now. Open Settings → Hardware, lower RAM, and start again. RAM can be set from \(range.lowerBound) to \(range.upperBound) MB in \(MachineSpec.memoryStep) MB steps."
+        return "This machine asks for \(short.requestedMB) MB of RAM, but iOS lets iVM use about \(short.usableMB) MB more right now. Open Settings → Hardware, lower RAM, and start again. RAM can be set from \(range.lowerBound) to \(range.upperBound) MB in \(MachineSpec.memoryStep) MB steps."
+    }
+
+    /// The restore path cannot ask for less RAM: a saved state needs the RAM
+    /// it was written with. Say to free memory instead of pointing at the
+    /// Hardware setting.
+    static func restoreRefusalMessage(requestedBytes: Int, availableBytes: Int?) -> String? {
+        guard let short = shortfall(requestedBytes: requestedBytes, availableBytes: availableBytes) else { return nil }
+        return "This saved state needs \(short.requestedMB) MB of RAM, but iOS lets iVM use about \(short.usableMB) MB more right now. Close other apps to free memory, then tap Restore again."
     }
 
     /// How much memory the phone has, for the hardware pages.

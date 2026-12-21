@@ -36,6 +36,19 @@ enum BootImage {
         return [UInt8](data)
     }
 
+    /// The same import for an image already in memory. A flat image is
+    /// returned as the same array instead of being copied through `Data`, so
+    /// Start does not hold two full copies of a large boot image.
+    static func flatImage(from bytes: [UInt8]) throws -> [UInt8] {
+        guard !bytes.isEmpty else { throw BootImageError.empty }
+        if bytes.count >= 4, bytes[0] == 0x7F, bytes[1] == 0x45,
+           bytes[2] == 0x4C, bytes[3] == 0x46 {
+            return try flattenELF(Data(bytes))
+        }
+        guard bytes.count <= maximumBytes else { throw BootImageError.tooLarge }
+        return bytes
+    }
+
     // MARK: - ELF32
 
     private static func flattenELF(_ data: Data) throws -> [UInt8] {

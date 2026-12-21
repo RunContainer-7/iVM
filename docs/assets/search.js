@@ -1,4 +1,5 @@
 window.IVM_SEARCH = [
+  { t: "What changed in 0.6.2", s: "Changelog · 0.6.2", u: "changelog.html#v062", k: "crash fault guard jit fallback interpreter crash log signal boot.bin snapshot restore" },
   { t: "What changed in 0.6.1", s: "Changelog · 0.6.1", u: "changelog.html#v061", k: "boot crash jit ios 18.4 26 interpreter ram memory budget engine log settings" },
   { t: "What changed in 0.6.0", s: "Changelog · 0.6.0", u: "changelog.html#v060", k: "qemu x86_64 tci engine spike seabios vnc frameworks gpl" },
   { t: "What changed in 0.5.0", s: "Changelog · 0.5.0", u: "changelog.html#v050", k: "machine overview snapshots save state first start tour iso verdict" },
@@ -7,7 +8,7 @@ window.IVM_SEARCH = [
   { t: "What changed in 0.3.2", s: "Changelog · 0.3.2", u: "changelog.html#v032", k: "elf own os kernel flat binary load entry" },
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative qemu" },
   { t: "Boot an OS you built", s: "Machines · Own OS", u: "machines.html#own-os", k: "elf elf32 riscv kernel linker entry uart memory map build clang" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.6.1 unsigned download" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.6.2 unsigned download" },
   { t: "The x86 engine test (QEMU TCI)", s: "Engines · QEMU", u: "engines.html#qemu", k: "qemu x86_64 tci interpreter vnc spike seabios q35" },
   { t: "Teleoperate a PC over VNC", s: "Engines · Teleoperate", u: "engines.html#teleoperate", k: "vnc rfb remote desktop screen sharing mac windows linux keychain local network" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },
@@ -58,7 +59,7 @@ window.IVM_SEARCH = [
   { t: "\"Unable to Install\"", s: "Troubleshooting", u: "troubleshooting.html#unable", k: "integrity could not be verified trust developer mode" },
   { t: "Sideloadly cannot see the phone", s: "Troubleshooting", u: "troubleshooting.html#usb", k: "itunes microsoft store driver device" },
   { t: "Machine halts immediately", s: "Troubleshooting", u: "troubleshooting.html#halt", k: "ecall exit illegal instruction no boot image" },
-  { t: "The app closes when a machine starts", s: "Troubleshooting · Boot crash", u: "troubleshooting.html#boot-crash", k: "crash instantly closes ios 26 jit ram memory engine log ivm-engine.log" },
+  { t: "The app closes when a machine starts", s: "Troubleshooting · Boot crash", u: "troubleshooting.html#boot-crash", k: "crash instantly closes ios 26 jit fault guard signal ram memory engine log ivm-engine.log crash log" },
   { t: "App expires after seven days", s: "Troubleshooting", u: "troubleshooting.html#expiry", k: "refresh resign free account" },
 
   { t: "Can it run Linux?", s: "FAQ", u: "faq.html#linux", k: "linux kernel guest operating system" },
@@ -77,6 +78,6 @@ window.IVM_SEARCH = [
 
   { t: "Attaching an ISO or disc image", s: "Machines · Discs", u: "machines.html#discs", k: "iso img cdrom iso9660 el torito read only" },
   { t: "The disc device registers", s: "Engines · Disc device", u: "engines.html#disc", k: "0x10001000 lba sector window 2048" },
-  { t: "JIT: the ARM64 translator", s: "Engines · JIT", u: "engines.html#jit-probe", k: "mmap prot_exec entitlement interpreter arm64 blocks stikdebug get-task-allow ios 18.4 26" },
+  { t: "JIT: the ARM64 translator", s: "Engines · JIT", u: "engines.html#jit-probe", k: "mmap prot_exec entitlement interpreter arm64 blocks stikdebug get-task-allow ios 18.4 26 fault guard" },
   { t: "Machine timer and interrupts", s: "Architecture · Timer", u: "architecture.html#timer", k: "mtime mtimecmp mcause 0x80000007 mtvec" }
 ];

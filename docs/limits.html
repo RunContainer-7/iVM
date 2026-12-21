@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What it can't do · iVM docs</title>
-<meta name="description" content="The honest capability matrix for iVM 0.6.1: ISA coverage, the ARM64 translator on iOS before 18.4, the QEMU x86-64 TCI test engine, missing devices, no Linux or Windows guests, saved states in 0.5.0, no ARM64 engine.">
+<meta name="description" content="The honest capability matrix for iVM 0.6.2: ISA coverage, the ARM64 translator on iOS before 18.4 with a fault guard, the QEMU x86-64 TCI test engine, missing devices, no Linux or Windows guests, saved states in 0.5.0, no ARM64 engine.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -52,7 +52,7 @@
           <tr><td>Mode picker</td><td class="yes">yes</td><td>Emulate, Simulate and Teleoperate work; Virtualise explains why not</td></tr>
           <tr><td>Teleoperate (VNC)</td><td class="yes">yes</td><td>RFB 3.3 / 3.7 / 3.8; None and VNC authentication; Raw, CopyRect, RRE, Hextile; pointer, keys, scroll</td></tr>
           <tr><td>VNC over TLS, VeNCrypt, ARD</td><td class="no">no</td><td>Plain RFB only; the server's security type is named in the error</td></tr>
-          <tr><td>ARM64 block translator</td><td class="part">iOS before 18.4 only</td><td>RV32IMA blocks compiled to ARM64; interpreter handles CSRs, syscalls, atomics and MMIO. On iOS 18.4 and later on a device iVM refuses the translator, because the executable-page flip is blocked or faults when the block runs</td></tr>
+          <tr><td>ARM64 block translator</td><td class="part">iOS before 18.4 only</td><td>RV32IMA blocks compiled to ARM64; interpreter handles CSRs, syscalls, atomics and MMIO. On iOS 18.4 and later on a device iVM refuses the translator, because the executable-page flip is blocked or faults when the block runs. If a translated block still faults on any version, the signal guard stops the translator and the interpreter continues instead of the app closing</td></tr>
           <tr><td>JIT without get-task-allow</td><td class="no">no</td><td>iOS refuses executable pages; the interpreter runs and says so</td></tr>
           <tr><td>Clipboard bridge</td><td class="no">no</td><td>Bytes go to the UART, not the pasteboard</td></tr>
           <tr><td><code>.utm</code> / <code>.qcow2</code> import</td><td class="no">no</td><td>No disk layer to import into</td></tr>
@@ -112,7 +112,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.1 · MIT</span>
+  <span>iVM 0.6.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

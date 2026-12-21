@@ -120,6 +120,10 @@
       <li><code>Guest exited (status N)</code> — a Simulate-mode program called <code>exit</code> with that status.</li>
       <li><code>Unimplemented syscall N</code> — Simulate mode only handles <code>write</code> (64) and <code>exit</code> (93).</li>
     </ul>
+    <p>A fault inside a translated ARM64 block is not a halt and does not close the app: the signal guard stops
+    the translator, writes <code>JIT fault: signal … at pc=0x…</code> to <code>Documents/ivm-engine.log</code>,
+    and the interpreter continues from that block's starting PC. The strip then reads
+    <code>Emulate · Interpreter (no JIT)</code>.</p>
 
     <h2 id="keyboard">Keyboard behaviour</h2>
     <p>Hardware keyboards work too: the app captures key events and forwards them as bytes. With an iPad and a
@@ -132,7 +136,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.1 · MIT</span>
+  <span>iVM 0.6.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

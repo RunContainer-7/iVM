@@ -100,6 +100,15 @@ message naming Settings → Hardware when the machine does not fit (`MemoryBudge
 appends what it is doing to `Documents/ivm-engine.log` (`EngineLog`), so an instant close leaves a
 last line behind.
 
+Every translated block runs inside a C signal guard (`JITFaultGuard.c/.h`, called from
+`JITFaultGuard.swift`): if generated code faults, the guard catches SIGSEGV, SIGBUS or SIGILL,
+disables the translator and returns the signal to the worker, which lets the interpreter continue
+from that block's starting PC. Fatal signals on any thread write `[crash] signal N at 0x…` and a
+fault inside generated code writes `[jit-fault] signal N at 0x…` to the engine log before the
+normal crash path runs; each launch logs the app build and iOS version. Start refuses a `boot.bin`
+over 64 MB before reading it, and Restore reads the 208-byte snapshot header first, checks the
+memory budget, and streams RAM into the machine one chunk at a time.
+
 ## Architecture
 
 ```

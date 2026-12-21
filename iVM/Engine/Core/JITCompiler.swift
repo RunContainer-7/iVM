@@ -599,10 +599,16 @@ final class JITBlock {
         ivm_icache_invalidate(page, bytes)
     }
 
-    /// Runs the block. Returns the next guest PC; a flag word of 1 in the state
-    /// means the interpreter must execute the instruction at that PC.
-    func run(state: UnsafeMutablePointer<UInt32>, ramSize: UInt32, ram: UnsafeMutableRawPointer) -> UInt32 {
-        function(state, ramSize, ram)
+    /// Runs the block under the fault guard. Returns the next guest PC and a
+    /// zero fault, or the signal that interrupted the block; a flag word of 1
+    /// in the state means the interpreter must execute the instruction at the
+    /// returned PC.
+    func run(
+        state: UnsafeMutablePointer<UInt32>,
+        ramSize: UInt32,
+        ram: UnsafeMutableRawPointer
+    ) -> (nextPC: UInt32, fault: Int32) {
+        JITFaultGuard.call(function, state: state, ramSize: ramSize, ram: ram)
     }
 }
 
@@ -621,6 +627,13 @@ final class JITEngine {
     private(set) var failed = false
 
     var usable: Bool { !failed }
+
+    /// Stops the translator after generated code faulted. The interpreter
+    /// takes over and the session reports it in the console.
+    func disable() {
+        failed = true
+        flush()
+    }
 
     init?() {
         guard JITSupport.canCreateExecutableMemory else { return nil }

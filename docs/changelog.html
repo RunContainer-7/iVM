@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM against the iOS memory budget and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build and shows its screen over VNC; 0.5.0 adds a machine overview, saved states and a first-start control tour; 0.4.0 adds the five-page create flow and the VNC remote desktop.">
+<meta name="description" content="What changed in each iVM release: 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,29 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v062">0.6.2 — the crash-proof boot release</h2>
+    <p><strong>Released 21 December 2026.</strong> 0.6.1 turned the translator off on iOS 18.4+ and checked RAM
+    before a machine started. This release makes the boot path survive a fault even where the system still lets
+    one through, and logs the reason if anything else ends the app.</p>
+    <ul>
+      <li><strong>A fault in generated code no longer closes the app.</strong> Every translated ARM64 block now
+      runs inside a signal guard. If a block faults (SIGSEGV, SIGBUS or SIGILL), the guard catches the signal,
+      stops the translator and lets the interpreter continue from that block's starting PC. The console strip
+      switches to <code>Emulate · Interpreter (no JIT)</code> and the engine explanation says why. This covers a
+      device where the executable-memory probe passes and the first block still faults. On iOS 18.4+ the
+      translator is still refused before it starts.</li>
+      <li><strong>Crash lines in <code>Documents/ivm-engine.log</code>.</strong> The app installs signal and
+      uncaught-exception handlers at launch. A fatal signal writes <code>[crash] signal 11 at 0x…</code>, a
+      fault inside generated code writes <code>[jit-fault] signal …</code>, and every launch records the app
+      build and iOS version. The log now answers “why did it close?” on the next launch.</li>
+      <li><strong>Large files cannot kill Start or Restore.</strong> A <code>boot.bin</code> larger than the
+      64 MB engine limit is refused with a message before it is read. Restoring a saved state reads only the
+      208-byte header first, checks the memory budget, then streams RAM into the machine one chunk at a time
+      instead of holding a second copy.</li>
+      <li><strong>Version 0.6.2, build 24.</strong> The QEMU x86-64 TCI test build is unchanged; its first
+      device run is still to be confirmed.</li>
+    </ul>
 
     <h2 id="v061">0.6.1 — the boot-safety release</h2>
     <p><strong>Released 21 December 2026.</strong> A machine that booted on a current iPhone could close the app
@@ -414,7 +437,7 @@ invalidates the block cache, and a failed mapping stops the engine asking again 
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.1 · MIT</span>
+  <span>iVM 0.6.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

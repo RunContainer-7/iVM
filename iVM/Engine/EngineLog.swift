@@ -27,7 +27,13 @@ enum EngineLog {
         let manager = FileManager.default
         if let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
            let size = values.fileSize, size > maximumBytes {
-            try? manager.removeItem(at: url)
+            // Truncate in place: the signal guard keeps its own descriptor on
+            // this file, and replacing the file would send crash lines to an
+            // unlinked copy nobody can open.
+            if let handle = try? FileHandle(forWritingTo: url) {
+                try? handle.truncateFile(atOffset: 0)
+                try? handle.close()
+            }
         }
         if !manager.fileExists(atPath: url.path) {
             manager.createFile(atPath: url.path, contents: nil)

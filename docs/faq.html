@@ -81,7 +81,8 @@
     <code>Emulate · Interpreter (no JIT)</code>; sign with get-task-allow (a development certificate does) and
     enable JIT with StikDebug, tap <strong>Check again</strong>, and the strip reads
     <code>Emulate · JIT · ARM64 blocks</code>. On iOS 18.4 and later iVM keeps the interpreter on: those systems
-    block the executable-page flip, and iOS 26 can accept it and still fault on the first block. See
+    block the executable-page flip, and iOS 26 can accept it and still fault on the first block. On any version,
+    0.6.2 catches a fault in a translated block and the interpreter continues instead of the app closing. See
     <a href="engines.html#jit-probe">the translator</a>. The QEMU x86-64 test engine does not use this translator:
     it runs QEMU's own TCI interpreter and needs no JIT.</p>
 
@@ -148,7 +149,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.1 · MIT</span>
+  <span>iVM 0.6.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -65,11 +65,15 @@ final class RV32Machine {
     /// The block translator, when the kernel allows executable pages.
     private var jitEngine: JITEngine?
     /// x0–x31 followed by the exit flag word, as the generated code expects.
-    private var jitState = [UInt32](repeating: 0, count: JITEngine.stateWords)
+    /// Raw storage on purpose: a guarded call must not hold a Swift
+    /// exclusivity scope that a caught fault would jump over without closing.
+    private let jitState: UnsafeMutablePointer<UInt32>
     /// Address set by lr.w and consumed by sc.w (single hart, so no tags).
     private var reservationAddress: UInt32?
 
     init(image: [UInt8], memoryBytes: Int, disc: DiscImage? = nil, enableJIT: Bool = true) {
+        jitState = .allocate(capacity: JITEngine.stateWords)
+        jitState.initialize(repeating: 0, count: JITEngine.stateWords)
         // The wizard offers 32–512 MB. A record edited by hand (or decoded
         // from an older library file) must not be able to ask for an
         // allocation the phone cannot survive.
@@ -90,6 +94,11 @@ final class RV32Machine {
         if enableJIT {
             jitEngine = JITEngine()
         }
+    }
+
+    deinit {
+        jitState.deinitialize(count: JITEngine.stateWords)
+        jitState.deallocate()
     }
 
     /// True while guest blocks are translated to ARM64 on this process. A
@@ -149,19 +158,84 @@ final class RV32Machine {
         return writer.data
     }
 
-    /// Builds a machine from a saved state. The header is checked before one
-    /// byte of RAM is allocated, so a corrupted or over-large file is refused
-    /// instead of killing the process.
+    /// Builds a machine from a saved state in memory.
     static func machine(restoring data: Data, disc: DiscImage?, enableJIT: Bool) throws -> RV32Machine {
         let bytes = try MachineSnapshot.ramBytes(in: data)
-        let reader = SnapshotReader(data)
+        let machine = try RV32Machine(restoringHeader: data, ramBytes: bytes, disc: disc, enableJIT: enableJIT)
+        let start = data.startIndex + MachineSnapshot.headerBytes
+        machine.ram.replaceSubrange(0..<bytes, with: data[start ..< start + bytes])
+        machine.reloadDiscSector()
+        return machine
+    }
 
+    /// Builds a machine from a saved state on disk, one chunk at a time. The
+    /// RAM bytes go straight into the machine's array, so a restore never
+    /// holds a second copy of a large saved state in memory.
+    static func machine(restoringFrom url: URL, disc: DiscImage?, enableJIT: Bool) throws -> RV32Machine {
+        let handle: FileHandle
+        do {
+            handle = try FileHandle(forReadingFrom: url)
+        } catch {
+            throw SnapshotError.corrupt("the saved state could not be opened: \(error.localizedDescription)")
+        }
+        defer { try? handle.close() }
+
+        var header = Data()
+        do {
+            while header.count < MachineSnapshot.headerBytes {
+                let want = MachineSnapshot.headerBytes - header.count
+                guard let part = try handle.read(upToCount: want), !part.isEmpty else { break }
+                header.append(part)
+            }
+        } catch {
+            throw SnapshotError.corrupt("the saved state could not be read: \(error.localizedDescription)")
+        }
+        guard header.count == MachineSnapshot.headerBytes else {
+            throw SnapshotError.corrupt("the saved state is truncated")
+        }
+        let bytes = try MachineSnapshot.headerRAMBytes(header)
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+            try MachineSnapshot.validateFileSize(bytes: bytes, fileSize: size)
+        }
+        let machine = try RV32Machine(restoringHeader: header, ramBytes: bytes, disc: disc, enableJIT: enableJIT)
+
+        var filled = 0
+        let chunkSize = 1 << 20
+        while filled < bytes {
+            let want = min(chunkSize, bytes - filled)
+            let chunk: Data
+            do {
+                chunk = try handle.read(upToCount: want) ?? Data()
+            } catch {
+                throw SnapshotError.corrupt("the saved state could not be read: \(error.localizedDescription)")
+            }
+            guard !chunk.isEmpty else {
+                throw SnapshotError.corrupt("the saved state is truncated")
+            }
+            chunk.withUnsafeBytes { raw in
+                machine.ram.withUnsafeMutableBytes { destination in
+                    let count = min(raw.count, bytes - filled)
+                    destination.baseAddress!.advanced(by: filled)
+                        .copyMemory(from: raw.baseAddress!, byteCount: count)
+                }
+            }
+            filled += chunk.count
+        }
+        machine.reloadDiscSector()
+        return machine
+    }
+
+    /// The register and CSR half of a restore, shared by the in-memory and
+    /// on-disk loaders. The caller has already taken `ramBytes` from a valid
+    /// header and checked the memory budget.
+    private convenience init(restoringHeader header: Data, ramBytes: Int, disc: DiscImage?, enableJIT: Bool) throws {
+        let reader = SnapshotReader(data: header)
         guard let pc = reader.u32(12) else {
             throw SnapshotError.corrupt("the saved state has no program counter")
         }
-        let machine = RV32Machine(
+        self.init(
             image: [],
-            memoryBytes: bytes,
+            memoryBytes: ramBytes,
             disc: disc,
             enableJIT: enableJIT
         )
@@ -169,27 +243,22 @@ final class RV32Machine {
             guard let value = reader.u32(16 + index * 4) else {
                 throw SnapshotError.corrupt("the saved state is missing registers")
             }
-            machine.registers[index] = value
+            registers[index] = value
         }
-        machine.registers[0] = 0
-        machine.pc = pc
-        machine.mstatus = reader.u32(144) ?? 0
-        machine.mie = reader.u32(148) ?? 0
-        machine.mtvec = reader.u32(152) ?? 0
-        machine.mepc = reader.u32(156) ?? 0
-        machine.mcause = reader.u32(160) ?? 0
-        machine.mtval = reader.u32(164) ?? 0
-        machine.mscratch = reader.u32(168) ?? 0
-        machine.mtime = reader.u64(172) ?? 0
-        machine.mtimeCompare = reader.u64(180) ?? UInt64.max
-        machine.cycles = reader.u64(188) ?? 0
-        machine.discLBA = reader.u32(196) ?? 0
-        machine.timerPending = (reader.u8(200) ?? 0) != 0
-
-        let start = data.startIndex + MachineSnapshot.headerBytes
-        machine.ram.replaceSubrange(0..<bytes, with: data[start ..< start + bytes])
-        machine.reloadDiscSector()
-        return machine
+        registers[0] = 0
+        self.pc = pc
+        mstatus = reader.u32(144) ?? 0
+        mie = reader.u32(148) ?? 0
+        mtvec = reader.u32(152) ?? 0
+        mepc = reader.u32(156) ?? 0
+        mcause = reader.u32(160) ?? 0
+        mtval = reader.u32(164) ?? 0
+        mscratch = reader.u32(168) ?? 0
+        mtime = reader.u64(172) ?? 0
+        mtimeCompare = reader.u64(180) ?? UInt64.max
+        cycles = reader.u64(188) ?? 0
+        discLBA = reader.u32(196) ?? 0
+        timerPending = (reader.u8(200) ?? 0) != 0
     }
 
     // MARK: - Console plumbing
@@ -792,22 +861,36 @@ final class RV32Machine {
             if reservationAddress == nil,
                let engine = jitEngine,
                let block = engine.block(at: pc, reader: { self.instructionWord($0) }) {
-                var next: UInt32 = pc
-                var help = false
-                jitState.withUnsafeMutableBufferPointer { state in
-                    for index in 0..<32 { state[index] = registers[index] }
-                    state[32] = 0
-                    ram.withUnsafeMutableBytes { bytes in
-                        next = block.run(
-                            state: state.baseAddress!,
-                            ramSize: UInt32(bytes.count),
-                            ram: bytes.baseAddress!
-                        )
-                    }
+                let state = jitState
+                for index in 0..<32 { state[index] = registers[index] }
+                state[32] = 0
+                // Take the RAM pointer in its own scope so no Swift exclusivity
+                // access is open while generated code runs: a caught fault
+                // returns without unwinding Swift frames, and an access left
+                // open would trap the interpreter's next RAM access.
+                let ramPointer = ram.withUnsafeMutableBytes { $0.baseAddress! }
+                let result = block.run(
+                    state: state,
+                    ramSize: UInt32(ram.count),
+                    ram: ramPointer
+                )
+                if result.fault != 0 {
+                    // Generated code faulted. The signal guard caught it, so
+                    // the app is still alive. Stop translating and let the
+                    // interpreter run from this block's starting PC: Swift's
+                    // registers and pc never advanced, and guest RAM stores
+                    // the abandoned block made are replayed by the interpreter.
+                    engine.disable()
+                    EngineLog.write(String(
+                        format: "JIT fault: signal %d at pc=0x%08X; interpreter continues",
+                        result.fault, pc
+                    ))
+                    continue
                 }
-                for index in 1..<32 { registers[index] = jitState[index] }
+                let next = result.nextPC
+                let help = state[32] == 1
+                for index in 1..<32 { registers[index] = state[index] }
                 registers[0] = 0
-                help = jitState[32] == 1
                 jitHasRun = true
                 pc = next
                 cycles &+= UInt64(block.instructionCount)

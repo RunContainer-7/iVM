@@ -31,13 +31,14 @@ enum MachineSnapshot {
         return Array(data.prefix(4)) == magic
     }
 
-    /// The RAM size stored in the header, after checking the file can actually
-    /// contain that much.
-    static func ramBytes(in data: Data) throws -> Int {
-        guard hasMagic(data) else {
+    /// The RAM size from the header alone, before the RAM is read. A restore
+    /// uses this to check the process memory budget without holding the whole
+    /// saved state in memory first.
+    static func headerRAMBytes(_ header: Data) throws -> Int {
+        guard hasMagic(header) else {
             throw SnapshotError.corrupt("this file is not an iVM saved state")
         }
-        let reader = SnapshotReader(data)
+        let reader = SnapshotReader(header)
         guard let version = reader.u16(4) else {
             throw SnapshotError.corrupt("the saved state has no version")
         }
@@ -53,13 +54,25 @@ enum MachineSnapshot {
         guard bytes % 4096 == 0 else {
             throw SnapshotError.corrupt("the saved state's memory size is not a whole number of pages")
         }
-        guard data.count == headerBytes + bytes else {
+        return bytes
+    }
+
+    /// A saved state is exactly its header plus the RAM it names.
+    static func validateFileSize(bytes: Int, fileSize: Int) throws {
+        guard fileSize == headerBytes + bytes else {
             throw SnapshotError.corrupt(
-                data.count < headerBytes + bytes
+                fileSize < headerBytes + bytes
                     ? "the saved state is truncated"
                     : "the saved state has trailing bytes"
             )
         }
+    }
+
+    /// The RAM size stored in the header, after checking the file can actually
+    /// contain that much.
+    static func ramBytes(in data: Data) throws -> Int {
+        let bytes = try headerRAMBytes(data)
+        try validateFileSize(bytes: bytes, fileSize: data.count)
         return bytes
     }
 

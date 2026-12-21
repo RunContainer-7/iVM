@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.6.1: an RV32IMA interpreter, an ARM64 block translator on iOS before 18.4, a QEMU x86-64 TCI test engine, four modes with honest status, and a read-only disc device whose boot images are checked by architecture.">
+<meta name="description" content="What executes the guest in iVM 0.6.2: an RV32IMA interpreter, an ARM64 block translator on iOS before 18.4 with a fault guard that falls back to the interpreter, a QEMU x86-64 TCI test engine, four modes with honest status, and a read-only disc device whose boot images are checked by architecture.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -109,10 +109,12 @@
     enables JIT for the process.</p>
     <p><b>iOS 18.4 and later:</b> those systems stopped allowing the writable-to-executable page flip for
     third-party apps, even with <code>get-task-allow</code>. On iOS 26 the flip can even report success and then
-    fault when the first block runs, which closed the app the moment a machine booted. iVM 0.6.1 therefore keeps
-    the interpreter on for iOS 18.4 and newer on a device. A JIT page there needs a per-page handshake with an
-    attached debugger (the StikJIT protocol), which iVM does not implement yet. The simulator runs on the macOS
-    kernel and is not affected, so the test suite still runs the translator.</p>
+    fault when the first block runs, which closed the app the moment a machine booted. iVM 0.6.2 therefore keeps
+    the interpreter on for iOS 18.4 and newer on a device, and wraps every translated block in a signal guard: if
+    a block still faults on any iOS version, the guard catches the signal, stops the translator and lets the
+    interpreter continue from that block's starting PC instead of closing the app. A JIT page on 18.4+ needs a
+    per-page handshake with an attached debugger (the StikJIT protocol), which iVM does not implement yet. The
+    simulator runs on the macOS kernel and is not affected, so the test suite still runs the translator.</p>
     <p>On iOS before 18.4, return to iVM and tap the engine strip → <strong>Check again</strong>. A running machine
     keeps the engine it started with; restart it and the strip reads <code>Emulate · JIT · ARM64 blocks</code>.
     Without a JIT enabler — or on iOS 18.4 and later — nothing breaks: the strip says <code>(no JIT)</code>, the
@@ -263,7 +265,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.1 · MIT</span>
+  <span>iVM 0.6.2 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

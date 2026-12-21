@@ -99,6 +99,9 @@ final class MachineSession: ObservableObject {
     private let bootImage: () -> [UInt8]?
     private let disc: () -> DiscImage?
     private let remoteProvider: (() -> RemoteTarget?)?
+    /// A reason boot.bin cannot be loaded (for example it is larger than the
+    /// engine's 64 MB limit), checked before anything is read into memory.
+    private let bootImageProblem: () -> String?
     /// Where saved states live. Nil only for a machine constructed without a
     /// folder (a test harness); a request without it refuses rather than
     /// writing somewhere odd.
@@ -135,13 +138,15 @@ final class MachineSession: ObservableObject {
                      bootImage: @escaping () -> [UInt8]?,
                      disc: @escaping () -> DiscImage? = { nil },
                      stateDirectory: URL? = nil,
-                     quietLimit: TimeInterval = 30) {
+                     quietLimit: TimeInterval = 30,
+                     bootImageProblem: @escaping () -> String? = { nil }) {
         self.init(
             specProvider: { spec },
             bootImage: bootImage,
             disc: disc,
             stateDirectory: stateDirectory,
-            quietLimit: quietLimit
+            quietLimit: quietLimit,
+            bootImageProblem: bootImageProblem
         )
     }
 
@@ -150,13 +155,15 @@ final class MachineSession: ObservableObject {
          disc: @escaping () -> DiscImage? = { nil },
          remoteProvider: (() -> RemoteTarget?)? = nil,
          stateDirectory: URL? = nil,
-         quietLimit: TimeInterval = 30) {
+         quietLimit: TimeInterval = 30,
+         bootImageProblem: @escaping () -> String? = { nil }) {
         self.specProvider = specProvider
         self.bootImage = bootImage
         self.disc = disc
         self.remoteProvider = remoteProvider
         self.stateDirectory = stateDirectory
         self.quietLimit = quietLimit
+        self.bootImageProblem = bootImageProblem
         let initial = specProvider()
         self.speedValue = initial.speed
 
@@ -270,6 +277,10 @@ final class MachineSession: ObservableObject {
         // its header says it is x86 or UEFI code, and executing that as RISC-V
         // is how a machine used to crash. `refusesToBoot` stops it here, with
         // the reason printed, before any RAM is allocated.
+        if let problem = bootImageProblem() {
+            halt(problem)
+            return
+        }
         var image = bootImage() ?? []
         var sourceBytes = image.count
         var discBoot: DiscBootEntry?
@@ -306,7 +317,7 @@ final class MachineSession: ObservableObject {
         // is in Files), and RAM can be lowered after import, so validate here
         // too and never run a truncated kernel as if it were complete.
         do {
-            image = try BootImage.flatImage(from: Data(image))
+            image = try BootImage.flatImage(from: image)
         } catch {
             halt(error.localizedDescription)
             return
@@ -384,33 +395,58 @@ final class MachineSession: ObservableObject {
             return
         }
         let url = SnapshotStore.url(for: snapshot, in: directory)
-        let data: Data
+
+        // Read only the header first: a large saved state must be checked
+        // against the process budget before its RAM is pulled into memory.
+        let header: Data
         do {
-            data = try Data(contentsOf: url)
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            var collected = Data()
+            while collected.count < MachineSnapshot.headerBytes {
+                let want = MachineSnapshot.headerBytes - collected.count
+                guard let part = try handle.read(upToCount: want), !part.isEmpty else { break }
+                collected.append(part)
+            }
+            guard collected.count == MachineSnapshot.headerBytes else {
+                throw SnapshotError.corrupt("the saved state is truncated")
+            }
+            header = collected
+        } catch let error as SnapshotError {
+            halt(error.localizedDescription)
+            return
         } catch {
             halt("The saved state could not be read: \(error.localizedDescription)")
             return
         }
 
-        let machine: RV32Machine
+        let expectedBytes: Int
         do {
-            let bytes = try MachineSnapshot.ramBytes(in: data)
-            guard bytes == spec.memoryBytes else {
+            expectedBytes = try MachineSnapshot.headerRAMBytes(header)
+            guard expectedBytes == spec.memoryBytes else {
                 throw SnapshotError.memoryChanged(
                     haveMB: spec.memoryMB,
-                    needMB: bytes / (1024 * 1024)
+                    needMB: expectedBytes / (1024 * 1024)
                 )
             }
-            if let refusal = MemoryBudget.refusalMessage(
-                requestedBytes: bytes,
-                availableBytes: MemoryBudget.availableBytes
-            ) {
-                console.clear()
-                console.append(Array("[memory] \(refusal)\n".utf8))
-                halt(refusal)
-                return
-            }
-            machine = try RV32Machine.machine(restoring: data, disc: disc, enableJIT: spec.wantsJIT)
+        } catch {
+            halt(error.localizedDescription)
+            return
+        }
+
+        if let refusal = MemoryBudget.restoreRefusalMessage(
+            requestedBytes: expectedBytes,
+            availableBytes: MemoryBudget.availableBytes
+        ) {
+            console.clear()
+            console.append(Array("[memory] \(refusal)\n".utf8))
+            halt(refusal)
+            return
+        }
+
+        let machine: RV32Machine
+        do {
+            machine = try RV32Machine.machine(restoringFrom: url, disc: disc, enableJIT: spec.wantsJIT)
         } catch {
             halt(error.localizedDescription)
             return
@@ -761,16 +797,16 @@ final class MachineSession: ObservableObject {
                 }
             }
 
-            // The probe can pass and a later page mapping still fail (memory
-            // pressure, a hardened runtime). Stop claiming JIT the moment the
-            // interpreter is the engine that is really running.
+            // The probe can pass and a later page mapping or execution still
+            // fail (memory pressure, a hardened system). Stop claiming JIT
+            // the moment the interpreter is the engine that is really running.
             if startedWithJIT, !reportedJITFailure, !machine.jitActive {
                 reportedJITFailure = true
-                EngineLog.write("translated block failed to map; interpreter continues")
+                EngineLog.write("translator stopped; interpreter continues")
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self, self.state.isRunning else { return }
                     self.engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
-                    self.engineNote = "A translated block could not be mapped, so the interpreter took over. Restart to try the translator again."
+                    self.engineNote = "The translator stopped, so the interpreter took over. Restart to try the translator again."
                 }
             }
 
