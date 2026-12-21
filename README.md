@@ -1,7 +1,12 @@
-# iVM
+<p align="center">
+  <img src="iVM/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" width="160" height="160" alt="iVM app icon">
+</p>
 
-**iOS Virtual Machine** — a virtual machine app for iPhone and iPad, in Swift, that
-installs from an unsigned IPA.
+<h1 align="center">iVM</h1>
+
+<p align="center">
+  <strong>iOS Virtual Machine</strong> — a virtual machine app for iPhone and iPad, in Swift, that installs from an unsigned IPA.
+</p>
 
 iVM is deliberately small: a library of machines, a boot flow, and a real terminal —
 written with care instead of feature piles. The part that makes it usable on a
