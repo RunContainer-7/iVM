@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build and shows its screen over VNC; 0.5.0 adds a machine overview, saved states and a first-start control tour; 0.4.0 adds the five-page create flow and the VNC remote desktop.">
+<meta name="description" content="What changed in each iVM release: 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM against the iOS memory budget and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build and shows its screen over VNC; 0.5.0 adds a machine overview, saved states and a first-start control tour; 0.4.0 adds the five-page create flow and the VNC remote desktop.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,30 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v061">0.6.1 — the boot-safety release</h2>
+    <p><strong>Released 21 December 2026.</strong> A machine that booted on a current iPhone could close the app
+    the moment its first block ran: the ARM64 translator trusted an executable-memory probe that new iOS versions
+    can answer falsely. This release keeps the interpreter on where that happens and adds two guards around the
+    start path.</p>
+    <ul>
+      <li><strong>The interpreter on iOS 18.4 and later.</strong> iOS 18.4 stopped allowing the
+      writable-to-executable page flip the translator uses, and iOS 26 can let the flip report success while the
+      first translated block still faults. iVM now refuses the translator on those devices before a machine
+      starts; the console shows <code>Emulate · Interpreter (no JIT)</code> and the engine explanation names the
+      system. Older iOS versions with StikDebug or SideStore's JIT action keep the translator. The simulator is
+      unaffected, so unit tests still run the generated code.</li>
+      <li><strong>RAM is checked before it is allocated.</strong> iOS terminates an app that passes its memory
+      limit instead of failing the allocation. Start now asks <code>os_proc_available_memory()</code> first and,
+      if the machine's RAM plus headroom does not fit, stops with a message naming the setting to lower:
+      <em>Settings → Hardware</em>, 32–512 MB in 32 MB steps. The hardware pages also show how much memory the
+      phone has.</li>
+      <li><strong><code>Documents/ivm-engine.log</code>.</strong> The local engine writes one line per start,
+      engine choice, first slice, first translated block and halt. If the app is ever closed by the system, the
+      last line says what it was doing. The QEMU test keeps its own <code>qemu-spike.log</code>.</li>
+      <li><strong>Version 0.6.1, build 23.</strong> The QEMU x86-64 TCI test build from 0.6.0 is unchanged; its
+      first device run is still to be confirmed.</li>
+    </ul>
 
     <h2 id="v060">0.6.0 — the x86 engine test build</h2>
     <p><strong>Released 20 December 2026.</strong> iVM now embeds UTM SE's QEMU x86-64 engine as a test build: the
@@ -389,7 +413,7 @@ invalidates the block cache, and a failed mapping stops the engine asking again 
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

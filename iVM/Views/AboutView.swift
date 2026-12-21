@@ -28,7 +28,7 @@ struct AboutView: View {
                     )
                     section(
                         title: "JIT and StikDebug",
-                        body: "iVM translates RISC-V basic blocks to ARM64 and runs them from executable memory. iOS refuses that memory to an ordinary app, so without help the interpreter runs instead. Sideload with a build that grants get-task-allow (SideStore, AltStore) and enable JIT with StikDebug: tap Check again and a running machine upgrades to “Emulate · JIT · ARM64 blocks” between slices. No App Store entitlement is involved."
+                        body: "iVM translates RISC-V basic blocks to ARM64 and runs them from executable memory. iOS 18.4 and later stopped allowing that page flip for third-party apps, and iOS 26 can let the flip report success and still fault when the first block runs. On those systems iVM keeps the interpreter on and says so in the console, so a machine cannot crash on generated code. On older iOS with StikDebug or SideStore's JIT action, tap Check again and a running machine upgrades to “Emulate · JIT · ARM64 blocks” between slices. No App Store entitlement is involved."
                     )
                     section(
                         title: "Modes",

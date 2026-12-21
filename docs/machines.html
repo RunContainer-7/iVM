@@ -238,7 +238,8 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 
     <h2 id="speed">RAM and speed</h2>
     <p>Every machine has a settings sheet — from its context menu in the library, or the console's ⋯ menu. RAM
-    is 32–512 MB and allocated at start, so a change needs a restart. Speed is live: <strong>Eco</strong> runs
+    is 32–512 MB in 32 MB steps and allocated at start, so a change needs a restart; set it on page 4 of the create
+    flow or in Settings → Hardware. Speed is live: <strong>Eco</strong> runs
     smaller slices with more idle time, <strong>Balanced</strong> is the default, and <strong>Fast</strong> runs
     the largest slice with no idle sleep. It is a honesty knob as much as a performance one: Fast will heat the
     phone, and says so.</p>
@@ -264,9 +265,11 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
     El Torito image is what the machine starts — see <a href="engines.html#iso">ISO boot</a>.</p>
 
     <h2 id="memory">Memory</h2>
-    <p>32 MB to 512 MB, in 32 MB steps. The allocation happens in the engine's initialiser, so a machine that
-    cannot get its RAM fails at start with a message instead of thrashing the phone later. There is one vCPU;
-    there is no setting for more, because there is no second core to schedule.</p>
+    <p>32 MB to 512 MB, in 32 MB steps. Before Start allocates the RAM it asks iOS how much this app may still
+    allocate (<code>os_proc_available_memory</code>) and keeps 32 MB of headroom. If the machine does not fit, it
+    stops with a message naming Settings → Hardware instead of being closed by the system. The hardware pages show
+    how much memory the phone has. There is one vCPU; there is no setting for more, because there is no second
+    core to schedule.</p>
     <p>Practical guidance: the demo firmware uses a few kilobytes, so 32 MB is generous. Raise it only for a
     custom image that needs the space — on a phone, RAM you do not allocate is RAM the rest of the system keeps.</p>
 
@@ -304,7 +307,7 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -88,10 +88,17 @@ proves the whole path: fetch → decode → execute → RAM → UART → screen 
 
 ### JIT
 
-`JITSupport` calls `mmap` with `PROT_EXEC` at launch and reports the kernel's answer. On a
-normal sideload it is refused, so the console reads `Emulate · Interpreter (no JIT)` — the
-same fallback UTM SE exists to provide, stated instead of hidden. Native code generation is
-the next step behind that probe.
+`JITSupport` asks the kernel for executable pages at launch and runs an ARM64 block translator
+only when the answer can be trusted. On iOS 18.4 and later on a device the translator is refused:
+those systems block the writable-to-executable page flip, and iOS 26 can accept it and still fault
+on the first block. The console then reads `Emulate · Interpreter (no JIT)`, the same engine UTM SE
+ships. On iOS before 18.4, a `get-task-allow` signature plus StikDebug enables it, and the strip
+says `Emulate · JIT · ARM64 blocks` once a block has really run.
+
+A start also checks `os_proc_available_memory()` before allocating guest RAM, and stops with a
+message naming Settings → Hardware when the machine does not fit (`MemoryBudget`). The local engine
+appends what it is doing to `Documents/ivm-engine.log` (`EngineLog`), so an instant close leaves a
+last line behind.
 
 ## Architecture
 

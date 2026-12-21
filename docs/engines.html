@@ -88,8 +88,9 @@
       <table>
         <thead><tr><th>Situation</th><th>The console says</th><th>What runs</th></tr></thead>
         <tbody>
-          <tr><td>Executable pages granted</td><td><code>Emulate · JIT · ARM64 blocks</code>, after the first block has run</td><td>Translated blocks; interpreter for CSRs, syscalls, atomics and MMIO</td></tr>
+          <tr><td>Executable pages granted (iOS before 18.4)</td><td><code>Emulate · JIT · ARM64 blocks</code>, after the first block has run</td><td>Translated blocks; interpreter for CSRs, syscalls, atomics and MMIO</td></tr>
           <tr><td>Refused by the kernel</td><td><code>Emulate · Interpreter (no JIT)</code></td><td>The interpreter, exactly like UTM SE</td></tr>
+          <tr><td>iOS 18.4 or later on a device</td><td><code>Emulate · Interpreter (no JIT)</code></td><td>The interpreter; iVM refuses the translator before a machine starts, because those systems block the page flip or fault when the block runs</td></tr>
         </tbody>
       </table>
     </div>
@@ -106,14 +107,21 @@
     certificate includes that entitlement, and sideloading tools that honour the app's entitlements file can sign
     with it. With the app signed that way, StikDebug — or SideStore's JIT action — attaches as a debugger and
     enables JIT for the process.</p>
-    <p>Then return to iVM and tap the engine strip → <strong>Check again</strong>. A running machine keeps the
-    engine it started with; restart it and the strip reads <code>Emulate · JIT · ARM64 blocks</code>. Without a JIT
-    enabler, nothing breaks: the strip says <code>(no JIT)</code>, the interpreter runs, and the app is exactly as
-    installable with a free Apple ID as before.</p>
+    <p><b>iOS 18.4 and later:</b> those systems stopped allowing the writable-to-executable page flip for
+    third-party apps, even with <code>get-task-allow</code>. On iOS 26 the flip can even report success and then
+    fault when the first block runs, which closed the app the moment a machine booted. iVM 0.6.1 therefore keeps
+    the interpreter on for iOS 18.4 and newer on a device. A JIT page there needs a per-page handshake with an
+    attached debugger (the StikJIT protocol), which iVM does not implement yet. The simulator runs on the macOS
+    kernel and is not affected, so the test suite still runs the translator.</p>
+    <p>On iOS before 18.4, return to iVM and tap the engine strip → <strong>Check again</strong>. A running machine
+    keeps the engine it started with; restart it and the strip reads <code>Emulate · JIT · ARM64 blocks</code>.
+    Without a JIT enabler — or on iOS 18.4 and later — nothing breaks: the strip says <code>(no JIT)</code>, the
+    interpreter runs, and the app is exactly as installable with a free Apple ID as before.</p>
     <div class="note"><b>Which installs have it</b>
-      <p>A normal Sideloadly/AltStore install with a development certificate usually does. TrollStore does not add
-      get-task-allow by itself, and neither the App Store nor a distribution profile will. The strip always tells
-      you which engine you actually got.</p>
+      <p>On iOS before 18.4, a normal Sideloadly/AltStore install with a development certificate usually does.
+      TrollStore does not add get-task-allow by itself, and neither the App Store nor a distribution profile will.
+      On iOS 18.4 and later, none of them enable the translator yet. The strip always tells you which engine you
+      actually got.</p>
     </div>
 
     <h3>The entitlement-free route, still on the table</h3>
@@ -255,7 +263,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

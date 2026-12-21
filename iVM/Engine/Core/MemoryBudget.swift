@@ -1,0 +1,40 @@
+import Foundation
+
+/// Whether a machine's RAM fits in what iOS will let this app allocate.
+///
+/// Guest RAM is one Swift array. Asking for more memory than the process may
+/// hold does not throw an error: iOS terminates the app. Checking the
+/// remaining process budget before the allocation turns that kill into a
+/// message that names the setting to lower.
+enum MemoryBudget {
+    /// Bytes the app may still allocate before iOS terminates it, or nil when
+    /// there is no limit to read (the simulator reports none, and a process
+    /// already over its limit reports 0).
+    static var availableBytes: Int? {
+        let available = ivm_proc_available_memory()
+        return available > 0 ? available : nil
+    }
+
+    /// Room kept for the worker, the console, code pages and image copies
+    /// made while starting. The RAM figure alone is not the whole footprint.
+    static let headroomBytes = 32 * 1024 * 1024
+
+    /// A reason not to start the machine, or nil when its RAM fits.
+    static func refusalMessage(requestedBytes: Int, availableBytes: Int?) -> String? {
+        guard let availableBytes = availableBytes else { return nil }
+        guard requestedBytes + headroomBytes > availableBytes else { return nil }
+        let requestedMB = (requestedBytes + 1024 * 1024 - 1) / (1024 * 1024)
+        let usableMB = max(0, availableBytes - headroomBytes) / (1024 * 1024)
+        return "This machine asks for \(requestedMB) MB of RAM, but iOS lets iVM use about \(usableMB) MB more right now. Open Settings → Hardware, lower RAM, and start again. RAM can be set from 32 to 512 MB in 32 MB steps."
+    }
+
+    /// How much memory the phone has, for the hardware pages.
+    static var deviceMemoryText: String {
+        let gigabytes = Double(ProcessInfo.processInfo.physicalMemory) / (1024 * 1024 * 1024)
+        let rounded = (gigabytes * 10).rounded() / 10
+        if rounded == rounded.rounded() {
+            return String(format: "%.0f GB", rounded)
+        }
+        return String(format: "%.1f GB", rounded)
+    }
+}

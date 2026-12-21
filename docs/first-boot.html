@@ -51,8 +51,9 @@
     0.6.0 QEMU x86-64 test build is not part of this flow yet (see <a href="engines.html#qemu">the x86 engine
     test</a>). For a custom program, choose the bundled firmware or import a <code>.bin</code>/<code>.elf</code>.</p>
     <p>Page 4 is hardware: 32–512 MB of RAM in 32 MB steps, Eco/Balanced/Fast, and whether the machine may use the
-    ARM64 translator when the kernel allows it. Page 5 is the name, the summary, and anything that has to be said
-    out loud.</p>
+    ARM64 translator when the kernel allows it (on iOS 18.4 and later the interpreter stays on). Start checks that
+    iOS can spare the chosen RAM and says so if it cannot. Page 5 is the name, the summary, and anything that has
+    to be said out loud.</p>
     <p>Tap <strong>Create</strong>. The card lands at the top of the library with its own colour, taken from
     a hash of the machine's ID, so it stays the same forever.</p>
 
@@ -126,7 +127,7 @@ HELLO
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

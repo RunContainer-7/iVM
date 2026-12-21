@@ -144,6 +144,11 @@ struct MachineSettingsView: View {
                         .foregroundStyle(.orange)
                 }
 
+                Text("32–512 MB in 32 MB steps. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate and says so instead of closing.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 Divider()
 
                 Text("Speed")

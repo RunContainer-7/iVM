@@ -23,6 +23,9 @@ enum JITSupport {
     enum Diagnosis: Equatable {
         case available
         case refused(String)
+        /// The system itself blocks the translator this app uses, so no
+        /// entitlement or JIT enabler can make it work.
+        case blockedBySystem(String)
 
         var isAvailable: Bool { self == .available }
 
@@ -32,6 +35,8 @@ enum JITSupport {
                 return "The kernel allows executable pages. iVM compiles RISC-V blocks to ARM64 and runs them."
             case .refused(let reason):
                 return "Executable memory is refused (\(reason)). iVM runs the interpreter instead, exactly like UTM SE. With StikDebug or a SideStore build that grants get-task-allow, tap Check again."
+            case .blockedBySystem(let reason):
+                return "\(reason) iVM runs the interpreter instead, exactly like UTM SE. No entitlement or JIT enabler changes this."
             }
         }
     }
@@ -50,6 +55,37 @@ enum JITSupport {
         let result = probe()
         cached = result
         return result
+    }
+
+    private static let isSimulator: Bool = {
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return false
+        #endif
+    }()
+
+    /// Why the translator is unsafe on this system, or nil when the probe can
+    /// be trusted.
+    ///
+    /// The translator writes ARM64 into an anonymous page and flips it to
+    /// executable with `mprotect`. iOS 18.4 stopped allowing that flip for
+    /// third-party apps, even with `get-task-allow`. On iOS 26 the flip can
+    /// even report success and the first block still faults, which ends the
+    /// app the moment a machine boots. A JIT page on those systems needs a
+    /// per-page handshake with an attached debugger (the StikJIT protocol);
+    /// iVM does not speak it yet, so the interpreter is the only engine that
+    /// cannot crash here. The simulator runs on the macOS kernel and is not
+    /// affected — which is why the unit tests can still exercise the JIT.
+    static func systemRefusal(version: OperatingSystemVersion, isSimulator: Bool) -> String? {
+        guard !isSimulator else { return nil }
+        let blocked = version.majorVersion > 18
+            || (version.majorVersion == 18 && version.minorVersion >= 4)
+        guard blocked else { return nil }
+        let name = version.patchVersion == 0
+            ? "iOS \(version.majorVersion).\(version.minorVersion)"
+            : "iOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        return "\(name) does not let iVM run the ARM64 translator safely: executable pages are blocked or fault when executed, so the app could close the moment a machine boots."
     }
 
     static var canCreateExecutableMemory: Bool { diagnosis.isAvailable }
@@ -109,6 +145,12 @@ enum JITSupport {
     private static let probeSize = 4096
 
     private static func probe() -> Diagnosis {
+        if let refusal = systemRefusal(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            isSimulator: isSimulator
+        ) {
+            return .blockedBySystem(refusal)
+        }
         guard let code = allocateCodePage(size: probeSize) else {
             return .refused(errnoText())
         }

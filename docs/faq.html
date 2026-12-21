@@ -75,13 +75,15 @@
     runs TCI and needs no extra entitlement; your signer must re-sign its 22 nested frameworks, which Sideloadly does.</p>
 
     <h2 id="jit">Would JIT make it faster?</h2>
-    <p>Yes, and 0.3 ships the translator: RV32IMA basic blocks are compiled to ARM64 and run from executable
-    memory, with the interpreter handling CSRs, syscalls, atomics and MMIO. Whether it runs depends on one thing — whether
-    the kernel lets this process map executable pages. A normal sideload usually refuses, so the strip reads
-    <code>Emulate · Interpreter (no JIT)</code>. Sign with get-task-allow (a development certificate does) and
-    enable JIT with StikDebug, then tap <strong>Check again</strong>: the strip reads
-    <code>Emulate · JIT · ARM64 blocks</code>. See <a href="engines.html#jit-probe">the translator</a>. The QEMU
-    x86-64 test engine does not use this translator: it runs QEMU's own TCI interpreter and needs no JIT.</p>
+    <p>Yes, and the translator ships: RV32IMA basic blocks are compiled to ARM64 and run from executable memory,
+    with the interpreter handling CSRs, syscalls, atomics and MMIO. Whether it runs depends on the iOS version and
+    the kernel's answer. On iOS before 18.4 a normal sideload usually refuses executable pages, so the strip reads
+    <code>Emulate · Interpreter (no JIT)</code>; sign with get-task-allow (a development certificate does) and
+    enable JIT with StikDebug, tap <strong>Check again</strong>, and the strip reads
+    <code>Emulate · JIT · ARM64 blocks</code>. On iOS 18.4 and later iVM keeps the interpreter on: those systems
+    block the executable-page flip, and iOS 26 can accept it and still fault on the first block. See
+    <a href="engines.html#jit-probe">the translator</a>. The QEMU x86-64 test engine does not use this translator:
+    it runs QEMU's own TCI interpreter and needs no JIT.</p>
 
     <h2 id="iso">Can it boot an ISO?</h2>
     <p>Yes for the RV32 engine, if the disc's El Torito boot image is RV32IMA code. Opening a .iso from Files
@@ -146,7 +148,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -238,6 +238,8 @@ final class MachineSession: ObservableObject {
     func start() {
         restartToken += 1
 
+        EngineLog.write("start: mode=\(spec.mode.rawValue) arch=\(spec.architecture.rawValue) ram=\(spec.memoryMB)MB speed=\(spec.speed.rawValue) jitWanted=\(spec.wantsJIT) jitAllowed=\(JITSupport.canCreateExecutableMemory)")
+
         if spec.mode == .teleoperate {
             startRemote()
             return
@@ -245,11 +247,11 @@ final class MachineSession: ObservableObject {
         guard worker == nil else { return }
 
         guard spec.mode.isSupported else {
-            state = .halted(spec.mode.unavailableReason ?? "This mode is not available.")
+            halt(spec.mode.unavailableReason ?? "This mode is not available.")
             return
         }
         guard spec.architecture.isBuiltIn else {
-            state = .halted("\(spec.architecture.title) needs an external engine, which is not bundled yet.")
+            halt("\(spec.architecture.title) needs an external engine, which is not bundled yet.")
             return
         }
         let discImage = disc()
@@ -293,7 +295,7 @@ final class MachineSession: ObservableObject {
         }
 
         guard !image.isEmpty else {
-            state = .halted(missingBootReason(discImage))
+            halt(missingBootReason(discImage))
             return
         }
 
@@ -306,13 +308,25 @@ final class MachineSession: ObservableObject {
         do {
             image = try BootImage.flatImage(from: Data(image))
         } catch {
-            state = .halted(error.localizedDescription)
+            halt(error.localizedDescription)
             return
         }
         do {
             try BootImage.validateFit(imageBytes: image.count, ramBytes: spec.memoryBytes)
         } catch {
-            state = .halted(error.localizedDescription)
+            halt(error.localizedDescription)
+            return
+        }
+
+        // iOS does not throw when an allocation passes the app's memory limit;
+        // it terminates the app. Ask first and say which setting to lower.
+        if let refusal = MemoryBudget.refusalMessage(
+            requestedBytes: spec.memoryBytes,
+            availableBytes: MemoryBudget.availableBytes
+        ) {
+            console.clear()
+            console.append(Array("[memory] \(refusal)\n".utf8))
+            halt(refusal)
             return
         }
 
@@ -330,6 +344,7 @@ final class MachineSession: ObservableObject {
         )
         machine.simulateSyscalls = spec.mode == .simulate
         self.machine = machine
+        EngineLog.write("machine ready: ram=\(machine.memoryBytes / (1024 * 1024))MB jitActive=\(machine.jitActive) image=\(image.count) bytes")
         if spec.mode == .simulate {
             engineKind = .simulate
         } else if machine.jitActive {
@@ -386,14 +401,24 @@ final class MachineSession: ObservableObject {
                     needMB: bytes / (1024 * 1024)
                 )
             }
+            if let refusal = MemoryBudget.refusalMessage(
+                requestedBytes: bytes,
+                availableBytes: MemoryBudget.availableBytes
+            ) {
+                console.clear()
+                console.append(Array("[memory] \(refusal)\n".utf8))
+                halt(refusal)
+                return
+            }
             machine = try RV32Machine.machine(restoring: data, disc: disc, enableJIT: spec.wantsJIT)
         } catch {
-            state = .halted(error.localizedDescription)
+            halt(error.localizedDescription)
             return
         }
 
         machine.simulateSyscalls = spec.mode == .simulate
         self.machine = machine
+        EngineLog.write("restore ready: ram=\(machine.memoryBytes / (1024 * 1024))MB jitActive=\(machine.jitActive)")
         if spec.mode == .simulate {
             engineKind = .simulate
             engineNote = "Restored state runs in Simulate mode: ecall is handled by the app, as before."
@@ -434,7 +459,14 @@ final class MachineSession: ObservableObject {
         lock.lock()
         workerAlive = true
         lock.unlock()
+        EngineLog.write("worker launching: discBoot=\(discBoot) jit=\(startedWithJIT)")
         thread.start()
+    }
+
+    /// One place where a refusal reaches the state label and the engine log.
+    private func halt(_ reason: String) {
+        EngineLog.write("halt: \(reason)")
+        state = .halted(reason)
     }
 
     /// A boot image for a different CPU is not something this engine can run,
@@ -656,6 +688,7 @@ final class MachineSession: ObservableObject {
         var lastOutput = Date()
         var reportedJITFailure = false
         var reportedJITStart = false
+        var loggedFirstSlice = false
 
         while true {
             lock.lock()
@@ -710,10 +743,17 @@ final class MachineSession: ObservableObject {
                 machine.receive(incoming)
             }
 
+            if !loggedFirstSlice {
+                loggedFirstSlice = true
+                let pcText = String(format: "0x%08X", machine.programCounter)
+                EngineLog.write("first slice: pc=\(pcText) engine=\(machine.jitActive ? "JIT" : "interpreter")")
+            }
+
             let halt = machine.runSlice(speed.instructionSlice)
 
             if startedWithJIT, !reportedJITStart, machine.jitHasRun {
                 reportedJITStart = true
+                EngineLog.write("first translated block ran")
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self, self.state.isRunning else { return }
                     self.engineKind = .jit
@@ -726,6 +766,7 @@ final class MachineSession: ObservableObject {
             // interpreter is the engine that is really running.
             if startedWithJIT, !reportedJITFailure, !machine.jitActive {
                 reportedJITFailure = true
+                EngineLog.write("translated block failed to map; interpreter continues")
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self, self.state.isRunning else { return }
                     self.engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
@@ -762,6 +803,7 @@ final class MachineSession: ObservableObject {
         if !tail.isEmpty {
             console.append(tail)
         }
+        EngineLog.write("worker exit: \(reason ?? "stopped") cycles=\(machine.cycles)")
 
         // Publish the exit and fail any request that never reached the worker.
         // Both happen under the lock saveState uses, so a request cannot slip

@@ -59,8 +59,8 @@
           <tr><td><code>The disc's boot image ran for 30 seconds before printing anything…</code></td><td>The image is silent, which is indistinguishable from a hang; El Torito cannot name its architecture</td><td>Attach a disc built for RV32IMA, or import a <code>.bin</code> or ELF</td></tr>
           <tr><td><code>Tapping the info button closed the app.</code></td><td>About asked for executable memory while the sheet was built; a device that maps the page but faults on the first call could crash there</td><td>Update to 0.3.2: About reads only a cached answer, and the probe no longer jumps into generated code</td></tr>
           <tr><td><code>I tapped an ISO and nothing happened.</code></td><td>Builds before 0.3.1 declared no document type, so Files had no app to open it with</td><td>Update to 0.3.2, then tap the ISO and choose iVM; or Share → iVM</td></tr>
-          <tr><td><code>The engine strip says (no JIT).</code></td><td>The kernel refused executable pages: the signature lacks get-task-allow, or no JIT enabler attached</td><td>Sign with a development certificate, enable JIT in StikDebug, then tap the strip → Check again and restart</td></tr>
-          <tr><td><code>My Ubuntu/Fedora ISO still does not boot.</code></td><td>It is x86-64 or ARM64 PC media and the RV32 engine refuses it before execution; the 0.6.0 QEMU test engine has no disc attached yet</td><td>Nothing to fix in 0.6.0: use a disc built for RV32IMA to see ISO boot, or <a href="engines.html#qemu">the QEMU test screen</a> to see SeaBIOS. Windows on QEMU is the <a href="roadmap.html#qemu-plan">next step</a></td></tr>
+          <tr><td><code>The engine strip says (no JIT).</code></td><td>The kernel refused executable pages: the signature lacks get-task-allow, no JIT enabler is attached, or the device runs iOS 18.4 or later where iVM keeps the interpreter on</td><td>On iOS before 18.4: sign with a development certificate, enable JIT in StikDebug, then tap the strip → Check again and restart. On iOS 18.4 and later this is normal and no enabler changes it; the interpreter is the engine</td></tr>
+          <tr><td><code>My Ubuntu/Fedora ISO still does not boot.</code></td><td>It is x86-64 or ARM64 PC media and the RV32 engine refuses it before execution; the 0.6.0 QEMU test engine has no disc attached yet</td><td>Nothing to fix yet: use a disc built for RV32IMA to see ISO boot, or <a href="engines.html#qemu">the QEMU test screen</a> to see SeaBIOS. Windows on QEMU is the <a href="roadmap.html#qemu-plan">next step</a></td></tr>
           <tr><td><code>Guest exited (ecall)</code></td><td>Your program called <code>ecall</code> — normal termination</td><td>Nothing to fix; the program finished</td></tr>
           <tr><td><code>Illegal instruction 0x… at 0x…</code></td><td>An opcode outside RV32I, or a jump into data</td><td>Rebuild for RV32IMA: C and F are not implemented, M is; check the entry address is <code>0x8000_0000</code></td></tr>
           <tr><td><code>Illegal load in 0x…</code></td><td>A read outside RAM and the UART</td><td>Your image is using an address this machine does not map</td></tr>
@@ -73,17 +73,17 @@
     <h2 id="qemu">The x86 engine test (QEMU)</h2>
     <p>About → <strong>x86 engine test (spike)</strong> starts UTM SE's QEMU x86-64 engine (TCI, no JIT), then shows
     its screen over a loopback VNC server. The expected screen is SeaBIOS with “No bootable device” — no disk or ISO
-    is attached in 0.6.0.</p>
+    is attached yet.</p>
     <div class="tablewrap">
       <table>
         <thead><tr><th>What you see</th><th>Meaning</th><th>Fix</th></tr></thead>
         <tbody>
-          <tr><td><code>Stopped: qemu-x86_64-softmmu.framework is not in this build</code></td><td>A simulator build, or the QEMU frameworks were not staged</td><td>Use the device IPA from the 0.6.0 release; simulator builds skip QEMU on purpose</td></tr>
+          <tr><td><code>Stopped: qemu-x86_64-softmmu.framework is not in this build</code></td><td>A simulator build, or the QEMU frameworks were not staged</td><td>Use the device IPA from the 0.6.1 release; simulator builds skip QEMU on purpose</td></tr>
           <tr><td>The app installs but QEMU fails at load, or the screen says <code>dlopen failed</code></td><td>The signer signed only the main app; the 22 nested frameworks carry no valid signature</td><td>Re-sign with a signer that re-signs nested frameworks — Sideloadly does — or use TrollStore on supported firmware</td></tr>
-          <tr><td>Screen shows SeaBIOS, then “No bootable device”</td><td>QEMU is working; it has no disk or ISO attached yet</td><td>Nothing to fix in 0.6.0; disk/ISO and the UEFI handoff come next</td></tr>
+          <tr><td>Screen shows SeaBIOS, then “No bootable device”</td><td>QEMU is working; it has no disk or ISO attached yet</td><td>Nothing to fix yet; disk/ISO and the UEFI handoff come next</td></tr>
           <tr><td><code>Stopped: QEMU called exit()</code></td><td>QEMU hit a fatal startup error; the exit guard kept iVM alive and recorded it</td><td>Read <code>Documents/qemu-spike.log</code>. QEMU can start only once per app launch: close and reopen iVM to try again</td></tr>
           <tr><td>Screen stays on “Waiting for QEMU's VNC frame”</td><td>QEMU is still starting or the VNC connection dropped</td><td>Wait for the automatic retries, tap Connect, or leave the screen and reopen it; the engine keeps running</td></tr>
-          <tr><td><code>Stopped: missing firmware: …</code></td><td>The QEMU firmware folder is incomplete</td><td>Reinstall the 0.6.0 IPA; the build checks <code>bios-256k.bin</code> and <code>vgabios-stdvga.bin</code></td></tr>
+          <tr><td><code>Stopped: missing firmware: …</code></td><td>The QEMU firmware folder is incomplete</td><td>Reinstall the 0.6.1 IPA; the build checks <code>bios-256k.bin</code> and <code>vgabios-stdvga.bin</code></td></tr>
         </tbody>
       </table>
     </div>
@@ -121,6 +121,21 @@
     corrupt and the app deliberately did not overwrite it. The file is
     <code>Documents/iVM/library.json</code>, reachable from the Files app — fix or move it, then relaunch.</p>
 
+    <h2 id="boot-crash">The app closes when a machine starts</h2>
+    <p>0.6.0 could be closed by iOS the instant a machine ran its first translated block: the translator trusted
+    a probe that iOS 18.4 and 26 can answer falsely. 0.6.1 refuses the translator on those systems, so first
+    check that About says <strong>0.6.1 (23)</strong>; the console's engine strip should read
+    <code>Emulate · Interpreter (no JIT)</code>. If it still closes:</p>
+    <ol>
+      <li><b>Lower the RAM.</b> Open the machine → Settings → Hardware and pick 64 MB (32–512 MB in 32 MB
+      steps). Start checks what iOS will let the app allocate and normally stops with a message naming the
+      setting; if iOS is under memory pressure it can still terminate the app.</li>
+      <li><b>Read <code>Documents/ivm-engine.log</code>.</b> Files → On My iPhone → iVM. The last line says what
+      the engine was doing: <code>start</code>, <code>machine ready</code>, <code>first slice</code>,
+      <code>first translated block ran</code> or <code>worker exit</code>.</li>
+      <li><b>Report it</b> with the last lines of that log, the iOS version, and the machine's mode and RAM.</li>
+    </ol>
+
     <h2 id="crash">It crashes on launch</h2>
     <p>Delete the app and install again. A half-written bundle from an interrupted sideload looks exactly like a
     crash on launch, and reinstalling is faster than diagnosing it. If it still crashes, the IPA is likely
@@ -128,8 +143,9 @@
 
     <h2 id="report">Reporting something real</h2>
     <p>Open an issue on <a href="https://github.com/RunContainer-7/iVM/issues">GitHub</a> with: iOS version,
-    install method, what you tapped, what the state label said, and the halt reason if there was one. The state
-    label and reason string are the two pieces of information that make a virtual machine bug diagnosable.</p>
+    install method, what you tapped, what the state label said, the halt reason if there was one, and the last
+    lines of <code>Documents/ivm-engine.log</code> when the app closed by itself. The state label, the reason
+    string and the engine log are what make a virtual machine bug diagnosable.</p>
 
     <nav data-chrome="pager"></nav>
   </main>
@@ -138,7 +154,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -48,10 +48,11 @@
     <p>Above the terminal there is one line that is not part of the guest's output:</p>
 <pre><code>Emulate · JIT · ARM64 blocks                       ⓘ</code></pre>
     <p>It says what is executing the machine, and tapping it explains why. With executable pages granted — a
-    development signature plus StikDebug — it reads <code>Emulate · JIT · ARM64 blocks</code> and translated code
-    really runs. Without them it reads <code>Emulate · Interpreter (no JIT)</code>, because iOS refuses to let an
-    ordinary app map executable memory. The alert has a <strong>Check again</strong> button for after you enable
-    JIT elsewhere. A machine in Simulate mode reads <code>Simulate · syscalls</code>.</p>
+    development signature plus StikDebug on iOS before 18.4 — it reads <code>Emulate · JIT · ARM64 blocks</code>
+    and translated code really runs. Without them, or on iOS 18.4 and later where the translator is refused, it
+    reads <code>Emulate · Interpreter (no JIT)</code>, because iOS will not let an ordinary app run its own
+    executable pages safely. The alert has a <strong>Check again</strong> button for after you enable JIT
+    elsewhere. A machine in Simulate mode reads <code>Simulate · syscalls</code>.</p>
 
     <h2 id="key-bar">The key bar</h2>
     <p>A phone keyboard has no escape, no tab, no arrows, no control keys. The bar above the keyboard sends
@@ -131,7 +132,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

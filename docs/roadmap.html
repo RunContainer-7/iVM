@@ -134,7 +134,7 @@
         <thead><tr><th>Idea</th><th>Why not</th></tr></thead>
         <tbody>
           <tr><td>Virtualisation on iOS</td><td>No public hypervisor API. Not a matter of effort.</td></tr>
-          <tr><td>JIT by default</td><td>Needs an entitlement Apple does not grant. The probe and the labelled fallback are the honest version.</td></tr>
+          <tr><td>JIT by default</td><td>Needs an entitlement Apple does not grant, and on iOS 18.4 and later the executable-page flip is blocked or faults on execution. The probe, the system refusal and the labelled interpreter fallback are the honest version.</td></tr>
           <tr><td>App Store release</td><td>Guideline 2.5.2. It would require removing the thing the app is for.</td></tr>
           <tr><td>Bundled model weights</td><td>Hundreds of megabytes to duplicate what the OS already provides on device.</td></tr>
         </tbody>
@@ -158,7 +158,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -5,9 +5,9 @@
 (function () {
   "use strict";
 
-  var DOWNLOAD = "https://github.com/RunContainer-7/iVM/releases/download/v0.6.0/iVM-unsigned.ipa";
+  var DOWNLOAD = "https://github.com/RunContainer-7/iVM/releases/download/v0.6.1/iVM-unsigned.ipa";
   var REPO = "https://github.com/RunContainer-7/iVM";
-  var VERSION = "0.6.0";
+  var VERSION = "0.6.1";
 
   var PAGES = [
     { id: "index",          title: "Overview",       href: "index.html",           group: "Start here" },

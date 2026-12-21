@@ -21,10 +21,10 @@
       <p class="eyebrow">iOS · Swift · RISC-V</p>
       <h1>A virtual machine for your phone, with its own CPU.</h1>
       <p class="lede">iVM is a virtual machine for iPhone in Swift: an RV32IMA processor written here — multiply, traps,
-      a timer — a real terminal wired to a UART, a five-page create flow, a VNC remote desktop for the PC an ISO cannot boot, discs it can inspect and boot, an ARM64 block translator that switches on when a sideload grants executable memory, and now the first x86-64 engine: UTM SE's QEMU in TCI mode, behind a test door in About. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
+      a timer — a real terminal wired to a UART, a five-page create flow, a VNC remote desktop for the PC an ISO cannot boot, discs it can inspect and boot, an ARM64 block translator that switches on when a sideload grants executable memory on iOS before 18.4, and now the first x86-64 engine: UTM SE's QEMU in TCI mode, behind a test door in About. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
       <div class="hero-actions">
-        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.6.0/iVM-unsigned.ipa">
-          Download v0.6.0 <span class="sz">35 MB</span>
+        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.6.1/iVM-unsigned.ipa">
+          Download v0.6.1 <span class="sz">35 MB</span>
         </a>
         <a class="btn" href="install.html">How to install</a>
         <a class="btn" href="first-boot.html">First boot →</a>
@@ -57,7 +57,7 @@ HELLO, MACHINE
       <a class="card" href="engines.html"><span class="ico">03</span><h3>Engines &amp; modes</h3><p>What emulation means here, and what virtualise, simulate and teleoperate would take.</p></a>
       <a class="card" href="limits.html"><span class="ico">04</span><h3>What it can't do</h3><p>No Linux guests, no ARM64 engine, no writable disk. The honest list, per subsystem.</p></a>
       <a class="card" href="changelog.html#v020"><span class="ico">05</span><h3>New in 0.2.0</h3><p>Modes, discs, traps and a timer.</p></a>
-      <a class="card" href="changelog.html#v060"><span class="ico">06</span><h3>New in 0.6.0</h3><p>UTM SE's QEMU x86-64 engine (TCI) is built to start a q35 PC with SeaBIOS; its screen is drawn through iVM's own VNC client. Device run pending.</p></a>
+      <a class="card" href="changelog.html#v061"><span class="ico">06</span><h3>New in 0.6.1</h3><p>Boot safety: the interpreter stays on where iOS 18.4+ can fault on generated code, RAM is checked before it is allocated, and the engine writes <code>ivm-engine.log</code>.</p></a>
     </div>
 
     <h2 id="compared-to-utm">Compared to UTM</h2>
@@ -69,9 +69,9 @@ HELLO, MACHINE
 
     <div class="tablewrap">
       <table>
-        <thead><tr><th></th><th>iVM 0.6.0</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
+        <thead><tr><th></th><th>iVM 0.6.1</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
         <tbody>
-          <tr><td>JIT</td><td><span class="part">ARM64 blocks, with get-task-allow</span></td><td class="no">no</td><td class="yes">yes</td></tr>
+          <tr><td>JIT</td><td><span class="part">ARM64 blocks on iOS before 18.4; interpreter on newer iOS</span></td><td class="no">no</td><td class="yes">yes</td></tr>
           <tr><td>Entitlements needed</td><td><span class="part">get-task-allow (sideload)</span></td><td class="yes">none</td><td class="part">dynamic-codesigning</td></tr>
           <tr><td>Survives re-signing</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">no</td></tr>
           <tr><td>Guests</td><td><span class="part">RV32IMA; x86-64 via QEMU TCI (test build, no guest OS yet)</span></td><td>ARM64, x86-64, RISC-V</td><td>same, faster</td></tr>
@@ -79,7 +79,7 @@ HELLO, MACHINE
           <tr><td>ISO boot</td><td><span class="part">RV32 El Torito</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
           <tr><td>Remote desktop</td><td><span class="part">VNC client built in</span></td><td class="no">no</td><td class="no">no</td></tr>
           <tr><td>Networking</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
-          <tr><td>Binary size</td><td>35 MB IPA (0.6.0, QEMU inside)</td><td>~130 MB</td><td>~130 MB</td></tr>
+          <tr><td>Binary size</td><td>35 MB IPA (0.6.1, QEMU inside)</td><td>~130 MB</td><td>~130 MB</td></tr>
         </tbody>
       </table>
     </div>
@@ -91,7 +91,7 @@ HELLO, MACHINE
     </div>
 
     <h2 id="status">Status</h2>
-    <p>Version 0.6.0, tagged and built by CI. Every release is produced by two green jobs:
+    <p>Version 0.6.1, tagged and built by CI. Every release is produced by two green jobs:
     a firmware self-test that boots the boot image on a reference CPU, and one macOS job that runs the
     unit and UI tests and builds the unsigned <code>iphoneos</code> app packaged into the IPA.</p>
     <div class="tablewrap">
@@ -125,7 +125,7 @@ HELLO, MACHINE
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.0 · MIT</span>
+  <span>iVM 0.6.1 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
