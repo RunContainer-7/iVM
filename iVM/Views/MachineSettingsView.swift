@@ -144,7 +144,7 @@ struct MachineSettingsView: View {
                         .foregroundStyle(.orange)
                 }
 
-                Text("32–512 MB in 32 MB steps. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate and says so instead of closing.")
+                Text("32–512 MB in 32 MB steps. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate when the machine starts and stops with a message if the machine does not fit.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

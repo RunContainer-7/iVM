@@ -37,7 +37,8 @@
       unaffected, so unit tests still run the generated code.</li>
       <li><strong>RAM is checked before it is allocated.</strong> iOS terminates an app that passes its memory
       limit instead of failing the allocation. Start now asks <code>os_proc_available_memory()</code> first and,
-      if the machine's RAM plus headroom does not fit, stops with a message naming the setting to lower:
+      when iOS reports a limit and the machine's RAM plus headroom does not fit, stops with a message naming the
+      setting to lower:
       <em>Settings → Hardware</em>, 32–512 MB in 32 MB steps. The hardware pages also show how much memory the
       phone has.</li>
       <li><strong><code>Documents/ivm-engine.log</code>.</strong> The local engine writes one line per start,

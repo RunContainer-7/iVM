@@ -32,7 +32,7 @@
           <tr><th>Device</th><td>iPhone or iPad, <strong>iOS / iPadOS 16.0 or later</strong>, arm64</td></tr>
           <tr><th>File</th><td><code>iVM-unsigned.ipa</code>, version 0.6.1</td></tr>
           <tr><th>Bundle ID</th><td><code>com.compuxter.ivm</code></td></tr>
-          <tr><th>Signing</th><td>Your Apple ID. <code>get-task-allow</code> enables optional JIT.</td></tr>
+          <tr><th>Signing</th><td>Your Apple ID. <code>get-task-allow</code> enables optional JIT on iOS before 18.4.</td></tr>
           <tr><th>Space</th><td>About 220 MB installed (the QEMU engine and its frameworks), plus whatever machines and discs you add</td></tr>
           <tr><th>Network</th><td>Only to download the file. The app never phones home; the QEMU test engine's VNC server listens on loopback only.</td></tr>
         </tbody>
@@ -113,12 +113,18 @@ open iVM.xcodeproj</code></pre>
     simulator cannot run the x86 engine test. The script needs <code>curl</code>, <code>unzip</code> and
     <code>shasum</code>, which macOS provides.</p>
 
-    <h2 id="jit">Optional: enable JIT with StikDebug</h2>
+    <h2 id="jit">Optional: enable JIT with StikDebug (iOS before 18.4)</h2>
     <p>The QEMU x86-64 test engine uses QEMU's TCI interpreter and needs no JIT. StikDebug only affects iVM's own
     RV32 RISC-V translator, described here.</p>
-    <p>iVM's ARM64 translator needs one thing from the system: permission to map executable pages. iOS gives that
-    to a debugger-attached process with <code>get-task-allow</code>. The project declares it in
-    <code>Config/iVM.entitlements</code>, so a development-signed build carries it. The downloadable IPA is
+    <div class="warn"><b>iOS 18.4 and later: the translator stays off</b>
+      <p>Those systems block the writable-to-executable page flip the translator uses, and iOS 26 can accept the
+      flip and still fault when the first block runs. iVM 0.6.1 refuses the translator before a machine starts, so
+      on iOS 18.4 or newer the strip reads <code>Emulate · Interpreter (no JIT)</code>, and no signature or JIT
+      enabler changes that. Skip these steps on those versions.</p>
+    </div>
+    <p>On iOS before 18.4, iVM's ARM64 translator needs one thing from the system: permission to map executable
+    pages. iOS gives that to a debugger-attached process with <code>get-task-allow</code>. The project declares it
+    in <code>Config/iVM.entitlements</code>, so a development-signed build carries it. The downloadable IPA is
     unsigned and has no entitlements at all until you sign it; your signer decides whether to keep them.</p>
     <ol class="steps">
       <li><b>Install normally</b>
@@ -129,10 +135,12 @@ open iVM.xcodeproj</code></pre>
         get-task-allow for the attach to be allowed.</p></li>
       <li><b>Re-check in iVM</b>
         <p>Open a machine, tap the engine strip, then <strong>Check again</strong>. Restart the machine; the strip
-        should read <code>Emulate · JIT · ARM64 blocks</code>. If it still says <code>(no JIT)</code>, the
-        signature did not include the entitlement — reinstall with a development certificate.</p></li>
+        should read <code>Emulate · JIT · ARM64 blocks</code>. If it still says <code>(no JIT)</code> on iOS
+        before 18.4, the signature did not include the entitlement — reinstall with a development
+        certificate.</p></li>
     </ol>
-    <p>No JIT enabler? Nothing else changes. The interpreter runs and the strip says so.</p>
+    <p>No JIT enabler, or iOS 18.4 and later? Nothing else changes. The interpreter runs and the strip says so.
+    See <a href="engines.html#jit-probe">the translator</a>.</p>
 
     <h2 id="expiry">What signing costs you</h2>
     <div class="tablewrap">

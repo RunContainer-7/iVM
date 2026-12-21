@@ -221,7 +221,7 @@ final class MachineSession: ObservableObject {
         case .connecting, .authenticating, .connected:
             self.state = .running
         case .failed(let message):
-            self.state = .halted(message)
+            halt(message)
         }
     }
 
@@ -238,13 +238,13 @@ final class MachineSession: ObservableObject {
     func start() {
         restartToken += 1
 
-        EngineLog.write("start: mode=\(spec.mode.rawValue) arch=\(spec.architecture.rawValue) ram=\(spec.memoryMB)MB speed=\(spec.speed.rawValue) jitWanted=\(spec.wantsJIT) jitAllowed=\(JITSupport.canCreateExecutableMemory)")
-
         if spec.mode == .teleoperate {
             startRemote()
             return
         }
         guard worker == nil else { return }
+
+        EngineLog.write("start: mode=\(spec.mode.rawValue) arch=\(spec.architecture.rawValue) ram=\(spec.memoryMB)MB speed=\(spec.speed.rawValue) jitWanted=\(spec.wantsJIT) jitAllowed=\(JITSupport.canCreateExecutableMemory)")
 
         guard spec.mode.isSupported else {
             halt(spec.mode.unavailableReason ?? "This mode is not available.")
@@ -380,7 +380,7 @@ final class MachineSession: ObservableObject {
     /// the file, and the disc is re-opened read-only so its sectors still work.
     private func startRestored(_ snapshot: SnapshotSummary, disc: DiscImage?) {
         guard let directory = stateDirectory else {
-            state = .halted(SnapshotError.noStorage.localizedDescription)
+            halt(SnapshotError.noStorage.localizedDescription)
             return
         }
         let url = SnapshotStore.url(for: snapshot, in: directory)
@@ -388,7 +388,7 @@ final class MachineSession: ObservableObject {
         do {
             data = try Data(contentsOf: url)
         } catch {
-            state = .halted("The saved state could not be read: \(error.localizedDescription)")
+            halt("The saved state could not be read: \(error.localizedDescription)")
             return
         }
 
@@ -493,18 +493,18 @@ final class MachineSession: ObservableObject {
         text += "\n[disc] \(disc.info.compatibilityNote)\n"
         text += "[disc] \(reason)\n"
         console.append(Array(text.utf8))
-        state = .halted(reason)
+        halt(reason)
         return true
     }
 
     private func startRemote() {
         guard let target = remoteProvider?() else {
-            state = .halted("This remote desktop has no address. Add one in Settings.")
+            halt("This remote desktop has no address. Add one in Settings.")
             return
         }
         let configuration = target.configuration.normalized
         guard configuration.isValid else {
-            state = .halted(configuration.validationMessage ?? "The remote address is not valid.")
+            halt(configuration.validationMessage ?? "The remote address is not valid.")
             return
         }
         engineKind = .remote(configuration.displayName)

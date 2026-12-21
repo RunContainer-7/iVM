@@ -507,7 +507,7 @@ struct HardwareSlide: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("RAM is allocated when the machine starts. This phone has \(MemoryBudget.deviceMemoryText); if iOS cannot spare that much right now, iVM stops with a message instead of closing.")
+                    Text("RAM is allocated when the machine starts. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate before starting and stops with a message when the machine does not fit.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

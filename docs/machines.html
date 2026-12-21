@@ -103,9 +103,9 @@
     <div class="note"><b>Per-machine folders are a contract</b>
       <p>The layout exists so a future engine can drop a disk image, UEFI variables or a saved state beside
       <code>boot.bin</code> without a migration step. Since 0.5.0 saved states live in
-      <code>&lt;uuid&gt;/snapshots/&lt;uuid&gt;.ivms</code>. The QEMU test build is not a machine type yet and keeps
-      its own logs at the top of <code>Documents/</code>: <code>qemu-spike.log</code> and
-      <code>qemu-serial.log</code>.</p>
+      <code>&lt;uuid&gt;/snapshots/&lt;uuid&gt;.ivms</code>. The local RV32 engine appends its start, engine and halt
+      lines to <code>Documents/ivm-engine.log</code>. The QEMU test build is not a machine type yet and keeps its
+      own logs at the top of <code>Documents/</code>: <code>qemu-spike.log</code> and <code>qemu-serial.log</code>.</p>
     </div>
 
     <h2 id="teleoperate">Teleoperate machines</h2>
@@ -267,9 +267,8 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
     <h2 id="memory">Memory</h2>
     <p>32 MB to 512 MB, in 32 MB steps. Before Start allocates the RAM it asks iOS how much this app may still
     allocate (<code>os_proc_available_memory</code>) and keeps 32 MB of headroom. If the machine does not fit, it
-    stops with a message naming Settings → Hardware instead of being closed by the system. The hardware pages show
-    how much memory the phone has. There is one vCPU; there is no setting for more, because there is no second
-    core to schedule.</p>
+    stops with a message naming Settings → Hardware. The hardware pages show how much memory the phone has.
+    There is one vCPU; there is no setting for more, because there is no second core to schedule.</p>
     <p>Practical guidance: the demo firmware uses a few kilobytes, so 32 MB is generous. Raise it only for a
     custom image that needs the space — on a phone, RAM you do not allocate is RAM the rest of the system keeps.</p>
 

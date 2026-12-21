@@ -25,7 +25,8 @@ enum MemoryBudget {
         guard requestedBytes + headroomBytes > availableBytes else { return nil }
         let requestedMB = (requestedBytes + 1024 * 1024 - 1) / (1024 * 1024)
         let usableMB = max(0, availableBytes - headroomBytes) / (1024 * 1024)
-        return "This machine asks for \(requestedMB) MB of RAM, but iOS lets iVM use about \(usableMB) MB more right now. Open Settings → Hardware, lower RAM, and start again. RAM can be set from 32 to 512 MB in 32 MB steps."
+        let range = MachineSpec.memoryRange
+        return "This machine asks for \(requestedMB) MB of RAM, but iOS lets iVM use about \(usableMB) MB more right now. Open Settings → Hardware, lower RAM, and start again. RAM can be set from \(range.lowerBound) to \(range.upperBound) MB in \(MachineSpec.memoryStep) MB steps."
     }
 
     /// How much memory the phone has, for the hardware pages.
