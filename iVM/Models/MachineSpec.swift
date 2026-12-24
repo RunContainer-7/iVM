@@ -84,8 +84,8 @@ enum MachineMode: String, Codable, CaseIterable, Identifiable {
 /// - `image` runs the imported `boot.bin`.
 /// - `disc` runs the attached disc's El Torito image, with no `.bin` at all.
 ///
-/// A disc can be attached in any of these states — it is then a readable disc
-/// the guest can open, not what boots.
+/// A disc can be attached in any of these states — when the source is not
+/// `disc` it is a readable disc the guest can open, not what boots.
 enum BootSource: String, Codable, CaseIterable {
     case demo
     case image

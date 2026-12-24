@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.6.2: an RV32IMA interpreter, an ARM64 block translator on iOS before 18.4 with a fault guard that falls back to the interpreter, a QEMU x86-64 TCI test engine, four modes with honest status, and a read-only disc device whose boot images are checked by architecture.">
+<meta name="description" content="What executes the guest in iVM 0.6.3: an RV32IMA interpreter, an ARM64 block translator on iOS before 18.4 with a fault guard that falls back to the interpreter, a QEMU x86-64 TCI test engine, four modes with honest status, and a read-only disc device whose boot images are checked by architecture.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -217,6 +217,10 @@
     <p>The disc can be the boot medium. With no <code>.bin</code> attached, the El Torito image is loaded at
     <code>0x8000_0000</code> and the CPU starts on it — what a BIOS does with the catalog, minus the firmware. A
     disc built for this architecture boots and prints.</p>
+    <p>Since 0.6.3 the create flow makes the disc the boot medium on either Emulate page: attaching an ISO under
+    “An existing OS” or “A custom OS or program” selects it when its El Torito image can be loaded, and the
+    media page lists the disc, the bundled firmware and any imported program as one choice. An existing machine
+    can switch to the disc from its overview (<strong>Boot the disc instead</strong>) or Settings → Media.</p>
     <p>0.3.3 reads the whole catalog, including section headers, and picks one entry to follow: an ELF32 RISC-V
     image first, then a section whose ID names RISC-V, then flat code, then the first loadable bootable entry. If that entry
     points at an ELF32 RISC-V file — a common way to put the kernel itself on a disc — iVM reads the length the
@@ -265,7 +269,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.2 · MIT</span>
+  <span>iVM 0.6.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

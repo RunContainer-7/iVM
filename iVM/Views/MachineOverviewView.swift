@@ -355,6 +355,20 @@ struct MachineOverviewView: View {
         showConsole = true
     }
 
+    /// Makes the attached disc the boot medium of an existing machine, so a
+    /// machine created with the bundled firmware as its medium can boot its
+    /// ISO without being rebuilt. Start then runs the disc's El Torito image.
+    private func bootAttachedDisc() {
+        machine.spec.bootSource = .disc
+        machine.spec.usesDemoFirmware = false
+        library.save()
+        // Restart waits for the old worker to exit instead of racing it, so a
+        // running firmware machine can switch to the disc in one tap.
+        if machine.session.state.isRunning || machine.session.state.isPaused {
+            machine.session.restart()
+        }
+    }
+
     // MARK: - Boot verdict
 
     @ViewBuilder
@@ -483,6 +497,50 @@ struct MachineOverviewView: View {
                             }
                         }
                         .padding(.horizontal, 0)
+                    }
+
+                    // A machine made before 0.6.3 could keep a bootable disc
+                    // attached read-only while the bundled firmware booted.
+                    // Say so, and let the disc become the boot medium in one
+                    // tap instead of making the user rebuild the machine.
+                    if machine.spec.mode == .emulate, machine.spec.bootSource != .disc,
+                       let info = discInfo {
+                        Divider().padding(.leading, 14)
+                        if info.bootsOnThisEngine {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("A bootable disc is attached")
+                                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                                Text("“\(info.volumeLabel)” can boot on this engine, but this machine boots the medium above.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Button {
+                                    bootAttachedDisc()
+                                } label: {
+                                    Label("Boot the disc instead", systemImage: "opticaldisc")
+                                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(Theme.mint.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(14)
+                        } else {
+                            // The disc is attached but this engine cannot run
+                            // its image: say that here too, so a firmware boot
+                            // next to an x86 or UEFI ISO is explained instead
+                            // of a mystery.
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("A disc is attached, but it cannot boot on this CPU")
+                                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                                Text(info.compatibilityNote)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(14)
+                        }
                     }
                 }
             }
@@ -720,15 +778,11 @@ struct MachineOverviewView: View {
     // MARK: - Data
 
     private func readDiscInfo() async {
-        guard machine.spec.mode == .emulate, machine.hasDisc else {
+        guard machine.spec.mode == .emulate else {
             discInfo = nil
             return
         }
-        let url = machine.discURL
-        let info = await Task.detached(priority: .userInitiated) {
-            (try? DiscImage(url: url))?.info
-        }.value
-        discInfo = info
+        discInfo = await machine.readDiscInfo()
     }
 
     private func byteText(_ bytes: Int) -> String {

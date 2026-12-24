@@ -245,9 +245,9 @@ struct MediaSlide: View {
                 discCard(boots: true)
             } else {
                 programCard(showsFirmware: true)
-                // A custom-program machine can still keep a disc for its
-                // guest to read — the disc is not what boots, but it is
-                // media the machine is allowed to have.
+                // A custom-program machine can keep a disc as its boot medium
+                // (when the engine can load it) or as readable media for the
+                // guest. The card says which one it is.
                 discCard(boots: false)
             }
         }
@@ -255,7 +255,7 @@ struct MediaSlide: View {
 
     private func discCard(boots: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: boots ? "Disc" : "Disc · optional")
+            SectionTitle(text: "Disc")
 
             VStack(alignment: .leading, spacing: 0) {
                 SelectRow(
@@ -322,10 +322,19 @@ struct MediaSlide: View {
                             symbol: "nosign"
                         )
                     }
+                } else if info.bootsOnThisEngine {
+                    InlineNote(
+                        text: draft.bootSource == .disc
+                            ? "This disc is the boot medium: its El Torito image loads at 0x8000_0000 and runs as RISC-V. The guest can also read its sectors."
+                            : "This disc can boot here, but the medium above is selected. Choose “The attached disc” above to boot it instead.",
+                        tint: draft.bootSource == .disc ? Theme.mintDeep : .secondary,
+                        symbol: "opticaldisc"
+                    )
                 } else {
                     InlineNote(
-                        text: "Attached read-only for the guest to read. This machine boots the program above, not the disc.",
-                        symbol: "opticaldisc"
+                        text: "\(info.compatibilityNote) It stays attached read-only for the guest to read.",
+                        tint: .orange,
+                        symbol: "exclamationmark.triangle.fill"
                     )
                 }
             }
@@ -349,7 +358,7 @@ struct MediaSlide: View {
 
     private func programCard(showsFirmware: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Program")
+            SectionTitle(text: showsFirmware ? "Boot medium" : "Program")
 
             VStack(spacing: 0) {
                 if showsFirmware {
@@ -361,6 +370,16 @@ struct MediaSlide: View {
                         action: { draft.bootSource = .demo }
                     )
                     Divider().padding(.leading, 16)
+                    if let info = draft.discInfo, info.canBootEngine {
+                        SelectRow(
+                            title: "The attached disc",
+                            detail: discBootDetail(info),
+                            selected: draft.bootSource == .disc,
+                            symbol: "opticaldisc",
+                            action: { draft.bootSource = .disc }
+                        )
+                        Divider().padding(.leading, 16)
+                    }
                 }
 
                 SelectRow(
@@ -392,6 +411,19 @@ struct MediaSlide: View {
                 )
             }
         }
+    }
+
+    /// What booting the attached disc means, in the same verdict words the
+    /// overview uses.
+    private func discBootDetail(_ info: DiscInfo) -> String {
+        if info.bootsOnThisEngine {
+            let platform = info.preferredBootEntry?.platform ?? "El Torito"
+            return "\(platform) boot image · loads at 0x8000_0000 and runs as RISC-V"
+        }
+        if let architecture = info.bootArchitecture, architecture != .flat {
+            return "\(architecture.title) boot image · this engine cannot run it"
+        }
+        return "\(info.guestMedia.title) · this engine cannot boot this disc"
     }
 
     private func discInspection(_ info: DiscInfo, boots: Bool) -> some View {

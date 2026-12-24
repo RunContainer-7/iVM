@@ -65,6 +65,9 @@
     starts at the base. There is no OpenSBI, no supervisor mode, no MMU and no writable disk, so a kernel that
     expects Linux-like facilities needs to bring its own or stay in machine mode. The
     <a href="machines.html#own-os">machine contract and a clang line</a> are on the machines page.</p>
+    <p>If the same image is the El Torito boot entry of an ISO, attach that ISO in the create flow — on either
+    Emulate page — and the disc becomes the boot medium. Since 0.6.3 this works on “A custom OS or program” too;
+    before that the bundled firmware stayed selected there and booted the demo banner.</p>
     <p>An x86, ARM64 or 64-bit RISC-V OS cannot run in the RV32 engine: it decodes RV32IMA only. The 0.6.0 QEMU
     test engine is built to execute x86-64, but has no disk, ISO or UEFI handoff yet, so it cannot boot an OS
     either.</p>
@@ -91,7 +94,8 @@
     starts here. iVM reads the whole boot catalog — the default entry and every section entry — and, with no
     <code>.bin</code> attached, loads the selected image at <code>0x8000_0000</code>. If that image is an ELF32
     RISC-V executable (a common way to put the kernel itself on the disc) it is flattened first, exactly like an
-    imported <code>.elf</code>. A disc built for RV32IMA boots and prints. Since 0.5.0 a boot image for another CPU
+    imported <code>.elf</code>. A disc built for RV32IMA boots and prints; attaching a bootable disc in the create
+    flow makes it the machine's boot medium, on both Emulate pages since 0.6.3. Since 0.5.0 a boot image for another CPU
     is refused before it runs: its ELF/PE header or UEFI subsystem is read, and a Windows or desktop-Linux medium
     is identified by its label and files even when the boot entry is a flat BIOS stub. Only an unidentified flat
     image is attempted, through the interpreter, with a 30-second silent-boot stop. Sectors are readable through
@@ -149,7 +153,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.2 · MIT</span>
+  <span>iVM 0.6.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

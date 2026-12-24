@@ -78,12 +78,12 @@
       <table>
         <thead><tr><th>What you see</th><th>Meaning</th><th>Fix</th></tr></thead>
         <tbody>
-          <tr><td><code>Stopped: qemu-x86_64-softmmu.framework is not in this build</code></td><td>A simulator build, or the QEMU frameworks were not staged</td><td>Use the device IPA from the 0.6.2 release; simulator builds skip QEMU on purpose</td></tr>
+          <tr><td><code>Stopped: qemu-x86_64-softmmu.framework is not in this build</code></td><td>A simulator build, or the QEMU frameworks were not staged</td><td>Use the device IPA from the 0.6.3 release; simulator builds skip QEMU on purpose</td></tr>
           <tr><td>The app installs but QEMU fails at load, or the screen says <code>dlopen failed</code></td><td>The signer signed only the main app; the 22 nested frameworks carry no valid signature</td><td>Re-sign with a signer that re-signs nested frameworks — Sideloadly does — or use TrollStore on supported firmware</td></tr>
           <tr><td>Screen shows SeaBIOS, then “No bootable device”</td><td>QEMU is working; it has no disk or ISO attached yet</td><td>Nothing to fix yet; disk/ISO and the UEFI handoff come next</td></tr>
           <tr><td><code>Stopped: QEMU called exit()</code></td><td>QEMU hit a fatal startup error; the exit guard kept iVM alive and recorded it</td><td>Read <code>Documents/qemu-spike.log</code>. QEMU can start only once per app launch: close and reopen iVM to try again</td></tr>
           <tr><td>Screen stays on “Waiting for QEMU's VNC frame”</td><td>QEMU is still starting or the VNC connection dropped</td><td>Wait for the automatic retries, tap Connect, or leave the screen and reopen it; the engine keeps running</td></tr>
-          <tr><td><code>Stopped: missing firmware: …</code></td><td>The QEMU firmware folder is incomplete</td><td>Reinstall the 0.6.2 IPA; the build checks <code>bios-256k.bin</code> and <code>vgabios-stdvga.bin</code></td></tr>
+          <tr><td><code>Stopped: missing firmware: …</code></td><td>The QEMU firmware folder is incomplete</td><td>Reinstall the 0.6.3 IPA; the build checks <code>bios-256k.bin</code> and <code>vgabios-stdvga.bin</code></td></tr>
         </tbody>
       </table>
     </div>
@@ -121,11 +121,19 @@
     corrupt and the app deliberately did not overwrite it. The file is
     <code>Documents/iVM/library.json</code>, reachable from the Files app — fix or move it, then relaunch.</p>
 
+    <h2 id="attached-iso">I attached my OS ISO and the demo firmware booted</h2>
+    <p>Before 0.6.3 the “A custom OS or program” page attached an ISO only as read-only media: the machine's
+    boot medium stayed the bundled RV32IMA firmware, so Start printed the demo banner. Update to 0.6.3 and either
+    create the machine again — attaching the ISO selects it as the boot medium — or open the existing machine's
+    overview and tap <strong>Boot the disc instead</strong> (the same switch is in Settings → Media). A disc
+    whose boot image is x86, ARM64, UEFI or plain PC media still cannot boot on this CPU; the media page and
+    the overview say so.</p>
+
     <h2 id="boot-crash">The app closes when a machine starts</h2>
     <p>0.6.0 could be closed by iOS the instant a machine ran its first translated block: the translator trusted
     a probe that iOS 18.4 and 26 can answer falsely. 0.6.1 refuses the translator on those systems. 0.6.2 also
     wraps every translated block in a fault guard, so a fault falls back to the interpreter instead of closing
-    the app. First check that About says <strong>0.6.2 (24)</strong>; on iOS 18.4 and later the console's engine
+    the app. First check that About says <strong>0.6.3 (25)</strong>; on iOS 18.4 and later the console's engine
     strip reads <code>Emulate · Interpreter (no JIT)</code>. If it still closes:</p>
     <ol>
       <li><b>Lower the RAM.</b> Open the machine → Settings → Hardware and pick 64 MB (32–512 MB in 32 MB
@@ -157,7 +165,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.2 · MIT</span>
+  <span>iVM 0.6.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

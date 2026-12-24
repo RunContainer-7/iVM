@@ -61,7 +61,9 @@ iVM takes the honest interpreter route from the start and owns it:
   Apple Remote Management).
 - **CPU** — RV32IMA: the base set plus multiply/divide, machine-mode CSRs, traps and a
   machine timer that can interrupt a guest.
-- **Your own kernel** — a flat `.bin` or an ELF32 RISC-V executable linked at `0x8000_0000`, imported directly.
+- **Your own kernel** — a flat `.bin`, an ELF32 RISC-V executable linked at `0x8000_0000`, or the same image
+  as an ISO's El Torito entry. In Emulate, attaching a disc the engine can boot makes it the boot medium, on
+  either create page; an existing machine can switch to it from its overview or Settings.
 - **Discs** — open a `.iso` or `.img` from Files and iVM inspects it before it runs: volume label, file count,
   El Torito entry, and the boot image's own header — ELF machine, PE machine and UEFI subsystem. ISO 9660 volumes
   and El Torito catalogs are parsed on the host; the guest reads sectors through a 2 KB window at

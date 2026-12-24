@@ -130,6 +130,16 @@ final class VirtualMachine: ObservableObject, Identifiable {
         return try? DiscImage(url: discURL)
     }
 
+    /// Reads the disc's verdict off the main thread, for views that show it
+    /// without blocking on a large mapped file.
+    func readDiscInfo() async -> DiscInfo? {
+        guard hasDisc else { return nil }
+        let url = discURL
+        return await Task.detached(priority: .userInitiated) {
+            (try? DiscImage(url: url))?.info
+        }.value
+    }
+
     /// The address and password a Teleoperate session needs. The password is
     /// read from the Keychain here, never from the machine record.
     func remoteTarget() -> RemoteTarget? {

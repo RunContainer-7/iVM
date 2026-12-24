@@ -161,7 +161,8 @@
     <code>.elf</code> and <code>.bin</code> are declared for Files, so it can offer iVM when you tap one
     (Share → iVM is the fallback if Files only shows Quick Look). An ISO can carry that same ELF as its El Torito
     boot image: iVM reads the catalog, follows the bootable entry, and flattens the ELF it finds there before the
-    CPU starts.</p>
+    CPU starts. Attach that ISO on either Emulate page — An existing OS or A custom OS or program — and the disc
+    becomes the machine's boot medium.</p>
 
     <p>The machine contract, before you write a line of linker script:</p>
     <div class="tablewrap">
@@ -246,7 +247,12 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 
     <h2 id="discs">Discs</h2>
     <p>The create flow can attach a <code>.iso</code> or <code>.img</code> next to a boot image. It is copied into
-    the machine's folder as <code>disc.img</code> and mounted read-only for the life of the machine, up to 4 GB.</p>
+    the machine's folder as <code>disc.img</code> and mounted read-only for the life of the machine, up to 4 GB.
+    In Emulate, attaching a disc whose boot image this engine can load makes the disc the boot medium — on both
+    “An existing OS” and “A custom OS or program” since 0.6.3; before that the custom-OS page kept the bundled
+    firmware as the medium and the disc stayed readable only. Settings → Media switches an existing machine
+    between its disc and the other medium, and the overview offers “Boot the disc instead” when a bootable disc
+    was attached as readable media.</p>
     <p>What happens on boot depends on what the file is:</p>
     <div class="tablewrap">
       <table>
@@ -306,7 +312,7 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.2 · MIT</span>
+  <span>iVM 0.6.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

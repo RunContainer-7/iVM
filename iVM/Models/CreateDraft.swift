@@ -40,7 +40,7 @@ enum CreatePath: String, CaseIterable, Identifiable {
         case .existingOS:
             return "An ISO or disk image you already have. iVM reads its boot catalog before anything runs."
         case .customProgram:
-            return "Your own RV32IMA code — a flat .bin or an ELF32 RISC-V executable."
+            return "Your own RV32IMA code — a flat .bin, an ELF32 RISC-V executable, or an ISO that carries a boot image for it."
         }
     }
 
@@ -137,11 +137,7 @@ struct CreateDraft {
             discInfo = nil
             importedURL = nil
         case .emulate:
-            if path == .existingOS {
-                bootSource = (discInfo?.canBootEngine == true) ? .disc : .demo
-            } else {
-                bootSource = (importedURL != nil) ? .image : .demo
-            }
+            selectDefaultBootSource()
         case .virtualise:
             break
         }
@@ -150,14 +146,36 @@ struct CreateDraft {
     mutating func choosePath(_ path: CreatePath) {
         guard mode != .simulate else { return }
         self.path = path
+        selectDefaultBootSource()
+    }
+
+    /// The boot medium a path starts with: the attached disc when this engine
+    /// can load it, else the imported program, else the bundled firmware.
+    /// One rule for `chooseMode(.emulate)` and `choosePath`, so re-tapping a
+    /// card can never park a loadable disc behind the demo firmware.
+    private mutating func selectDefaultBootSource() {
         switch path {
         case .existingOS:
             bootSource = (discInfo?.canBootEngine == true) ? .disc : .demo
         case .customProgram:
-            bootSource = (importedURL != nil) ? .image : .demo
+            if importedURL != nil {
+                bootSource = .image
+            } else if discInfo?.canBootEngine == true {
+                bootSource = .disc
+            } else {
+                bootSource = .demo
+            }
         }
     }
 
+    /// A disc is attached. In Emulate, a disc whose El Torito image this
+    /// engine can load becomes the boot medium — including on the "A custom
+    /// OS or program" path, where it used to sit read-only next to the
+    /// bundled firmware and boot the demo banner instead of the user's OS.
+    /// A program the user already imported keeps its place; the disc is one
+    /// tap away on the media page. A disc that cannot be loaded leaves the
+    /// current boot source alone, or returns a disc boot to the program or
+    /// the firmware.
     mutating func attachDisc(url: URL, info: DiscInfo?) {
         discURL = url
         discInfo = info
@@ -165,16 +183,34 @@ struct CreateDraft {
            let label = info?.volumeLabel, label != "Untitled disc" {
             name = label
         }
-        if mode == .emulate, path == .existingOS {
+        guard mode == .emulate else { return }
+        switch path {
+        case .existingOS:
             bootSource = (info?.canBootEngine == true) ? .disc : .demo
+        case .customProgram:
+            reconcileDiscBootSource()
         }
     }
 
     mutating func detachDisc() {
         discURL = nil
         discInfo = nil
-        if mode == .emulate, path == .existingOS {
+        guard mode == .emulate else { return }
+        if bootSource == .disc {
+            bootSource = (path == .customProgram && importedURL != nil) ? .image : .demo
+        } else if path == .existingOS {
             bootSource = .demo
+        }
+    }
+
+    /// Keeps the boot medium honest after the disc changes on the "A custom
+    /// OS or program" page: a loadable disc wins over the bundled firmware,
+    /// but never over a program the user imported.
+    private mutating func reconcileDiscBootSource() {
+        if let info = discInfo, info.canBootEngine {
+            if bootSource != .image { bootSource = .disc }
+        } else if bootSource == .disc {
+            bootSource = (importedURL != nil) ? .image : .demo
         }
     }
 
@@ -188,7 +224,9 @@ struct CreateDraft {
 
     mutating func clearProgram() {
         importedURL = nil
-        if bootSource == .image { bootSource = .demo }
+        if bootSource == .image {
+            bootSource = (path == .customProgram && discInfo?.canBootEngine == true) ? .disc : .demo
+        }
     }
 
     /// Splits a pasted `host:port` and trims a scheme off the host.
@@ -240,6 +278,9 @@ struct CreateDraft {
                     ? "Attach an ISO or .img with a bootable El Torito entry to continue."
                     : "This disc's boot entry cannot be loaded, so there is nothing to start."
             case .program:
+                if bootSource == .disc {
+                    return "This disc's boot entry cannot be loaded, so there is nothing to start."
+                }
                 return "Import a RISC-V program, or choose the bundled firmware."
             case .none:
                 return "Attach a medium to continue."
@@ -269,6 +310,9 @@ struct CreateDraft {
             return discURL != nil && discInfo?.canBootEngine == true
         case .program:
             if mode == .simulate { return importedURL != nil }
+            if bootSource == .disc {
+                return discURL != nil && discInfo?.canBootEngine == true
+            }
             return bootSource == .demo || importedURL != nil
         case .none:
             return true
@@ -305,7 +349,11 @@ struct CreateDraft {
                 switch bootSource {
                 case .demo: return "bundled RV32IMA firmware"
                 case .image: return importedURL?.lastPathComponent ?? "no image"
-                case .disc: return discInfo?.volumeLabel ?? "disc"
+                case .disc:
+                    if let info = discInfo, let entry = info.preferredBootEntry {
+                        return "\(info.volumeLabel) · \(entry.platform) El Torito · \(entry.mediaName)"
+                    }
+                    return discInfo?.volumeLabel ?? "disc"
                 }
             }
             guard let info = discInfo else { return "no medium attached" }
@@ -334,9 +382,9 @@ struct CreateDraft {
             ("JIT", wantsJIT ? "on when the kernel allows" : "off · interpreter only"),
             ("Boots", bootDetail),
         ]
-        // A custom-program machine can still keep a disc for the guest to
-        // read. The disc is not what boots, so say so explicitly.
-        if path == .customProgram, attachesDisc {
+        // When the disc is not the medium that boots, a custom-program
+        // machine still keeps it for the guest to read. Say so explicitly.
+        if path == .customProgram, attachesDisc, bootSource != .disc {
             rows.append(("Disc", "\(discInfo?.volumeLabel ?? "attached") · read-only"))
         }
         return rows
@@ -353,7 +401,11 @@ struct CreateDraft {
             }
             return warnings
         }
-        guard let info = discInfo, path == .existingOS, mode == .emulate else { return [] }
+        guard let info = discInfo, mode == .emulate else { return [] }
+        // Say it whenever the disc is the medium that boots, on either path,
+        // and also on the existing-OS page where the disc is what the user
+        // came to boot.
+        guard bootSource == .disc || path == .existingOS else { return [] }
         if !info.canBootEngine {
             return [info.compatibilityNote]
         }

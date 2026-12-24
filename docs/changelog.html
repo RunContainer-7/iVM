@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
+<meta name="description" content="What changed in each iVM release: 0.6.3 makes an attached ISO the boot medium on the custom-OS page and lets existing machines switch to booting their disc; 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,30 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v063">0.6.3 — boot the ISO you attach</h2>
+    <p><strong>Released 24 December 2026.</strong> 0.6.2 made the boot path survive a fault and write a crash
+    line. This release fixes a create-flow trap: an ISO attached on <strong>A custom OS or program</strong> stayed
+    read-only media while the bundled RV32IMA firmware booted, so Start showed the demo banner instead of the
+    user's OS.</p>
+    <ul>
+      <li><strong>An attached ISO is the boot medium.</strong> In Emulate, attaching a disc on the “A custom OS or
+      program” page now selects the disc as the boot source whenever this engine can load its El Torito image —
+      the rule the “An existing OS” page already used. The media page lists the bundled firmware, the attached
+      disc and any imported program in one place, so the boot medium is a visible choice. A program you already
+      imported keeps its place until you pick the disc; a disc that cannot be loaded leaves the firmware as it
+      was, and the page now gives the reason (no boot catalog, or an x86, ARM64 or UEFI image) instead of a
+      generic note.</li>
+      <li><strong>Existing machines can switch.</strong> A machine whose disc was attached only as readable media
+      shows <strong>Boot the disc instead</strong> on its overview when the disc can boot here; Settings → Media
+      has the same <strong>Boot the attached disc</strong> switch, and Save restarts a running machine. No
+      machine has to be rebuilt.</li>
+      <li><strong>The review page says what will boot.</strong> The medium is named with its El Torito entry, the
+      “read-only disc” row appears only when the disc is not the boot medium, and a foreign disc chosen as the
+      medium brings its compatibility note to the review.</li>
+      <li><strong>Version 0.6.3, build 25.</strong> The QEMU x86-64 TCI test build is unchanged; its first
+      device run is still to be confirmed.</li>
+    </ul>
 
     <h2 id="v062">0.6.2 — the crash-proof boot release</h2>
     <p><strong>Released 21 December 2026.</strong> 0.6.1 turned the translator off on iOS 18.4+ and checked RAM
@@ -437,7 +461,7 @@ invalidates the block cache, and a failed mapping stops the engine asking again 
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.2 · MIT</span>
+  <span>iVM 0.6.3 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

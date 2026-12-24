@@ -141,6 +141,118 @@ final class CreateDraftTests: XCTestCase {
         XCTAssertTrue(draft.summaryRows.contains { $0.label == "Disc" }, "the review must not hide the disc")
     }
 
+    // MARK: - A disc as the boot medium
+
+    func testABootableDiscOnTheCustomProgramPathBecomesTheBootMedium() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+        XCTAssertEqual(draft.bootSource, .demo, "with nothing attached the bundled firmware is the medium")
+
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/myos.iso"), info: makeDisc(bootable: true, label: "MYOS"))
+
+        XCTAssertEqual(draft.bootSource, .disc, "attaching a bootable ISO must boot it, not the bundled firmware")
+        XCTAssertTrue(draft.canContinue(from: .third))
+        XCTAssertTrue(draft.canCreate)
+        let spec = draft.makeSpec()
+        XCTAssertEqual(spec.bootSource, .disc)
+        XCTAssertFalse(spec.usesDemoFirmware)
+        XCTAssertTrue(draft.bootDetail.contains("El Torito"), "unexpected boot detail: \(draft.bootDetail)")
+        XCTAssertFalse(
+            draft.summaryRows.contains { $0.label == "Disc" },
+            "the disc is the medium that boots, not a second read-only disc"
+        )
+    }
+
+    func testRechoosingEmulateKeepsAnAttachedBootableDiscAsTheMedium() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/myos.iso"), info: makeDisc(bootable: true, label: "MYOS"))
+        XCTAssertEqual(draft.bootSource, .disc)
+
+        draft.chooseMode(.emulate)
+        XCTAssertEqual(draft.bootSource, .disc, "re-tapping Emulate must not fall back to the demo firmware")
+    }
+
+    func testAnImportedProgramStaysTheBootSourceWhenADiscArrives() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+        draft.attachProgram(url: URL(fileURLWithPath: "/tmp/kernel.bin"))
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/myos.iso"), info: makeDisc(bootable: true, label: "MYOS"))
+        XCTAssertEqual(draft.bootSource, .image, "the program the user imported keeps its place")
+
+        // The media page's disc row sets this directly.
+        draft.bootSource = .disc
+        XCTAssertTrue(draft.canContinue(from: .third))
+        XCTAssertTrue(draft.canCreate)
+        XCTAssertEqual(draft.makeSpec().bootSource, .disc)
+    }
+
+    func testDetachingTheBootDiscFallsBackToProgramOrFirmware() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/myos.iso"), info: makeDisc(bootable: true, label: "MYOS"))
+        XCTAssertEqual(draft.bootSource, .disc)
+        draft.detachDisc()
+        XCTAssertEqual(draft.bootSource, .demo)
+
+        draft.attachProgram(url: URL(fileURLWithPath: "/tmp/kernel.bin"))
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/myos.iso"), info: makeDisc(bootable: true, label: "MYOS"))
+        draft.bootSource = .disc
+        draft.detachDisc()
+        XCTAssertEqual(draft.bootSource, .image)
+    }
+
+    func testClearingTheProgramFallsBackToTheBootableDisc() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+        draft.attachProgram(url: URL(fileURLWithPath: "/tmp/kernel.bin"))
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/myos.iso"), info: makeDisc(bootable: true, label: "MYOS"))
+        XCTAssertEqual(draft.bootSource, .image)
+        draft.clearProgram()
+        XCTAssertEqual(draft.bootSource, .disc, "with no program left, the bootable disc is the medium")
+    }
+
+    func testAForeignDiscOnTheCustomProgramPathIsTheMediumAndExplained() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+        var info = makeDisc(bootable: true, label: "WINDOWS 11")
+        info.bootArchitecture = .x86_64
+        info.bootImageKind = .otherELF
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/win.iso"), info: info)
+
+        XCTAssertEqual(draft.bootSource, .disc, "the ISO is what the user gave, so it is what the machine would try")
+        XCTAssertFalse(info.bootsOnThisEngine)
+        XCTAssertTrue(draft.warnings.contains { $0.contains("x86") }, "the review must say why: \(draft.warnings)")
+    }
+
+    func testSwitchingBackToTheFirmwareKeepsABootableDiscAsReadableMedia() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/myos.iso"), info: makeDisc(bootable: true, label: "MYOS"))
+        draft.bootSource = .demo
+
+        XCTAssertTrue(draft.canContinue(from: .third))
+        XCTAssertEqual(draft.makeSpec().bootSource, .demo)
+        XCTAssertTrue(draft.summaryRows.contains { $0.label == "Disc" })
+        XCTAssertFalse(draft.warnings.contains { $0.contains("x86") })
+    }
+
+    func testAnUnloadableDiscOnTheCustomProgramPathLeavesTheFirmware() {
+        var draft = CreateDraft()
+        draft.chooseMode(.emulate)
+        draft.choosePath(.customProgram)
+        draft.attachDisc(url: URL(fileURLWithPath: "/tmp/data.iso"), info: makeDisc(bootable: false, label: "DATA"))
+        XCTAssertEqual(draft.bootSource, .demo)
+        XCTAssertTrue(draft.canContinue(from: .third))
+    }
+
     // MARK: - Teleoperate rules
 
     func testTeleoperateNeedsAHost() {

@@ -1,4 +1,5 @@
 window.IVM_SEARCH = [
+  { t: "What changed in 0.6.3", s: "Changelog · 0.6.3", u: "changelog.html#v063", k: "attached iso boot medium custom os program demo firmware boot the disc instead settings media" },
   { t: "What changed in 0.6.2", s: "Changelog · 0.6.2", u: "changelog.html#v062", k: "crash fault guard jit fallback interpreter crash log signal boot.bin snapshot restore" },
   { t: "What changed in 0.6.1", s: "Changelog · 0.6.1", u: "changelog.html#v061", k: "boot crash jit ios 18.4 26 interpreter ram memory budget engine log settings" },
   { t: "What changed in 0.6.0", s: "Changelog · 0.6.0", u: "changelog.html#v060", k: "qemu x86_64 tci engine spike seabios vnc frameworks gpl" },
@@ -8,7 +9,7 @@ window.IVM_SEARCH = [
   { t: "What changed in 0.3.2", s: "Changelog · 0.3.2", u: "changelog.html#v032", k: "elf own os kernel flat binary load entry" },
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative qemu" },
   { t: "Boot an OS you built", s: "Machines · Own OS", u: "machines.html#own-os", k: "elf elf32 riscv kernel linker entry uart memory map build clang" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.6.2 unsigned download" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.6.3 unsigned download" },
   { t: "The x86 engine test (QEMU TCI)", s: "Engines · QEMU", u: "engines.html#qemu", k: "qemu x86_64 tci interpreter vnc spike seabios q35" },
   { t: "Teleoperate a PC over VNC", s: "Engines · Teleoperate", u: "engines.html#teleoperate", k: "vnc rfb remote desktop screen sharing mac windows linux keychain local network" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },

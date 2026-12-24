@@ -13,6 +13,11 @@ struct MachineSettingsView: View {
     @State private var wantsJIT: Bool
     @State private var showingDelete = false
     @State private var mediaNote: String?
+    /// The boot medium being edited: the attached disc, the imported image
+    /// or the bundled firmware. Save applies it and restarts a running machine.
+    @State private var bootSource: BootSource
+    @State private var fallbackBootSource: BootSource
+    @State private var discInfo: DiscInfo?
 
     @State private var remoteHost: String
     @State private var remotePort: Int
@@ -25,6 +30,8 @@ struct MachineSettingsView: View {
         _memoryMB = State(initialValue: machine.spec.memoryMB)
         _speed = State(initialValue: machine.spec.speed)
         _wantsJIT = State(initialValue: machine.spec.wantsJIT)
+        _bootSource = State(initialValue: machine.spec.bootSource)
+        _fallbackBootSource = State(initialValue: machine.spec.bootSource == .image ? .image : .demo)
         _remoteHost = State(initialValue: machine.spec.remote?.host ?? "")
         _remotePort = State(initialValue: machine.spec.remote?.port ?? 5900)
         _remotePassword = State(initialValue: RemoteCredentialStore.password(for: machine.id) ?? "")
@@ -79,6 +86,9 @@ struct MachineSettingsView: View {
                         ? "Its record and its saved password are removed. The other computer is not touched."
                         : "Its folder, boot image, disc and saved password are removed too."
                 )
+            }
+            .task(id: machine.discURL.path) {
+                await readDiscInfo()
             }
         }
     }
@@ -332,6 +342,33 @@ struct MachineSettingsView: View {
                     }
                 }
 
+                if machine.spec.mode == .emulate, let info = discInfo {
+                    Divider()
+                    Toggle(isOn: Binding(
+                        get: { bootSource == .disc },
+                        set: { on in bootSource = on ? .disc : fallbackBootSource }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Boot the attached disc")
+                                .font(.system(size: 14, weight: .medium, design: .rounded))
+                            Text(info.bootsOnThisEngine
+                                 ? "Its El Torito image loads at 0x8000_0000 and runs as RISC-V."
+                                 : "\(info.guestMedia.title) — this engine cannot boot this image.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(Theme.mintDeep)
+                    // A disc that cannot boot here can still be switched OFF when
+                    // a machine already has it as its (refused) medium.
+                    .disabled(!info.bootsOnThisEngine && bootSource != .disc)
+                    Text(bootDiscNote(info))
+                        .font(.caption)
+                        .foregroundStyle(info.bootsOnThisEngine ? Color.secondary : Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if let mediaNote = mediaNote {
                     Text(mediaNote)
                         .font(.caption)
@@ -342,6 +379,30 @@ struct MachineSettingsView: View {
             .padding(16)
             .cardSurface()
         }
+    }
+
+    /// The disc, read when the sheet opens. A mapped ISO parse is quick, but
+    /// it still runs off the main thread so a 4 GB file cannot stall the sheet.
+    private func readDiscInfo() async {
+        guard machine.spec.mode == .emulate else {
+            discInfo = nil
+            return
+        }
+        discInfo = await machine.readDiscInfo()
+    }
+
+    /// One sentence under the boot switch, so its two states are not a
+    /// guessing game.
+    private func bootDiscNote(_ info: DiscInfo) -> String {
+        guard info.bootsOnThisEngine else { return info.compatibilityNote }
+        if bootSource == .disc {
+            return "Saving makes this disc the boot medium instead of \(bootsWithoutDisc)."
+        }
+        return "Off: this machine boots \(bootsWithoutDisc)."
+    }
+
+    private var bootsWithoutDisc: String {
+        fallbackBootSource == .image ? "its imported boot image" : "the bundled RV32IMA firmware"
     }
 
     private var dangerSection: some View {
@@ -380,10 +441,16 @@ struct MachineSettingsView: View {
     private func detachDisc() {
         machine.session.stop()
         library.removeDisc(for: machine)
-        if machine.spec.bootSource == .disc {
-            machine.spec.bootSource = .demo
-            machine.spec.usesDemoFirmware = true
-            mediaNote = "The disc was detached. This machine now boots its bundled RV32IMA firmware."
+        discInfo = nil
+        if bootSource == .disc || machine.spec.bootSource == .disc {
+            // Keep the local switch in step with the record: Save must not put
+            // a detached disc back as the boot medium.
+            bootSource = fallbackBootSource
+            machine.spec.bootSource = fallbackBootSource
+            machine.spec.usesDemoFirmware = fallbackBootSource == .demo
+            mediaNote = fallbackBootSource == .image
+                ? "The disc was detached. This machine now boots its imported boot image."
+                : "The disc was detached. This machine now boots its bundled RV32IMA firmware."
         } else {
             mediaNote = "The disc was detached."
         }
@@ -428,6 +495,10 @@ struct MachineSettingsView: View {
             }
         } else {
             machine.spec.wantsJIT = wantsJIT
+            if machine.spec.mode == .emulate {
+                machine.spec.bootSource = bootSource
+                machine.spec.usesDemoFirmware = bootSource == .demo
+            }
         }
 
         library.save()
