@@ -138,30 +138,11 @@ final class VMLibrary: ObservableObject {
         // matters when the disc is gigabytes — and it also cleans up a file
         // nothing else will read. A URL from outside the container (the
         // simulator, a debug harness) still has to be copied.
-        if isDisposableImportSource(url),
+        if DiscImport.isDisposableSource(url),
            (try? FileManager.default.moveItem(at: url, to: machine.discURL)) != nil {
             return
         }
         try FileManager.default.copyItem(at: url, to: machine.discURL)
-    }
-
-    /// Whether a URL is a throwaway copy the system made for this app.
-    private func isDisposableImportSource(_ url: URL) -> Bool {
-        let path = directoryPath(url)
-        let temporary = directoryPath(URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true))
-        let inbox = directoryPath(
-            FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Inbox", isDirectory: true)
-        )
-        return path.hasPrefix(temporary) || path.hasPrefix(inbox)
-    }
-
-    /// A path with symlinks resolved and a trailing slash, so `/tmp/a.iso`
-    /// matches the `/tmp/` prefix but `/tmpfoo/a.iso` does not.
-    private func directoryPath(_ url: URL) -> String {
-        var path = url.resolvingSymlinksInPath().path
-        if !path.hasSuffix("/") { path += "/" }
-        return path
     }
 
     func removeDisc(for machine: VirtualMachine) {
@@ -177,6 +158,30 @@ final class VMLibrary: ObservableObject {
     /// The iVM folder, exposed so machines can be inspected over the Files app
     /// (the app declares `UIFileSharingEnabled`).
     var storageRoot: URL { root }
+}
+
+/// Where a picked file comes from, for the importers that move instead of
+/// copying.
+enum DiscImport {
+    /// Whether a URL is a throwaway copy the system made for this app: the
+    /// picker's copy in tmp, or a file opened from Files in Inbox.
+    static func isDisposableSource(_ url: URL) -> Bool {
+        let path = directoryPath(url)
+        let temporary = directoryPath(URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true))
+        let inbox = directoryPath(
+            FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Inbox", isDirectory: true)
+        )
+        return path.hasPrefix(temporary) || path.hasPrefix(inbox)
+    }
+
+    /// A path with symlinks resolved and a trailing slash, so `/tmp/a.iso`
+    /// matches the `/tmp/` prefix but `/tmpfoo/a.iso` does not.
+    static func directoryPath(_ url: URL) -> String {
+        var path = url.resolvingSymlinksInPath().path
+        if !path.hasSuffix("/") { path += "/" }
+        return path
+    }
 }
 
 enum DiscImportError: LocalizedError {

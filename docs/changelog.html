@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.6.3 makes an attached ISO the boot medium on the custom-OS page and lets existing machines switch to booting their disc; 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
+<meta name="description" content="What changed in each iVM release: 0.7.0 gives the QEMU x86-64 test engine an installer ISO drive and a sparse writable disk; 0.6.3 makes an attached ISO the boot medium on the custom-OS page and lets existing machines switch to booting their disc; 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,35 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v070">0.7.0 — attach an ISO and a disk to QEMU</h2>
+    <p><strong>Released 25 December 2026.</strong> 0.6.0 proved the QEMU x86-64 engine loads and draws a frame,
+    with no drive attached. This release gives it the two drives an installer needs: a read-only CD-ROM for the
+    chosen ISO and a writable raw hard disk. The x86 engine test is now a boot-media picker instead of a bare
+    SeaBIOS screen. The first run on a physical device is still to be confirmed.</p>
+    <ul>
+      <li><strong>An installer ISO and a writable disk.</strong> About → <strong>x86 engine test (spike)</strong>
+      now opens on a Boot media screen: <strong>Choose</strong> copies a picked <code>.iso</code> (up to 4 GB) into
+      <code>Documents/qemu-spike/installer.iso</code>, and <strong>Create disk</strong> makes a sparse raw disk
+      there (<code>disk.img</code>, 512 MB, 2 GB or 4 GB) that uses phone space only as the guest writes. Each
+      medium can be removed or replaced before the engine starts; replacing a disk asks first. Free space is
+      checked before a copy or a new disk.</li>
+      <li><strong>QEMU boots the CD first, then the disk.</strong> The drives use the q35 layout UTM uses: a
+      read-only raw <code>ide-cd</code> on <code>ide.0</code> and a writable raw <code>ide-hd</code> on
+      <code>ide.1</code>, both with <code>format=raw</code>. With an ISO the boot order is
+      <code>once=d,menu=on</code>, so the first boot comes from the disc and a reboot after an install lands on the
+      hard disk; with no ISO the default order tries the disk. <code>menu=on</code> keeps the SeaBIOS menu on
+      Esc.</li>
+      <li><strong>The screen starts on demand.</strong> Opening the test no longer starts QEMU immediately: choose
+      the media, then tap <strong>Start engine</strong>. QEMU still starts once per app launch, so media stay fixed
+      after Start; leaving and reopening the screen reconnects to the VNC server that is running. The controls line
+      names the attached media.</li>
+      <li><strong>What it does not do yet.</strong> UEFI is not wired up, so media that needs it (Windows 10/11
+      installers, most desktop Linux ISOs) still will not boot. The engine is not behind the create flow or
+      <code>MachineSession</code>, and a run on a phone is still to be confirmed. BIOS-era media — FreeDOS,
+      Windows 95/XP, small Linux images — is what this step is for.</li>
+      <li><strong>Version 0.7.0, build 26.</strong> The rest of the app is unchanged from 0.6.3.</li>
+    </ul>
 
     <h2 id="v063">0.6.3 — boot the ISO you attach</h2>
     <p><strong>Released 24 December 2026.</strong> 0.6.2 made the boot path survive a fault and write a crash
@@ -461,7 +490,7 @@ invalidates the block cache, and a failed mapping stops the engine asking again 
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.3 · MIT</span>
+  <span>iVM 0.7.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

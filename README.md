@@ -73,6 +73,11 @@ iVM takes the honest interpreter route from the start and owns it:
   executes** — x86 or ARM64 code is never handed to the RISC-V CPU, and the overview disables Start instead of
   leading into a halt. UTM
   boots those because it bundles QEMU and UEFI firmware; iVM's honest alternative is Teleoperate.
+- **x86 engine test (QEMU)** — since 0.6.0 the device build embeds UTM SE's QEMU x86-64 engine
+  (TCI interpreter, no JIT) behind About → x86 engine test. Since 0.7.0 the test screen attaches an
+  installer ISO as a read-only IDE CD and a sparse writable disk (512 MB / 2 GB / 4 GB) as a raw IDE
+  hard disk, boots the CD first and then the disk, and shows QEMU's loopback VNC server through iVM's
+  RFB client. No UEFI yet and it is not a machine type; a device run is still to be confirmed.
 - **JIT** — RV32IMA basic blocks compiled to ARM64 and executed from executable memory, with
   the interpreter as the fallback and the oracle. Needs `get-task-allow` plus StikDebug; enabling
   it while a machine runs installs the translator between slices. The engine strip always says
@@ -131,6 +136,8 @@ iVM/
                   MachineSnapshot — the saved-state format
                   JITSupport — runtime executable-memory probe
                   FirmwareImage — generated boot image
+    QEMU/         QEMUEngine — UTM SE's QEMU x86-64 in-process (TCI)
+                  QEMUSpikeMedia — the test screen's installer ISO and sparse disk
     ConsoleBuffer  byte stream → displayable text
     MachineSession thread, slices, input queue, lifecycle, remote mirror
   Remote/         RFBProtocol, RFBFramebuffer, RFBDes, RFBTransport, RFBKeysym

@@ -59,6 +59,8 @@ final class QEMUEngine: ObservableObject {
     private typealias VoidFunction = @convention(c) () -> Void
 
     private var thread: Thread?
+    private var isoPath: String?
+    private var diskPath: String?
     private var arguments: [String] = []
     private var argumentPointers: [UnsafeMutablePointer<CChar>] = []
     private var argumentVector: UnsafeMutablePointer<UnsafePointer<CChar>?>?
@@ -80,8 +82,12 @@ final class QEMUEngine: ObservableObject {
 
     // MARK: - Lifecycle
 
-    func start() {
+    /// Starts QEMU once per app launch. The media are read now, when the
+    /// command line is built; a later call returns without effect.
+    func start(iso: URL? = nil, disk: URL? = nil) {
         guard thread == nil else { return }
+        isoPath = iso?.path
+        diskPath = disk?.path
         state = .starting
         prepareLog()
         // UTM points TMPDIR at the app container before qemu_init; QEMU and
@@ -98,6 +104,10 @@ final class QEMUEngine: ObservableObject {
         }
         if let missing = missingFirmware(in: qemuDirectory) {
             fail("missing firmware: \(missing)")
+            return
+        }
+        if let missing = missingMedia() {
+            fail(missing)
             return
         }
         // UTM loads QEMU with RTLD_LOCAL and default (lazy) binding. RTLD_NOW
@@ -218,8 +228,48 @@ final class QEMUEngine: ObservableObject {
         }
     }
 
+    /// Why an attached medium cannot be opened, checked before QEMU runs so a
+    /// missing file is a message instead of QEMU's exit().
+    private func missingMedia() -> String? {
+        if let path = isoPath, !FileManager.default.fileExists(atPath: path) {
+            return "the installer ISO is missing"
+        }
+        if let path = diskPath, !FileManager.default.fileExists(atPath: path) {
+            return "the virtual disk is missing"
+        }
+        return nil
+    }
+
     private func makeArguments(qemuDirectory: URL) -> [String] {
-        [
+        QEMUEngine.arguments(
+            qemuDirectory: qemuDirectory,
+            isoPath: isoPath,
+            diskPath: diskPath,
+            vncDisplay: vncDisplay,
+            serialPath: serialPath()
+        )
+    }
+
+    /// The QEMU command line, in one testable place.
+    ///
+    /// The drives use the layout UTM gives a q35 machine: the board's AHCI
+    /// controller offers two IDE buses, so the CD sits alone on `ide.0` and
+    /// the hard disk alone on `ide.1`. The CD is a read-only raw drive named
+    /// `driveCD`; the disk is a writable raw drive named `driveDisk`. Raw is
+    /// named explicitly so QEMU does not probe the file or restrict block 0.
+    ///
+    /// With an ISO attached the first boot comes from the CD (`once=d`), and
+    /// later boots use the default order, hard disk first. An installer that
+    /// reboots therefore lands on the disk it just wrote. `menu=on` keeps the
+    /// SeaBIOS boot menu on Esc.
+    static func arguments(
+        qemuDirectory: URL,
+        isoPath: String?,
+        diskPath: String?,
+        vncDisplay: Int,
+        serialPath: String
+    ) -> [String] {
+        var arguments = [
             "qemu-system-x86_64",
             "-L", qemuDirectory.path,
             "-name", "iVM x86 engine spike",
@@ -230,9 +280,26 @@ final class QEMUEngine: ObservableObject {
             "-m", "512",
             "-display", "none",
             "-vnc", "127.0.0.1:\(vncDisplay)",
-            "-boot", "menu=on",
-            "-serial", "file:\(serialPath())",
         ]
+        if let isoPath = isoPath {
+            arguments += ["-device", "ide-cd,bus=ide.0,drive=driveCD"]
+            arguments += [
+                "-drive",
+                "file=\(isoPath),if=none,id=driveCD,media=cdrom,format=raw,readonly=on",
+            ]
+        }
+        if let diskPath = diskPath {
+            arguments += ["-device", "ide-hd,bus=ide.1,drive=driveDisk"]
+            arguments += [
+                "-drive",
+                "file=\(diskPath),if=none,id=driveDisk,media=disk,format=raw",
+            ]
+        }
+        arguments += [
+            "-boot", isoPath != nil ? "once=d,menu=on" : "menu=on",
+            "-serial", "file:\(serialPath)",
+        ]
+        return arguments
     }
 
     private func makeArgumentVector() -> UnsafeMutablePointer<UnsafePointer<CChar>?>? {

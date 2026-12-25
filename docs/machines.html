@@ -41,7 +41,8 @@
 
     <p>The architecture field already has three cases because the UI should not have to be rebuilt when a
     second engine lands. Only <code>.riscv32</code> has an engine behind it in the library and create flow. 0.6.0
-    adds a QEMU x86-64 test screen (About → x86 engine test), but it is not a machine type yet; <code>.arm64</code>
+    adds a QEMU x86-64 test screen (About → x86 engine test; with an ISO and a writable disk since 0.7.0), but it is
+    not a machine type yet; <code>.arm64</code>
     and <code>.x86_64</code> still refuse to start from the library with an explanation rather than pretending.</p>
 
     <h2 id="create">The create flow is five pages</h2>
@@ -64,9 +65,9 @@
     identified before it runs.</p>
     <p>Media for another CPU is named on page 3. Windows installers and desktop-Linux images are x86-64 or ARM64;
     the RV32 engine is RV32IMA, so they cannot boot here, and the page says why instead of letting you wait for a
-    boot that cannot happen. UTM boots those because it bundles QEMU and UEFI. 0.6.0 brings UTM SE's QEMU x86-64
-    engine in as a test spike, but it has no disc attached and the create flow cannot hand it a PC image yet; until
-    then the honest alternative here is Teleoperate.</p>
+    boot that cannot happen. UTM boots those because it bundles QEMU and UEFI. UTM SE's QEMU x86-64 engine is in as
+    a test spike; since 0.7.0 it can attach an ISO and a writable disk on its own screen, but the create flow cannot
+    hand it a PC image yet; until then the honest alternative here is Teleoperate.</p>
 
     <h2 id="storage">Where it lives on disk</h2>
     <p>Inside the app's Documents folder, which the app exposes to the Files app:</p>
@@ -105,7 +106,8 @@
       <code>boot.bin</code> without a migration step. Since 0.5.0 saved states live in
       <code>&lt;uuid&gt;/snapshots/&lt;uuid&gt;.ivms</code>. The local RV32 engine appends its start, engine and halt
       lines to <code>Documents/ivm-engine.log</code>. The QEMU test build is not a machine type yet and keeps its
-      own logs at the top of <code>Documents/</code>: <code>qemu-spike.log</code> and <code>qemu-serial.log</code>.</p>
+      own logs at the top of <code>Documents/</code>: <code>qemu-spike.log</code> and <code>qemu-serial.log</code>;
+      its chosen ISO and disk live in <code>Documents/qemu-spike/</code>.</p>
     </div>
 
     <h2 id="teleoperate">Teleoperate machines</h2>
@@ -232,7 +234,8 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
     UEFI application), or a Windows or desktop-Linux medium whose boot entry is a flat BIOS stub, is identified from
     its header, label and files and refused before it runs: the overview disables Start with the reason. Only an
     unidentified flat image is attempted, through the interpreter, and a boot that prints nothing is stopped after
-    30 seconds. The 0.6.0 QEMU x86-64 test engine has no disc attached yet, so it does not change this path.</p>
+    30 seconds. The QEMU x86-64 test engine keeps its own ISO and disk on its test screen (About → x86 engine
+    test, drives since 0.7.0), so it does not change this create-flow path.</p>
     <p>The disc is copied into the machine's folder in the background, so a 4 GB ISO no longer looks like a
     frozen screen. Create stays disabled while the disc is being inspected; once you press Create, the sheet
     stays open with copy progress, and a failed copy removes the half-made machine and shows why.</p>
@@ -312,7 +315,7 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.3 · MIT</span>
+  <span>iVM 0.7.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

@@ -47,6 +47,19 @@
       </table>
     </div>
 
+    <h2 id="shipped-070">Shipped in 0.7.0 — drives on the QEMU test screen</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Item</th><th>Proof</th></tr></thead>
+        <tbody>
+          <tr><td>Installer ISO drive</td><td>Picked ISO copied to <code>Documents/qemu-spike/installer.iso</code> (empty, over 4 GB and over-free-space files refused); attached as read-only raw <code>ide-cd</code> on <code>ide.0</code></td></tr>
+          <tr><td>Writable virtual disk</td><td>Sparse raw <code>disk.img</code> (512 MB / 2 GB / 4 GB) made with <code>ftruncate</code>; unit test checks the file is sparse; attached as raw <code>ide-hd</code> on <code>ide.1</code></td></tr>
+          <tr><td>Boot order</td><td><code>-boot once=d,menu=on</code> with an ISO: the disc boots first, a reboot lands on the disk. Argument builder tested</td></tr>
+          <tr><td>Device run</td><td>Not yet verified on a phone here — the first SeaBIOS frame and <code>Documents/qemu-spike.log</code> from a real device are the next check</td></tr>
+        </tbody>
+      </table>
+    </div>
+
     <h2 id="shipped">Shipped in 0.2.0</h2>
     <div class="tablewrap">
       <table>
@@ -95,15 +108,15 @@
     <p>0.6.0 proves the engine loads, initialises and draws a frame. A bootable x86-64 machine needs three more
     pieces, in this order:</p>
     <ol>
-      <li><strong>A disk and an ISO drive on QEMU.</strong> Attach the chosen installer ISO and a writable virtual
-      disk to the q35 machine instead of booting with none.</li>
+      <li><strong>A disk and an ISO drive on QEMU — shipped in 0.7.0.</strong> The test screen attaches the chosen
+      installer ISO as a read-only CD and a sparse writable disk as a raw IDE hard disk, and boots the CD first.</li>
       <li><strong>UEFI.</strong> Hand QEMU the EDK2 firmware that is already staged, so a Windows installer gets the
       boot services it expects.</li>
       <li><strong>Wire the engine behind <code>MachineSession</code>.</strong> Then the create flow, the machine
       overview, pause/stop and the console apply to an x86-64 machine, not just the spike screen.</li>
     </ol>
     <p><strong>Done when:</strong> the Windows installer reaches its first screen from an ISO attached in iVM, and
-    the result is confirmed on a device.</p>
+    the result is confirmed on a device. A BIOS-era installer is the earlier checkpoint for step 1.</p>
 
     <h2 id="later">Later</h2>
 
@@ -158,7 +171,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.3 · MIT</span>
+  <span>iVM 0.7.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

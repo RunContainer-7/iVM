@@ -26,18 +26,20 @@
     <h2 id="linux">Can it run Linux?</h2>
     <p>No. iVM's RV32 engine cannot run Linux: it has machine mode, CSRs, a timer and a read-only disc,
     but no supervisor mode, no MMU, no device tree, nothing that can keep a file — a kernel would fault at its
-    first supervisor-mode CSR write. The 0.6.0 QEMU x86-64 test engine is built to execute x86-64 code, but it
-    has no disk, ISO or UEFI handoff yet, so it has no Linux installer to boot either. See
+    first supervisor-mode CSR write. The QEMU x86-64 test engine in About can execute x86-64 code and, since 0.7.0,
+    boot a BIOS-era ISO onto a writable disk, but it has no UEFI handoff and is not behind the create flow, so there
+    is no Linux installer to boot from a machine yet. See
     <a href="limits.html#guests">why “no Linux” is not a bug report</a>. If you need Linux on iOS today, UTM SE
     is the app for that.</p>
 
     <h2 id="windows">Can it boot a Windows ISO?</h2>
-    <p>Not yet. 0.6.0 embeds UTM SE's QEMU x86-64 engine (TCI interpreter, no JIT); the x86 engine test in About is
-    built to start a q35 PC with SeaBIOS, and its first device run is still to be confirmed. Even when it runs,
-    that test build has no disk or ISO attached and does not hand QEMU to UEFI firmware yet, so the expected
-    screen is “No bootable device”. The RV32 engine still refuses a Windows ISO before it runs, by its header or
-    label. Booting the Windows installer is the next step: attach the ISO and a virtual disk to QEMU, add the UEFI
-    handoff, and wire the engine into the machine flow.</p>
+    <p>Not from a normal machine yet. Since 0.7.0 the x86 engine test in About can attach a Windows installer ISO and
+    a writable virtual disk, boot the ISO first on a q35 PC, and let the installer write to the disk; its first run
+    on a physical device is still to be confirmed. The test engine does not hand QEMU to UEFI firmware yet, so
+    BIOS-era Windows (95, XP, 32-bit 7 where the ISO fits under 4 GB) is the media it targets — Windows 10/11 need
+    UEFI. The RV32 engine still refuses a Windows ISO before it runs, by its header or label. Booting the Windows
+    installer from the create flow is the next step: add the UEFI handoff and wire the engine into the machine
+    flow.</p>
     <p>What iVM can do with a PC today is Teleoperate it: run a VNC server on the Windows machine and drive its
     real screen and keyboard from the phone. That works, and it needs no special entitlement.</p>
 
@@ -56,8 +58,8 @@
     <p>Simulate mode goes further in one narrow direction: a single program with <code>ecall</code> serviced by the
     app, so you can print and exit without writing any firmware at all.</p>
     <p>Since 0.6.0 there is also a separate x86 engine test: UTM SE's QEMU x86_64 running in TCI mode, started from
-    About. It is built to execute x86-64 code and run SeaBIOS, but has no disk, ISO or UEFI handoff yet, so it has
-    nothing else to boot.</p>
+    About. Since 0.7.0 it can attach an installer ISO and a writable virtual disk, so a BIOS-era x86 PC can boot from
+    the disc and install to the disk. UEFI is still missing, and the test screen is not a machine type yet.</p>
 
     <h2 id="own-os">Can I run my own OS?</h2>
     <p>If it targets bare-metal RV32IMA, yes. Link it at <code>0x8000_0000</code> and import the flat
@@ -68,9 +70,9 @@
     <p>If the same image is the El Torito boot entry of an ISO, attach that ISO in the create flow — on either
     Emulate page — and the disc becomes the boot medium. Since 0.6.3 this works on “A custom OS or program” too;
     before that the bundled firmware stayed selected there and booted the demo banner.</p>
-    <p>An x86, ARM64 or 64-bit RISC-V OS cannot run in the RV32 engine: it decodes RV32IMA only. The 0.6.0 QEMU
-    test engine is built to execute x86-64, but has no disk, ISO or UEFI handoff yet, so it cannot boot an OS
-    either.</p>
+    <p>An x86, ARM64 or 64-bit RISC-V OS cannot run in the RV32 engine: it decodes RV32IMA only. Since 0.7.0 an
+    x86-64 OS that boots from a BIOS-era ISO can be tried on the QEMU test screen (About → x86 engine test) with an
+    attached disk; there is no UEFI handoff, no create-flow path and no ARM64 engine yet.</p>
 
     <h2 id="jailbreak">Does it need a jailbreak or TrollStore?</h2>
     <p>No. That is the whole design constraint. iVM declares only <code>get-task-allow</code>, which a development certificate includes, so a normal free Apple ID can sign
@@ -99,8 +101,9 @@
     is refused before it runs: its ELF/PE header or UEFI subsystem is read, and a Windows or desktop-Linux medium
     is identified by its label and files even when the boot entry is a flat BIOS stub. Only an unidentified flat
     image is attempted, through the interpreter, with a 30-second silent-boot stop. Sectors are readable through
-    the window at <code>0x1000_2000</code>. The 0.6.0 QEMU test engine has no disc attached yet, so it cannot boot
-    an ISO either. Details on <a href="engines.html#iso">ISO boot</a>.</p>
+    the window at <code>0x1000_2000</code>. Since 0.7.0 the QEMU test screen can boot a PC ISO on its own q35
+    machine with a writable disk (BIOS-era media; no UEFI yet), but the create-flow disc path is still RV32 only.
+    Details on <a href="engines.html#iso">ISO boot</a>.</p>
 
     <h2 id="app-store">Why isn't it on the App Store?</h2>
     <p>App Review guideline 2.5.2 restricts apps that execute downloaded code, and a virtual machine is the
@@ -142,9 +145,9 @@
 
     <h2 id="contribute">Can I contribute?</h2>
     <p>The repository is public and MIT licensed: <a href="https://github.com/RunContainer-7/iVM">RunContainer-7/iVM</a>.
-    The most useful contributions right now are a writable block device, an ARM64 engine, and the disk/ISO and UEFI
-    handoff that turns the QEMU test engine into a bootable x86-64 machine — each of them has a clear definition of
-    done and a test that can prove it.</p>
+    The most useful contributions right now are a writable block device for the RV32 engine, an ARM64 engine, and
+    the UEFI handoff and create-flow wiring that turn the QEMU test engine into an x86-64 machine type — each of
+    them has a clear definition of done and a test that can prove it.</p>
 
     <nav data-chrome="pager"></nav>
   </main>
@@ -153,7 +156,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.3 · MIT</span>
+  <span>iVM 0.7.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

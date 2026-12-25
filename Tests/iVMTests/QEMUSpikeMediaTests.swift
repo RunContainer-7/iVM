@@ -1,0 +1,355 @@
+import XCTest
+
+@testable import iVM
+
+/// The x86 engine test now gets drives. These tests cover the two halves that
+/// can run without QEMU: the command line it is handed, and the media folder
+/// the screen manages.
+final class QEMUSpikeMediaTests: XCTestCase {
+    private var root: URL!
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUpWithError() throws {
+        suiteName = "QEMUSpikeMediaTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        defaults.removePersistentDomain(forName: suiteName)
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("qemu-media-tests-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private func makeMedia(available: Int64? = 64 * 1024 * 1024 * 1024) -> QEMUSpikeMedia {
+        QEMUSpikeMedia(
+            directory: root.appendingPathComponent("qemu-spike", isDirectory: true),
+            defaults: defaults,
+            availableCapacity: { _ in available }
+        )
+    }
+
+    private func temporaryFile(named name: String, bytes: Data) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString)-\(name)")
+        try bytes.write(to: url)
+        return url
+    }
+
+    // MARK: - QEMU arguments
+
+    func testArgumentsWithNoMediaKeepTheBareQ35Machine() {
+        let directory = URL(fileURLWithPath: "/tmp/qemu firmware")
+        let arguments = QEMUEngine.arguments(
+            qemuDirectory: directory,
+            isoPath: nil,
+            diskPath: nil,
+            vncDisplay: 1,
+            serialPath: "/tmp/qemu-serial.log"
+        )
+        XCTAssertEqual(arguments, [
+            "qemu-system-x86_64",
+            "-L", directory.path,
+            "-name", "iVM x86 engine spike",
+            "-machine", "q35",
+            "-accel", "tcg",
+            "-cpu", "max",
+            "-smp", "1",
+            "-m", "512",
+            "-display", "none",
+            "-vnc", "127.0.0.1:1",
+            "-boot", "menu=on",
+            "-serial", "file:/tmp/qemu-serial.log",
+        ])
+    }
+
+    func testAnISOIsAReadOnlyIDECDThatBootsFirst() {
+        let arguments = QEMUEngine.arguments(
+            qemuDirectory: URL(fileURLWithPath: "/fw"),
+            isoPath: "/media/installer.iso",
+            diskPath: nil,
+            vncDisplay: 1,
+            serialPath: "/tmp/s.log"
+        )
+        XCTAssertTrue(arguments.contains("ide-cd,bus=ide.0,drive=driveCD"))
+        XCTAssertTrue(arguments.contains("file=/media/installer.iso,if=none,id=driveCD,media=cdrom,format=raw,readonly=on"))
+        XCTAssertFalse(arguments.contains { $0.contains("ide-hd") || $0.contains("driveDisk") })
+        XCTAssertEqual(value(after: "-boot", in: arguments), "once=d,menu=on")
+    }
+
+    func testADiskIsAWritableIDEHardDiskOnTheSecondBus() {
+        let arguments = QEMUEngine.arguments(
+            qemuDirectory: URL(fileURLWithPath: "/fw"),
+            isoPath: nil,
+            diskPath: "/media/disk.img",
+            vncDisplay: 1,
+            serialPath: "/tmp/s.log"
+        )
+        XCTAssertTrue(arguments.contains("ide-hd,bus=ide.1,drive=driveDisk"))
+        XCTAssertTrue(arguments.contains("file=/media/disk.img,if=none,id=driveDisk,media=disk,format=raw"))
+        XCTAssertFalse(arguments.contains { $0.contains("ide-cd") || $0.contains("driveCD") })
+        XCTAssertFalse(arguments.contains { $0.contains("readonly=on") }, "the disk must stay writable")
+        XCTAssertEqual(value(after: "-boot", in: arguments), "menu=on", "with no ISO the default order tries the disk first")
+    }
+
+    func testBothMediaShareTheTwoIDEBusesAndTheCDBootsFirst() {
+        let arguments = QEMUEngine.arguments(
+            qemuDirectory: URL(fileURLWithPath: "/fw"),
+            isoPath: "/media/installer.iso",
+            diskPath: "/media/disk.img",
+            vncDisplay: 1,
+            serialPath: "/tmp/s.log"
+        )
+        XCTAssertTrue(arguments.contains("ide-cd,bus=ide.0,drive=driveCD"))
+        XCTAssertTrue(arguments.contains("ide-hd,bus=ide.1,drive=driveDisk"))
+        XCTAssertEqual(value(after: "-boot", in: arguments), "once=d,menu=on")
+    }
+
+    func testEveryDeviceNamesADriveBackendThatExists() {
+        let arguments = QEMUEngine.arguments(
+            qemuDirectory: URL(fileURLWithPath: "/fw"),
+            isoPath: "/media/installer.iso",
+            diskPath: "/media/disk.img",
+            vncDisplay: 1,
+            serialPath: "/tmp/s.log"
+        )
+        let devices = values(after: "-device", in: arguments)
+        let drives = values(after: "-drive", in: arguments)
+        XCTAssertEqual(devices.count, 2)
+        for device in devices {
+            guard let range = device.range(of: "drive=") else {
+                XCTFail("device without a drive: \(device)")
+                continue
+            }
+            let id = device[range.upperBound...].split(separator: ",").first.map(String.init) ?? ""
+            XCTAssertTrue(drives.contains { $0.contains("id=\(id),") }, "no backend for \(device)")
+        }
+    }
+
+    // MARK: - The ISO
+
+    func testImportingAnISOFromThePickersTemporaryCopyMovesItIntoPlace() async throws {
+        let media = makeMedia()
+        let bytes = Data((0..<4096).map { UInt8($0 % 251) })
+        let source = try temporaryFile(named: "My Installer.iso", bytes: bytes)
+        defer { try? FileManager.default.removeItem(at: source) }
+
+        let imported = await media.importISO(from: source)
+
+        XCTAssertTrue(imported)
+        XCTAssertNil(media.errorMessage)
+        XCTAssertTrue(media.hasISO)
+        XCTAssertEqual(media.isoDisplayName, source.lastPathComponent)
+        XCTAssertEqual(media.isoBytes, Int64(bytes.count))
+        XCTAssertEqual(media.attachedISOPath, media.isoURL.path)
+        XCTAssertEqual(try Data(contentsOf: media.isoURL), bytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path), "the picker's tmp copy is moved, not left behind")
+        XCTAssertEqual(media.isoURL.lastPathComponent, "installer.iso")
+        XCTAssertFalse(media.isoURL.path.contains(","), "QEMU's -drive file= cannot carry a comma")
+    }
+
+    func testAnEmptyFileIsRefused() async throws {
+        let media = makeMedia()
+        let source = try temporaryFile(named: "empty.iso", bytes: Data())
+        defer { try? FileManager.default.removeItem(at: source) }
+
+        let imported = await media.importISO(from: source)
+
+        XCTAssertFalse(imported)
+        XCTAssertFalse(media.hasISO)
+        XCTAssertNil(media.attachedISOPath)
+        XCTAssertEqual(media.errorMessage, DiscImportError.empty.errorDescription)
+    }
+
+    func testAnImageOverTheLimitIsRefusedBeforeItIsCopied() throws {
+        let source = try temporaryFile(named: "big.iso", bytes: Data(repeating: 1, count: 11))
+        defer { try? FileManager.default.removeItem(at: source) }
+        let destination = root.appendingPathComponent("qemu-spike/installer.iso")
+
+        XCTAssertThrowsError(
+            try QEMUSpikeMedia.copyISO(
+                from: source,
+                to: destination,
+                maximumBytes: 10,
+                availableCapacity: nil
+            )
+        ) { error in
+            guard case DiscImportError.tooLarge = error else {
+                return XCTFail("expected tooLarge, got \(error)")
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path), "a refused file is left where it was")
+    }
+
+    func testAnImageThatDoesNotFitInFreeSpaceIsRefused() throws {
+        let source = try temporaryFile(named: "iso", bytes: Data(repeating: 7, count: 20))
+        defer { try? FileManager.default.removeItem(at: source) }
+        let destination = root.appendingPathComponent("qemu-spike/installer.iso")
+
+        XCTAssertThrowsError(
+            try QEMUSpikeMedia.copyISO(
+                from: source,
+                to: destination,
+                maximumBytes: 100,
+                availableCapacity: 12
+            )
+        ) { error in
+            guard case QEMUSpikeMedia.MediaError.noSpace(let needed, let available) = error else {
+                return XCTFail("expected noSpace, got \(error)")
+            }
+            XCTAssertEqual(needed, 20)
+            XCTAssertEqual(available, 12)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    func testImportingAnotherISOReplacesTheFirstAndRefreshesState() async throws {
+        let media = makeMedia()
+        let first = try temporaryFile(named: "first.iso", bytes: Data(repeating: 1, count: 16))
+        let second = try temporaryFile(named: "second.iso", bytes: Data(repeating: 2, count: 32))
+        defer {
+            try? FileManager.default.removeItem(at: first)
+            try? FileManager.default.removeItem(at: second)
+        }
+
+        let importedFirst = await media.importISO(from: first)
+        XCTAssertTrue(importedFirst)
+        let importedSecond = await media.importISO(from: second)
+        XCTAssertTrue(importedSecond)
+
+        XCTAssertEqual(media.isoDisplayName, second.lastPathComponent)
+        XCTAssertEqual(media.isoBytes, 32)
+        XCTAssertEqual(try Data(contentsOf: media.isoURL), Data(repeating: 2, count: 32))
+    }
+
+    func testRemovingTheISOClearsTheAttachment() async throws {
+        let media = makeMedia()
+        let source = try temporaryFile(named: "installer.iso", bytes: Data(repeating: 3, count: 16))
+        defer { try? FileManager.default.removeItem(at: source) }
+        let imported = await media.importISO(from: source)
+        XCTAssertTrue(imported)
+
+        media.removeISO()
+
+        XCTAssertFalse(media.hasISO)
+        XCTAssertNil(media.attachedISOPath)
+        XCTAssertNil(media.isoName)
+        XCTAssertEqual(media.isoDisplayName, "Installer ISO")
+        XCTAssertEqual(media.isoBytes, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: media.isoURL.path))
+    }
+
+    // MARK: - The virtual disk
+
+    func testDiskSizeChoicesAreTheAdvertisedSizes() {
+        XCTAssertEqual(QEMUSpikeMedia.DiskSize.allCases.map(\.label), ["512 MB", "2 GB", "4 GB"])
+        XCTAssertEqual(QEMUSpikeMedia.DiskSize.mb512.rawValue, 512 * 1024 * 1024)
+        XCTAssertEqual(QEMUSpikeMedia.DiskSize.gb2.rawValue, 2 * 1024 * 1024 * 1024)
+        XCTAssertEqual(QEMUSpikeMedia.DiskSize.gb4.rawValue, 4 * 1024 * 1024 * 1024)
+    }
+
+    func testANewDiskIsSparseAndHasTheChosenSize() throws {
+        let media = makeMedia()
+        let bytes: Int64 = 64 * 1024 * 1024
+
+        XCTAssertTrue(media.createDisk(bytes: bytes))
+
+        XCTAssertTrue(media.hasDisk)
+        XCTAssertEqual(media.diskBytes, bytes)
+        XCTAssertEqual(media.attachedDiskPath, media.diskURL.path)
+        XCTAssertEqual(media.diskURL.lastPathComponent, "disk.img")
+        XCTAssertFalse(media.diskURL.path.contains(","), "QEMU's -drive file= cannot carry a comma")
+        let values = try media.diskURL.resourceValues(forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey])
+        XCTAssertEqual(Int64(values.fileSize ?? 0), bytes)
+        let allocated = Int64(values.totalFileAllocatedSize ?? Int(values.fileSize ?? 0))
+        XCTAssertLessThan(allocated, bytes / 4, "a sparse disk must not use its full size before the guest writes")
+    }
+
+    func testReplacingADiskErasesItsContents() throws {
+        let media = makeMedia()
+        XCTAssertTrue(media.createDisk(bytes: 4096))
+        let handle = try FileHandle(forWritingTo: media.diskURL)
+        try handle.write(contentsOf: Data([0xAA, 0xBB, 0xCC, 0xDD]))
+        try handle.close()
+
+        XCTAssertTrue(media.createDisk(bytes: 8192))
+
+        XCTAssertEqual(media.diskBytes, 8192)
+        let data = try Data(contentsOf: media.diskURL)
+        XCTAssertEqual(data.count, 8192)
+        XCTAssertEqual(data.prefix(4), Data(repeating: 0, count: 4))
+    }
+
+    func testCreatingADiskThatDoesNotFitInFreeSpaceIsRefused() {
+        let media = makeMedia(available: 1024)
+
+        let created = media.createDisk(bytes: 2048)
+
+        XCTAssertFalse(created)
+        XCTAssertFalse(media.hasDisk)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: media.diskURL.path))
+        XCTAssertNotNil(media.errorMessage)
+    }
+
+    func testRemovingTheDiskLeavesNothingAttached() {
+        let media = makeMedia()
+        XCTAssertTrue(media.createDisk(bytes: 4096))
+
+        media.removeDisk()
+
+        XCTAssertFalse(media.hasDisk)
+        XCTAssertNil(media.attachedDiskPath)
+        XCTAssertEqual(media.diskBytes, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: media.diskURL.path))
+    }
+
+    // MARK: - Across visits
+
+    func testMediaAreReadBackFromTheFolderWhenTheScreenReopens() async throws {
+        let first = makeMedia()
+        let source = try temporaryFile(named: "Windows XP.iso", bytes: Data(repeating: 5, count: 64))
+        defer { try? FileManager.default.removeItem(at: source) }
+        let imported = await first.importISO(from: source)
+        XCTAssertTrue(imported)
+        XCTAssertTrue(first.createDisk(bytes: 4096))
+        XCTAssertTrue(first.summary.hasPrefix("CD Windows XP.iso"), first.summary)
+        XCTAssertTrue(first.summary.contains("disk"), first.summary)
+
+        let reopened = makeMedia()
+
+        XCTAssertTrue(reopened.hasISO)
+        XCTAssertTrue(reopened.hasDisk)
+        XCTAssertEqual(reopened.isoDisplayName, "Windows XP.iso")
+        XCTAssertEqual(reopened.isoBytes, 64)
+        XCTAssertEqual(reopened.diskBytes, 4096)
+        XCTAssertEqual(reopened.attachedISOPath, first.isoURL.path)
+        XCTAssertEqual(reopened.attachedDiskPath, first.diskURL.path)
+    }
+
+    func testAnEmptyFolderReportsNoMedia() {
+        let media = makeMedia()
+        XCTAssertFalse(media.hasISO)
+        XCTAssertFalse(media.hasDisk)
+        XCTAssertNil(media.attachedISOPath)
+        XCTAssertNil(media.attachedDiskPath)
+        XCTAssertEqual(media.summary, "No media attached")
+    }
+
+    // MARK: - Helpers
+
+    private func value(after flag: String, in arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else {
+            return nil
+        }
+        return arguments[index + 1]
+    }
+
+    private func values(after flag: String, in arguments: [String]) -> [String] {
+        arguments.indices.compactMap { index in
+            arguments[index] == flag && arguments.indices.contains(index + 1) ? arguments[index + 1] : nil
+        }
+    }
+}

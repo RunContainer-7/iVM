@@ -40,7 +40,7 @@ struct AboutView: View {
                     )
                     section(
                         title: "What is not here yet",
-                        body: "A Windows or desktop-Linux guest needs a QEMU-backed engine for x86-64 and ARM64, plus UEFI and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic. The x86 engine test above is the first step: UTM SE's QEMU x86_64 engine, running in-process through its TCI interpreter (no JIT), with its screen shown over VNC. It is a spike, not a finished machine yet. To drive a real PC from iVM today, use Teleoperate."
+                        body: "A Windows or desktop-Linux guest needs a QEMU-backed engine for x86-64 and ARM64, plus UEFI and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic. The x86 engine test above is the first step: UTM SE's QEMU x86_64 engine, running in-process through its TCI interpreter (no JIT), with its screen shown over VNC. Since 0.7.0 it can attach an installer ISO and a writable virtual disk, so a BIOS-era x86 PC can boot from the disc and install to the disk; UEFI and the create-flow wiring come next. To drive a real PC from iVM today, use Teleoperate."
                     )
                     section(
                         title: "Sideloading",

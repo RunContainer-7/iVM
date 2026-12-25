@@ -139,10 +139,16 @@ python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, bo
     on a dedicated 8 MB <code>.userInteractive</code> thread. Since QEMU cannot be launched twice in one process, a
     second visit to the spike reconnects to the VNC server instead of initialising QEMU again.</p>
     <p>QEMU is told <code>-machine q35 -accel tcg -cpu max -smp 1 -m 512 -display none -vnc 127.0.0.1:1</code>, with the
-    staged firmware directory, the boot menu, and a serial file in <code>Documents/qemu-serial.log</code>. Once
-    <code>qemu_init</code> returns 0 the VNC server exists; <code>QEMUSpikeView</code> connects with iVM's RFB client
-    and retries while the engine starts. stdout and stderr go to <code>Documents/qemu-spike.log</code>, which the screen
-    shows in a copyable panel.</p>
+    staged firmware directory, the boot menu, and a serial file in <code>Documents/qemu-serial.log</code>. Since
+    0.7.0 a static, tested function builds the command line and also adds the drives: a read-only raw
+    <code>ide-cd</code> on <code>ide.0</code> for <code>Documents/qemu-spike/installer.iso</code> and a writable raw
+    <code>ide-hd</code> on <code>ide.1</code> for <code>disk.img</code>. With an ISO the boot order is
+    <code>once=d,menu=on</code>: the disc boots first, a reboot uses the hard disk. <code>QEMUSpikeMedia</code> owns
+    that folder: it moves a picked ISO to the fixed comma-free name, checks free space, and makes the sparse disk
+    with <code>ftruncate</code> so it costs phone space only as the guest writes. Media are chosen on the screen
+    before Start because QEMU reads them once. Once <code>qemu_init</code> returns 0 the VNC server exists;
+    <code>QEMUSpikeView</code> connects with iVM's RFB client and retries while the engine starts. stdout and stderr
+    go to <code>Documents/qemu-spike.log</code>, which the screen shows in a copyable panel.</p>
     <p>QEMU reports fatal startup errors with <code>exit()</code>. A libc <code>atexit</code> handler checks that the
     call came from the engine thread, records the failure and calls <code>pthread_exit</code>, so QEMU ends and iVM
     stays alive. Firmware files are checked before <code>dlopen</code>, so a missing <code>bios-256k.bin</code> or
@@ -196,7 +202,7 @@ python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, bo
 </div>
 
 <footer class="foot">
-  <span>iVM 0.6.3 · MIT</span>
+  <span>iVM 0.7.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>
