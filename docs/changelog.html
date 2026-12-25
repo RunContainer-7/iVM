@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.7.0 gives the QEMU x86-64 test engine an installer ISO drive and a sparse writable disk; 0.6.3 makes an attached ISO the boot medium on the custom-OS page and lets existing machines switch to booting their disc; 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
+<meta name="description" content="What changed in each iVM release: 0.8.0 hands the QEMU x86-64 test engine the staged edk2 UEFI firmware through pflash with a writable boot-entry store and adds a SeaBIOS picker; 0.7.0 gives the QEMU x86-64 test engine an installer ISO drive and a sparse writable disk; 0.6.3 makes an attached ISO the boot medium on the custom-OS page and lets existing machines switch to booting their disc; 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,34 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v080">0.8.0 — UEFI firmware on the QEMU test screen</h2>
+    <p><strong>Released 25 December 2026.</strong> 0.7.0 gave the x86 engine test its drives. This release
+    hands QEMU the UEFI firmware that was already staged, so installers that expect UEFI boot services get
+    them. The Boot media screen now carries a firmware picker: <strong>UEFI (EDK2)</strong>, the default, and
+    <strong>BIOS (SeaBIOS)</strong> for older media. The first run on a physical device is still to be
+    confirmed.</p>
+    <ul>
+      <li><strong>UEFI through pflash.</strong> With <strong>UEFI (EDK2)</strong> selected, QEMU gets the staged
+      <code>edk2-x86_64-code.fd</code> as read-only pflash unit 0 and a writable settings file,
+      <code>Documents/qemu-spike/efivars.fd</code>, as unit 1 — the pairing UTM gives an x86-64 machine. The ISO
+      and disk drives and the CD-first boot order are unchanged.</li>
+      <li><strong>A settings file that remembers boot entries.</strong> On first use the bundled
+      <code>edk2-i386-vars.fd</code> template is copied to <code>efivars.fd</code>; later starts keep the file,
+      so UEFI boot entries and settings persist between launches. An empty settings file is filled from the
+      template again. Erasing or removing the disk resets it, so a fresh disk never inherits the old system's
+      boot entries.</li>
+      <li><strong>SeaBIOS is still there.</strong> <strong>BIOS (SeaBIOS)</strong> runs the same q35 machine
+      without pflash, for BIOS-only media such as FreeDOS and Windows XP. The picker remembers the last choice,
+      the controls line names the firmware, and the engine checks the firmware files for the chosen mode before
+      QEMU starts.</li>
+      <li><strong>What it does not do yet.</strong> The engine still has 512 MB of RAM, no networking and no
+      Secure Boot or TPM. Recent desktop Linux installers and Windows 10/11 ask for more memory than that (and
+      Windows 11 also checks TPM 2.0 and Secure Boot), so they are not expected to finish setup until the
+      create flow brings a RAM choice. The engine is not behind <code>MachineSession</code>, and a run on a
+      phone is still to be confirmed.</li>
+      <li><strong>Version 0.8.0, build 27.</strong> The rest of the app is unchanged from 0.7.0.</li>
+    </ul>
 
     <h2 id="v070">0.7.0 — attach an ISO and a disk to QEMU</h2>
     <p><strong>Released 25 December 2026.</strong> 0.6.0 proved the QEMU x86-64 engine loads and draws a frame,
@@ -490,7 +518,7 @@ invalidates the block cache, and a failed mapping stops the engine asking again 
 </div>
 
 <footer class="foot">
-  <span>iVM 0.7.0 · MIT</span>
+  <span>iVM 0.8.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

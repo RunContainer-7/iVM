@@ -72,12 +72,15 @@ iVM takes the honest interpreter route from the start and owns it:
   flat BIOS stub such as `etfsboot.com`, from the medium's label and files; either way it is **refused before it
   executes** — x86 or ARM64 code is never handed to the RISC-V CPU, and the overview disables Start instead of
   leading into a halt. UTM
-  boots those because it bundles QEMU and UEFI firmware; iVM's honest alternative is Teleoperate.
+  boots those because it bundles QEMU and UEFI firmware; the QEMU test screen has its own UEFI
+  firmware since 0.8.0, and iVM's honest alternative on the RV32 engine is Teleoperate.
 - **x86 engine test (QEMU)** — since 0.6.0 the device build embeds UTM SE's QEMU x86-64 engine
   (TCI interpreter, no JIT) behind About → x86 engine test. Since 0.7.0 the test screen attaches an
   installer ISO as a read-only IDE CD and a sparse writable disk (512 MB / 2 GB / 4 GB) as a raw IDE
   hard disk, boots the CD first and then the disk, and shows QEMU's loopback VNC server through iVM's
-  RFB client. No UEFI yet and it is not a machine type; a device run is still to be confirmed.
+  RFB client. Since 0.8.0 it hands QEMU the staged edk2 UEFI firmware through pflash, with a
+  writable settings file (`efivars.fd`) that keeps UEFI boot entries, or SeaBIOS for BIOS-era media.
+  Still a 512 MB test screen, not a machine type; a device run is still to be confirmed.
 - **JIT** — RV32IMA basic blocks compiled to ARM64 and executed from executable memory, with
   the interpreter as the fallback and the oracle. Needs `get-task-allow` plus StikDebug; enabling
   it while a machine runs installs the translator between slices. The engine strip always says
@@ -137,7 +140,8 @@ iVM/
                   JITSupport — runtime executable-memory probe
                   FirmwareImage — generated boot image
     QEMU/         QEMUEngine — UTM SE's QEMU x86-64 in-process (TCI)
-                  QEMUSpikeMedia — the test screen's installer ISO and sparse disk
+                  QEMUFirmware — UEFI (edk2 pflash) or SeaBIOS
+                  QEMUSpikeMedia — the test screen's installer ISO, sparse disk and efivars.fd
     ConsoleBuffer  byte stream → displayable text
     MachineSession thread, slices, input queue, lifecycle, remote mirror
   Remote/         RFBProtocol, RFBFramebuffer, RFBDes, RFBTransport, RFBKeysym

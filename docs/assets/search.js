@@ -1,4 +1,5 @@
 window.IVM_SEARCH = [
+  { t: "What changed in 0.8.0", s: "Changelog · 0.8.0", u: "changelog.html#v080", k: "qemu x86 uefi edk2 pflash efivars vars seabios firmware boot media windows linux installer" },
   { t: "What changed in 0.7.0", s: "Changelog · 0.7.0", u: "changelog.html#v070", k: "qemu x86 iso disk cdrom ide writable sparse boot media installer engine test" },
   { t: "What changed in 0.6.3", s: "Changelog · 0.6.3", u: "changelog.html#v063", k: "attached iso boot medium custom os program demo firmware boot the disc instead settings media" },
   { t: "What changed in 0.6.2", s: "Changelog · 0.6.2", u: "changelog.html#v062", k: "crash fault guard jit fallback interpreter crash log signal boot.bin snapshot restore" },
@@ -10,8 +11,8 @@ window.IVM_SEARCH = [
   { t: "What changed in 0.3.2", s: "Changelog · 0.3.2", u: "changelog.html#v032", k: "elf own os kernel flat binary load entry" },
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative qemu" },
   { t: "Boot an OS you built", s: "Machines · Own OS", u: "machines.html#own-os", k: "elf elf32 riscv kernel linker entry uart memory map build clang" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.7.0 unsigned download" },
-  { t: "The x86 engine test (QEMU TCI)", s: "Engines · QEMU", u: "engines.html#qemu", k: "qemu x86_64 tci interpreter vnc spike seabios q35 iso disk boot media ide" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.8.0 unsigned download" },
+  { t: "The x86 engine test (QEMU TCI)", s: "Engines · QEMU", u: "engines.html#qemu", k: "qemu x86_64 tci interpreter vnc spike seabios uefi edk2 pflash efivars firmware q35 iso disk boot media ide" },
   { t: "Teleoperate a PC over VNC", s: "Engines · Teleoperate", u: "engines.html#teleoperate", k: "vnc rfb remote desktop screen sharing mac windows linux keychain local network" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },
 
@@ -73,7 +74,7 @@ window.IVM_SEARCH = [
   { t: "Why was it 727 KB — and now 35 MB?", s: "FAQ", u: "faq.html#size", k: "size ipa qemu frameworks 35 mb 727 kb gpl" },
 
   { t: "Roadmap", s: "Project · Roadmap", u: "roadmap.html", k: "next windows qemu virtio snapshots import utm bundles" },
-  { t: "Windows on the QEMU engine (next step)", s: "Roadmap · QEMU", u: "roadmap.html#qemu-plan", k: "windows iso disk uefi seabios next drives shipped 0.7.0" },
+  { t: "Windows on the QEMU engine (next step)", s: "Roadmap · QEMU", u: "roadmap.html#qemu-plan", k: "windows iso disk uefi edk2 seabios next drives shipped 0.7.0 0.8.0 machine session" },
 
   { t: "What changed in 0.2.9", s: "Changelog", u: "changelog.html#v020", k: "release notes modes discs traps timer jit probe icon" },
   { t: "0.1.0 release notes", s: "Changelog", u: "changelog.html#v010", k: "first release rv32i console" },

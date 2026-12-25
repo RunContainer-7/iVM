@@ -49,7 +49,8 @@
     machine exists and shows the volume label, the boot entry and a verdict. Windows and desktop-Linux installers
     are identified here and refused before they run — they are x86-64/ARM64 media and this engine is RV32IMA. The
     QEMU x86-64 test build is not part of this flow yet (see <a href="engines.html#qemu">the x86 engine
-    test</a>; since 0.7.0 that test screen can attach an installer ISO and a writable disk). For a custom program, choose the bundled firmware, import a <code>.bin</code>/<code>.elf</code>, or
+    test</a>; since 0.7.0 that test screen can attach an installer ISO and a writable disk, and since 0.8.0 boot UEFI or
+    SeaBIOS firmware). For a custom program, choose the bundled firmware, import a <code>.bin</code>/<code>.elf</code>, or
     attach an ISO: a disc whose El Torito image this engine can load becomes the boot medium on this page too, and
     Start boots it instead of the demo firmware.</p>
     <p>Page 4 is hardware: 32–512 MB of RAM in 32 MB steps, Eco/Balanced/Fast, and whether the machine may use the
@@ -129,7 +130,7 @@ HELLO
 </div>
 
 <footer class="foot">
-  <span>iVM 0.7.0 · MIT</span>
+  <span>iVM 0.8.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

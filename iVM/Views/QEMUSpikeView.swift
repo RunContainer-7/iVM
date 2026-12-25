@@ -295,10 +295,14 @@ struct QEMUSpikeView: View {
     private func startEngine() {
         guard !engine.hasStarted, !media.isBusy else { return }
         media.errorMessage = nil
+        // UEFI needs its writable settings file before qemu_init opens it.
+        if media.firmware == .uefi, !media.prepareVarsStore() { return }
         connectionGeneration += 1
         engine.start(
             iso: media.attachedISOURL,
-            disk: media.attachedDiskURL
+            disk: media.attachedDiskURL,
+            firmware: media.firmware,
+            uefiVars: media.firmware == .uefi ? media.varsURL : nil
         )
         // qemu_init loads the engine and initializes the VNC server before
         // the main loop. Retry until the socket answers instead of showing

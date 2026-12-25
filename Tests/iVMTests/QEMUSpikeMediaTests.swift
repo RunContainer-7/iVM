@@ -28,11 +28,15 @@ final class QEMUSpikeMediaTests: XCTestCase {
         defaults.removePersistentDomain(forName: suiteName)
     }
 
-    private func makeMedia(available: Int64? = 64 * 1024 * 1024 * 1024) -> QEMUSpikeMedia {
+    private func makeMedia(
+        available: Int64? = 64 * 1024 * 1024 * 1024,
+        varsTemplate: URL? = nil
+    ) -> QEMUSpikeMedia {
         QEMUSpikeMedia(
             directory: root.appendingPathComponent("qemu-spike", isDirectory: true),
             defaults: defaults,
-            availableCapacity: { _ in available }
+            availableCapacity: { _ in available },
+            varsTemplate: varsTemplate ?? root.appendingPathComponent("bundle/edk2-i386-vars.fd")
         )
     }
 
@@ -137,6 +141,53 @@ final class QEMUSpikeMediaTests: XCTestCase {
             let id = device[range.upperBound...].split(separator: ",").first.map(String.init) ?? ""
             XCTAssertTrue(drives.contains { $0.contains("id=\(id),") }, "no backend for \(device)")
         }
+    }
+
+    func testUEFIPutsEdk2CodeAndTheSettingsFileOnPflash() {
+        let arguments = QEMUEngine.arguments(
+            qemuDirectory: URL(fileURLWithPath: "/fw"),
+            isoPath: "/media/installer.iso",
+            diskPath: "/media/disk.img",
+            firmware: .uefi,
+            uefiVarsPath: "/media/efivars.fd",
+            vncDisplay: 1,
+            serialPath: "/tmp/s.log"
+        )
+        XCTAssertTrue(arguments.contains("if=pflash,format=raw,unit=0,file=/fw/edk2-x86_64-code.fd,readonly=on"))
+        XCTAssertTrue(arguments.contains("if=pflash,format=raw,unit=1,file=/media/efivars.fd"))
+        XCTAssertEqual(value(after: "-boot", in: arguments), "once=d,menu=on", "UEFI keeps the CD-first boot order")
+        let pflash = arguments.filter { $0.contains("if=pflash") }
+        XCTAssertEqual(pflash.count, 2)
+        XCTAssertTrue(pflash[0].contains("readonly=on"), "the edk2 code image must stay read-only")
+        XCTAssertFalse(pflash[1].contains("readonly=on"), "the settings file must stay writable")
+    }
+
+    func testBIOSFirmwareNeverAddsPflashDrives() {
+        let arguments = QEMUEngine.arguments(
+            qemuDirectory: URL(fileURLWithPath: "/fw"),
+            isoPath: "/media/installer.iso",
+            diskPath: "/media/disk.img",
+            firmware: .bios,
+            uefiVarsPath: "/media/efivars.fd",
+            vncDisplay: 1,
+            serialPath: "/tmp/s.log"
+        )
+        XCTAssertFalse(arguments.contains { $0.contains("pflash") }, "SeaBIOS must ignore the UEFI settings file")
+        XCTAssertFalse(arguments.contains { $0.contains("edk2") })
+    }
+
+    func testUEFIAddsDrivesWithoutExtraDevices() {
+        let arguments = QEMUEngine.arguments(
+            qemuDirectory: URL(fileURLWithPath: "/fw"),
+            isoPath: "/media/installer.iso",
+            diskPath: "/media/disk.img",
+            firmware: .uefi,
+            uefiVarsPath: "/media/efivars.fd",
+            vncDisplay: 1,
+            serialPath: "/tmp/s.log"
+        )
+        XCTAssertEqual(values(after: "-device", in: arguments).count, 2, "pflash is a drive on the board, not a -device")
+        XCTAssertEqual(values(after: "-drive", in: arguments).count, 4, "two pflash chips plus the CD and the disk")
     }
 
     // MARK: - The ISO
@@ -317,6 +368,102 @@ final class QEMUSpikeMediaTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: media.diskURL.path))
     }
 
+    // MARK: - Firmware and the UEFI settings file
+
+    func testFirmwareChoicesHaveDistinctNames() {
+        XCTAssertEqual(QEMUFirmware.allCases, [.uefi, .bios])
+        XCTAssertEqual(QEMUFirmware.uefi.label, "UEFI (EDK2)")
+        XCTAssertEqual(QEMUFirmware.bios.label, "BIOS (SeaBIOS)")
+        XCTAssertNotEqual(QEMUFirmware.uefi.detail, QEMUFirmware.bios.detail)
+    }
+
+    func testFirmwareDefaultsToUEFIAndIsRememberedAcrossVisits() {
+        let first = makeMedia()
+        XCTAssertEqual(first.firmware, .uefi)
+
+        first.firmware = .bios
+
+        let reopened = makeMedia()
+        XCTAssertEqual(reopened.firmware, .bios, "the Boot media picker must reopen on the chosen firmware")
+    }
+
+    func testFirstUEFIStartCopiesTheSettingsTemplate() throws {
+        let template = try temporaryFile(named: "edk2-i386-vars.fd", bytes: Data(repeating: 0x5A, count: 528))
+        let media = makeMedia(varsTemplate: template)
+
+        XCTAssertFalse(media.hasVarsStore)
+        XCTAssertTrue(media.prepareVarsStore())
+
+        XCTAssertTrue(media.hasVarsStore)
+        XCTAssertNil(media.errorMessage)
+        XCTAssertEqual(media.varsURL.lastPathComponent, "efivars.fd")
+        XCTAssertFalse(media.varsURL.path.contains(","), "QEMU's -drive file= cannot carry a comma")
+        XCTAssertEqual(try Data(contentsOf: media.varsURL), Data(repeating: 0x5A, count: 528))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: template.path), "the template stays where it was")
+    }
+
+    func testAnExistingSettingsFileIsKeptWithItsBootEntries() throws {
+        let template = try temporaryFile(named: "edk2-i386-vars.fd", bytes: Data(repeating: 0x11, count: 16))
+        let media = makeMedia(varsTemplate: template)
+        XCTAssertTrue(media.prepareVarsStore())
+        let edited = Data([1, 2, 3, 4])
+        try edited.write(to: media.varsURL)
+
+        XCTAssertTrue(media.prepareVarsStore())
+
+        XCTAssertEqual(try Data(contentsOf: media.varsURL), edited, "a later start must not overwrite what UEFI wrote")
+    }
+
+    func testAnEmptySettingsFileIsFilledFromTheTemplate() throws {
+        let template = try temporaryFile(named: "edk2-i386-vars.fd", bytes: Data(repeating: 0x22, count: 8))
+        let media = makeMedia(varsTemplate: template)
+        try FileManager.default.createDirectory(at: media.directory, withIntermediateDirectories: true)
+        try Data().write(to: media.varsURL)
+        XCTAssertFalse(media.hasVarsStore, "a zero-byte file is not a usable settings store")
+
+        XCTAssertTrue(media.prepareVarsStore())
+
+        XCTAssertEqual(try Data(contentsOf: media.varsURL), Data(repeating: 0x22, count: 8))
+    }
+
+    func testAMissingTemplateIsAnErrorAndLeavesNoSettingsFile() {
+        let media = makeMedia()
+
+        XCTAssertFalse(media.prepareVarsStore())
+
+        XCTAssertFalse(media.hasVarsStore)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: media.varsURL.path))
+        XCTAssertEqual(
+            media.errorMessage,
+            QEMUSpikeMedia.MediaError.firmwareStoreFailed("edk2-i386-vars.fd is not in this build").errorDescription
+        )
+    }
+
+    func testANewDiskAlsoResetsTheSettingsFile() throws {
+        let template = try temporaryFile(named: "edk2-i386-vars.fd", bytes: Data(repeating: 0x33, count: 16))
+        let media = makeMedia(varsTemplate: template)
+        XCTAssertTrue(media.createDisk(bytes: 4096))
+        XCTAssertTrue(media.prepareVarsStore())
+        XCTAssertTrue(media.hasVarsStore)
+
+        XCTAssertTrue(media.createDisk(bytes: 8192))
+
+        XCTAssertFalse(media.hasVarsStore, "a fresh disk must not inherit the old system's UEFI boot entries")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: media.varsURL.path))
+    }
+
+    func testRemovingTheDiskAlsoResetsTheSettingsFile() throws {
+        let template = try temporaryFile(named: "edk2-i386-vars.fd", bytes: Data(repeating: 0x44, count: 16))
+        let media = makeMedia(varsTemplate: template)
+        XCTAssertTrue(media.createDisk(bytes: 4096))
+        XCTAssertTrue(media.prepareVarsStore())
+
+        media.removeDisk()
+
+        XCTAssertFalse(media.hasVarsStore)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: media.varsURL.path))
+    }
+
     // MARK: - Across visits
 
     func testMediaAreReadBackFromTheFolderWhenTheScreenReopens() async throws {
@@ -346,7 +493,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
         XCTAssertFalse(media.hasDisk)
         XCTAssertNil(media.attachedISOURL)
         XCTAssertNil(media.attachedDiskURL)
-        XCTAssertEqual(media.summary, "No media attached")
+        XCTAssertEqual(media.summary, "No media attached · UEFI (EDK2)")
     }
 
     /// The free-space query must work on the first visit, before the media

@@ -30,7 +30,7 @@
       <table>
         <tbody>
           <tr><th>Device</th><td>iPhone or iPad, <strong>iOS / iPadOS 16.0 or later</strong>, arm64</td></tr>
-          <tr><th>File</th><td><code>iVM-unsigned.ipa</code>, version 0.7.0</td></tr>
+          <tr><th>File</th><td><code>iVM-unsigned.ipa</code>, version 0.8.0</td></tr>
           <tr><th>Bundle ID</th><td><code>com.compuxter.ivm</code></td></tr>
           <tr><th>Signing</th><td>Your Apple ID. <code>get-task-allow</code> enables optional JIT on iOS before 18.4.</td></tr>
           <tr><th>Space</th><td>About 220 MB installed (the QEMU engine and its frameworks), plus whatever machines and discs you add</td></tr>
@@ -39,14 +39,14 @@
       </table>
     </div>
 
-    <p><a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.7.0/iVM-unsigned.ipa">Download iVM-unsigned.ipa <span class="sz">v0.7.0 · 35 MB</span></a></p>
+    <p><a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.8.0/iVM-unsigned.ipa">Download iVM-unsigned.ipa <span class="sz">v0.8.0 · 35 MB</span></a></p>
 
     <div class="warn"><b>Do not tap this link on your phone and expect an install</b>
       <p>iOS refuses to install an IPA that is not signed with a provisioning profile. Tapping the link
       downloads the file into Files and stops there. Sign it on a computer first — the steps below.</p>
     </div>
 
-    <div class="warn" id="nested"><b>0.7.0 embeds 22 QEMU frameworks — your signer must re-sign nested code</b>
+    <div class="warn" id="nested"><b>0.8.0 embeds 22 QEMU frameworks — your signer must re-sign nested code</b>
       <p>QEMU lives in 22 nested <code>.framework</code> bundles. Their upstream signatures are removed on purpose so
       your signer can replace them. Sideloadly re-signs nested frameworks; a signer that only signs the outer
       <code>iVM.app</code> will install the app, but QEMU will fail to load when the x86 engine test starts.
@@ -118,7 +118,7 @@ open iVM.xcodeproj</code></pre>
     RV32 RISC-V translator, described here.</p>
     <div class="warn"><b>iOS 18.4 and later: the translator stays off</b>
       <p>Those systems block the writable-to-executable page flip the translator uses, and iOS 26 can accept the
-      flip and still fault when the first block runs. iVM 0.7.0 refuses the translator before a machine starts, so
+      flip and still fault when the first block runs. iVM 0.8.0 refuses the translator before a machine starts, so
       on iOS 18.4 or newer the strip reads <code>Emulate · Interpreter (no JIT)</code>, and no signature or JIT
       enabler changes that. On any version, a fault inside a translated block is caught and the interpreter takes
       over instead of the app closing. Skip these steps on those versions.</p>
@@ -174,7 +174,7 @@ open iVM.xcodeproj</code></pre>
 </div>
 
 <footer class="foot">
-  <span>iVM 0.7.0 · MIT</span>
+  <span>iVM 0.8.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

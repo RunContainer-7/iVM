@@ -40,7 +40,7 @@ struct AboutView: View {
                     )
                     section(
                         title: "What is not here yet",
-                        body: "A Windows or desktop-Linux guest needs a QEMU-backed engine for x86-64 and ARM64, plus UEFI and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic. The x86 engine test above is the first step: UTM SE's QEMU x86_64 engine, running in-process through its TCI interpreter (no JIT), with its screen shown over VNC. Since 0.7.0 it can attach an installer ISO and a writable virtual disk, so a BIOS-era x86 PC can boot from the disc and install to the disk; UEFI and the create-flow wiring come next. To drive a real PC from iVM today, use Teleoperate."
+                        body: "A Windows or desktop-Linux guest from the create flow still needs the x86 engine wired behind MachineSession, with more RAM and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic. The x86 engine test above is the first step: UTM SE's QEMU x86_64 engine, running in-process through its TCI interpreter (no JIT), with its screen shown over VNC. Since 0.7.0 it can attach an installer ISO and a writable virtual disk; since 0.8.0 it hands QEMU the staged edk2 UEFI firmware through pflash (or SeaBIOS for BIOS-era media), so the installer gets the boot services it expects. The create-flow wiring comes next. To drive a real PC from iVM today, use Teleoperate."
                     )
                     section(
                         title: "Sideloading",
@@ -145,7 +145,7 @@ struct AboutView: View {
                     Text("x86 engine test (spike)")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
-                    Text("UTM SE's QEMU x86_64 · TCI, no JIT")
+                    Text("QEMU x86_64 · BIOS or UEFI · TCI, no JIT")
                         .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }

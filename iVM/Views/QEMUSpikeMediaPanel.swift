@@ -29,6 +29,41 @@ struct QEMUSpikeMediaPanel: View {
                         .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
                 )
 
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Text("FIRMWARE")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .tracking(1.1)
+                            .foregroundStyle(Theme.consoleDim)
+                        ForEach(QEMUFirmware.allCases) { firmware in
+                            MediaChip(title: firmware.label, selected: media.firmware == firmware) {
+                                media.errorMessage = nil
+                                media.firmware = firmware
+                            }
+                        }
+                        Spacer(minLength: 4)
+                    }
+                    Text(media.firmware.detail)
+                        .font(.system(size: 10.5, weight: .regular, design: .rounded))
+                        .foregroundStyle(Theme.consoleDim)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if media.firmware == .uefi {
+                        Text(media.hasVarsStore
+                            ? "efivars.fd keeps UEFI boot entries. Erasing or removing the disk resets it."
+                            : "efivars.fd is copied from the bundled edk2 template before Start.")
+                            .font(.system(size: 10, weight: .regular, design: .monospaced))
+                            .foregroundStyle(Theme.consoleDim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+                )
+
                 if let error = media.errorMessage {
                     HStack(alignment: .top, spacing: 7) {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -43,7 +78,7 @@ struct QEMUSpikeMediaPanel: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("QEMU boots the ISO first, then the disk. The installer writes to the disk as it runs. Media stay fixed until iVM is closed.")
+                    Text("QEMU boots the ISO first, then the disk. The installer writes to the disk as it runs. Media and firmware stay fixed once the engine starts.")
                     Text(storageLine)
                 }
                 .font(.system(size: 10.5, weight: .regular, design: .rounded))
@@ -148,17 +183,7 @@ struct QEMUSpikeMediaPanel: View {
                     .tracking(1.1)
                     .foregroundStyle(Theme.consoleDim)
                 ForEach(QEMUSpikeMedia.DiskSize.allCases) { size in
-                    Button(size.label) { diskSize = size }
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(diskSize == size ? Color.black.opacity(0.85) : Theme.consoleText.opacity(0.9))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(
-                            diskSize == size ? Theme.mint : Color.white.opacity(0.06),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        )
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(diskSize == size ? .isSelected : AccessibilityTraits())
+                    MediaChip(title: size.label, selected: diskSize == size) { diskSize = size }
                 }
                 Spacer(minLength: 4)
                 Button(media.hasDisk ? "Erase & new" : "Create disk") {
@@ -180,7 +205,7 @@ struct QEMUSpikeMediaPanel: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The installed system and its files on the disk are lost.")
+            Text("The installed system and its files on the disk are lost. UEFI boot entries in efivars.fd are reset too.")
         }
     }
 
@@ -189,6 +214,28 @@ struct QEMUSpikeMediaPanel: View {
             return "Files live in Documents/qemu-spike, visible in the Files app."
         }
         return "Phone storage free: \(QEMUSpikeMedia.byteText(free)) · files live in Documents/qemu-spike, visible in the Files app."
+    }
+}
+
+private struct MediaChip: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(selected ? Color.black.opacity(0.85) : Theme.consoleText.opacity(0.9))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(
+                    selected ? Theme.mint : Color.white.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
 }
 

@@ -28,6 +28,7 @@ final class QEMUSpikeMedia: ObservableObject {
     enum MediaError: LocalizedError {
         case noSpace(needed: Int64, available: Int64)
         case createFailed(String)
+        case firmwareStoreFailed(String)
 
         var errorDescription: String? {
             switch self {
@@ -35,6 +36,8 @@ final class QEMUSpikeMedia: ObservableObject {
                 return "This needs \(QEMUSpikeMedia.byteText(needed)), but the phone has only \(QEMUSpikeMedia.byteText(available)) free."
             case .createFailed(let why):
                 return "The disk could not be created: \(why)"
+            case .firmwareStoreFailed(let why):
+                return "The UEFI settings file could not be made: \(why)"
             }
         }
     }
@@ -48,11 +51,26 @@ final class QEMUSpikeMedia: ObservableObject {
     }
 
     private static let isoNameKey = "qemuSpike.installerName"
+    private static let firmwareKey = "qemuSpike.firmware"
+
+    /// The bundled edk2 variable template that becomes `efivars.fd` on first
+    /// use. Device builds copy it into the app's `qemu` folder.
+    static var bundledVarsTemplate: URL {
+        Bundle.main.bundleURL.appendingPathComponent("qemu/edk2-i386-vars.fd")
+    }
 
     let directory: URL
     let isoURL: URL
     let diskURL: URL
+    /// The writable UEFI settings file (QEMU pflash unit 1). Its fixed name
+    /// has no comma, for the same reason as the ISO and the disk.
+    let varsURL: URL
+    let varsTemplate: URL
 
+    /// UEFI or SeaBIOS. Remembered between visits; UEFI is the default.
+    @Published var firmware: QEMUFirmware {
+        didSet { defaults.set(firmware.rawValue, forKey: Self.firmwareKey) }
+    }
     @Published private(set) var isoName: String?
     @Published private(set) var isoBytes: Int64 = 0
     @Published private(set) var diskBytes: Int64 = 0
@@ -65,13 +83,18 @@ final class QEMUSpikeMedia: ObservableObject {
     init(
         directory: URL = QEMUSpikeMedia.defaultDirectory,
         defaults: UserDefaults = .standard,
-        availableCapacity: @escaping (URL) -> Int64? = QEMUSpikeMedia.volumeCapacity
+        availableCapacity: @escaping (URL) -> Int64? = QEMUSpikeMedia.volumeCapacity,
+        varsTemplate: URL = QEMUSpikeMedia.bundledVarsTemplate
     ) {
         self.directory = directory
         self.isoURL = directory.appendingPathComponent("installer.iso")
         self.diskURL = directory.appendingPathComponent("disk.img")
+        self.varsURL = directory.appendingPathComponent("efivars.fd")
+        self.varsTemplate = varsTemplate
         self.defaults = defaults
         self.capacity = availableCapacity
+        self.firmware = defaults.string(forKey: Self.firmwareKey)
+            .flatMap(QEMUFirmware.init(rawValue:)) ?? .uefi
         // Make the folder now: the free-space query reads the volume of an
         // existing path, and the first visit should already show free space.
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -95,7 +118,8 @@ final class QEMUSpikeMedia: ObservableObject {
         var parts: [String] = []
         if hasISO { parts.append("CD \(isoDisplayName)") }
         if hasDisk { parts.append("disk \(Self.byteText(diskBytes))") }
-        return parts.isEmpty ? "No media attached" : parts.joined(separator: " · ")
+        let media = parts.isEmpty ? "No media attached" : parts.joined(separator: " · ")
+        return "\(media) · \(firmware.label)"
     }
 
     /// Reads the folder again: sizes, the stored ISO name, and whether each
@@ -218,6 +242,9 @@ final class QEMUSpikeMedia: ObservableObject {
         }
         do {
             try QEMUSpikeMedia.makeSparseDisk(at: diskURL, bytes: bytes)
+            // A fresh disk has no installed system: boot entries for the old
+            // one must not survive in efivars.fd.
+            resetVarsStore()
             refresh()
             return true
         } catch {
@@ -249,8 +276,59 @@ final class QEMUSpikeMedia: ObservableObject {
 
     func removeDisk() {
         try? FileManager.default.removeItem(at: diskURL)
+        resetVarsStore()
         diskBytes = 0
         errorMessage = nil
+    }
+
+    // MARK: - The UEFI settings file
+
+    /// True when the writable settings file QEMU's pflash unit 1 needs is on
+    /// disk right now.
+    var hasVarsStore: Bool { (Self.fileSize(at: varsURL) ?? 0) > 0 }
+
+    /// Makes the writable UEFI settings file that pflash unit 1 needs. The
+    /// bundled `edk2-i386-vars.fd` template is copied to `efivars.fd` on first
+    /// use; later starts keep the file, so boot entries and settings survive
+    /// between launches. Returns false and sets `errorMessage` when the
+    /// template is not in this build or the copy fails.
+    @discardableResult
+    func prepareVarsStore() -> Bool {
+        errorMessage = nil
+        do {
+            try QEMUSpikeMedia.makeVarsStore(at: varsURL, template: varsTemplate)
+            return true
+        } catch {
+            errorMessage = (error as? MediaError)?.errorDescription
+                ?? MediaError.firmwareStoreFailed(error.localizedDescription).errorDescription
+            return false
+        }
+    }
+
+    /// Copies the vars template when no settings file exists yet, or the
+    /// existing one is empty. A missing or empty template is an error, so
+    /// QEMU never starts UEFI without a writable settings file.
+    static func makeVarsStore(at destination: URL, template: URL) throws {
+        let manager = FileManager.default
+        if let size = fileSize(at: destination), size > 0 { return }
+        guard let templateSize = fileSize(at: template), templateSize > 0 else {
+            throw MediaError.firmwareStoreFailed("\(template.lastPathComponent) is not in this build")
+        }
+        try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? manager.removeItem(at: destination)
+        do {
+            try manager.copyItem(at: template, to: destination)
+        } catch {
+            try? manager.removeItem(at: destination)
+            throw MediaError.firmwareStoreFailed(error.localizedDescription)
+        }
+    }
+
+    /// Removes the UEFI settings file; the next UEFI start copies the bundled
+    /// template again. A removed or erased disk calls this, so boot entries
+    /// cannot point at a disk that is gone.
+    func resetVarsStore() {
+        try? FileManager.default.removeItem(at: varsURL)
     }
 
     // MARK: - Helpers

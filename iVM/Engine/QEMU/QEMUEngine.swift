@@ -61,6 +61,8 @@ final class QEMUEngine: ObservableObject {
     private var thread: Thread?
     private var isoPath: String?
     private var diskPath: String?
+    private var firmware: QEMUFirmware = .bios
+    private var varsPath: String?
     private var arguments: [String] = []
     private var argumentPointers: [UnsafeMutablePointer<CChar>] = []
     private var argumentVector: UnsafeMutablePointer<UnsafePointer<CChar>?>?
@@ -82,12 +84,20 @@ final class QEMUEngine: ObservableObject {
 
     // MARK: - Lifecycle
 
-    /// Starts QEMU once per app launch. The media are read now, when the
-    /// command line is built; a later call returns without effect.
-    func start(iso: URL? = nil, disk: URL? = nil) {
+    /// Starts QEMU once per app launch. The media and firmware are read now,
+    /// when the command line is built; a later call returns without effect.
+    /// `.uefi` needs `uefiVars`, a writable copy of `edk2-i386-vars.fd`.
+    func start(
+        iso: URL? = nil,
+        disk: URL? = nil,
+        firmware: QEMUFirmware = .bios,
+        uefiVars: URL? = nil
+    ) {
         guard thread == nil else { return }
         isoPath = iso?.path
         diskPath = disk?.path
+        self.firmware = firmware
+        varsPath = uefiVars?.path
         state = .starting
         prepareLog()
         // UTM points TMPDIR at the app container before qemu_init; QEMU and
@@ -237,6 +247,11 @@ final class QEMUEngine: ObservableObject {
         if let path = diskPath, !FileManager.default.fileExists(atPath: path) {
             return "the virtual disk is missing"
         }
+        if firmware == .uefi {
+            guard let path = varsPath, FileManager.default.fileExists(atPath: path) else {
+                return "the UEFI settings file is missing"
+            }
+        }
         return nil
     }
 
@@ -245,6 +260,8 @@ final class QEMUEngine: ObservableObject {
             qemuDirectory: qemuDirectory,
             isoPath: isoPath,
             diskPath: diskPath,
+            firmware: firmware,
+            uefiVarsPath: varsPath,
             vncDisplay: vncDisplay,
             serialPath: serialPath()
         )
@@ -261,11 +278,20 @@ final class QEMUEngine: ObservableObject {
     /// With an ISO attached the first boot comes from the CD (`once=d`), and
     /// later boots use the default order, hard disk first. An installer that
     /// reboots therefore lands on the disk it just wrote. `menu=on` keeps the
-    /// SeaBIOS boot menu on Esc.
+    /// SeaBIOS boot menu on Esc (OVMF reads the same boot order through
+    /// fw_cfg).
+    ///
+    /// With UEFI selected, the staged edk2 code image goes on pflash unit 0
+    /// (read-only) and the writable settings file on unit 1, the pairing UTM
+    /// gives an x86-64 machine. SeaBIOS is loaded from the board's own flash
+    /// and needs neither drive. `uefiVarsPath` is required for `.uefi`; the
+    /// engine checks it before it builds the command line.
     static func arguments(
         qemuDirectory: URL,
         isoPath: String?,
         diskPath: String?,
+        firmware: QEMUFirmware = .bios,
+        uefiVarsPath: String? = nil,
         vncDisplay: Int,
         serialPath: String
     ) -> [String] {
@@ -281,6 +307,11 @@ final class QEMUEngine: ObservableObject {
             "-display", "none",
             "-vnc", "127.0.0.1:\(vncDisplay)",
         ]
+        if firmware == .uefi, let uefiVarsPath = uefiVarsPath {
+            let code = qemuDirectory.appendingPathComponent("edk2-x86_64-code.fd").path
+            arguments += ["-drive", "if=pflash,format=raw,unit=0,file=\(code),readonly=on"]
+            arguments += ["-drive", "if=pflash,format=raw,unit=1,file=\(uefiVarsPath)"]
+        }
         if let isoPath = isoPath {
             arguments += ["-device", "ide-cd,bus=ide.0,drive=driveCD"]
             arguments += [
@@ -353,10 +384,20 @@ final class QEMUEngine: ObservableObject {
         return url
     }
 
-    /// q35 needs SeaBIOS and the standard VGA ROM. Checking first turns a
-    /// QEMU exit() into a message the spike screen can show.
+    /// Files the chosen firmware reads from the QEMU data folder. Both modes
+    /// load the standard VGA ROM; SeaBIOS needs `bios-256k.bin`, while UEFI
+    /// needs the edk2 code image and the vars template that becomes
+    /// `efivars.fd` on first use. Checking first turns a QEMU exit() into a
+    /// message the spike screen can show.
     private func missingFirmware(in directory: URL) -> String? {
-        for name in ["bios-256k.bin", "vgabios-stdvga.bin"] {
+        let names: [String]
+        switch firmware {
+        case .bios:
+            names = ["bios-256k.bin", "vgabios-stdvga.bin"]
+        case .uefi:
+            names = ["edk2-x86_64-code.fd", "edk2-i386-vars.fd", "vgabios-stdvga.bin"]
+        }
+        for name in names {
             if !FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) {
                 return name
             }

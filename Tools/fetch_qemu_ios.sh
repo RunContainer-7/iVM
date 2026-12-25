@@ -48,8 +48,8 @@ virglrenderer.1
 vulkan.1
 "
 
-# Firmware and data qemu-system-x86_64 needs for a q35 PC. edk2 comes along for
-# the UEFI step, which is not wired up yet.
+# Firmware and data qemu-system-x86_64 needs for a q35 PC. The edk2 files are
+# the UEFI firmware the test screen loads through pflash.
 QEMU_FILES="
 bios-256k.bin
 bios.bin
@@ -117,7 +117,7 @@ done
 unzip -q -o "$IPA" "$APP/qemu/keymaps/*" -d "$TMP"
 cp -R "$TMP/$APP/qemu/keymaps" "$DEST/qemu/"
 
-for file in bios-256k.bin vgabios-stdvga.bin; do
+for file in bios-256k.bin vgabios-stdvga.bin edk2-x86_64-code.fd edk2-i386-vars.fd; do
     if [ ! -f "$DEST/qemu/$file" ]; then
         echo "missing q35 firmware $file" >&2
         exit 1
