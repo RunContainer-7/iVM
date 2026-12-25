@@ -138,12 +138,15 @@ python3 Tools/assemble_firmware.py --check  <span class="cmt"># CI: assemble, bo
     environment vectors, and runs <code>qemu_init</code> → <code>qemu_main_loop</code> → <code>qemu_cleanup</code>
     on a dedicated 8 MB <code>.userInteractive</code> thread. Since QEMU cannot be launched twice in one process, a
     second visit to the spike reconnects to the VNC server instead of initialising QEMU again.</p>
-    <p>QEMU is told <code>-machine q35 -accel tcg -cpu max -smp 1 -m 512 -display none -vnc 127.0.0.1:1</code>, with the
-    staged firmware directory, the boot menu, and a serial file in <code>Documents/qemu-serial.log</code>. Since
-    0.7.0 a static, tested function builds the command line and also adds the drives: a read-only raw
+    <p>QEMU is told <code>-machine q35 -accel tcg -cpu max -smp 1 -m 512 -display none -vnc 127.0.0.1:1 -nic none</code>,
+    with the staged firmware directory, the boot menu, and a serial file in <code>Documents/qemu-serial.log</code>.
+    <code>-nic none</code> keeps the default NIC and its user-mode network out, so the guest has no network adapter.
+    Since 0.7.0 a static, tested function builds the command line and also adds the drives: a read-only raw
     <code>ide-cd</code> on <code>ide.0</code> for <code>Documents/qemu-spike/installer.iso</code> and a writable raw
-    <code>ide-hd</code> on <code>ide.1</code> for <code>disk.img</code>. With an ISO the boot order is
-    <code>once=d,menu=on</code>: the disc boots first, a reboot uses the hard disk. Since 0.8.0 the same function
+    <code>ide-hd</code> on <code>ide.1</code> for <code>disk.img</code>. With an ISO the boot flag is
+    <code>once=d,menu=on</code>: SeaBIOS puts the disc first and a reboot uses the hard disk, while OVMF ignores
+    QEMU's legacy boot flag and keeps its own order in <code>efivars.fd</code> (Esc opens its boot manager).
+    Since 0.8.0 the same function
     adds the firmware: with <strong>UEFI (EDK2)</strong> selected it puts the staged <code>edk2-x86_64-code.fd</code>
     on read-only pflash unit 0 and <code>efivars.fd</code> on writable unit 1; with <strong>BIOS (SeaBIOS)</strong>
     it adds neither. <code>QEMUSpikeMedia</code> owns that folder: it moves a picked ISO to the fixed comma-free

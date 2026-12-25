@@ -75,19 +75,25 @@ final class QEMUSpikeMediaTests: XCTestCase {
             "-m", "512",
             "-display", "none",
             "-vnc", "127.0.0.1:1",
+            "-nic", "none",
             "-boot", "menu=on",
             "-serial", "file:/tmp/qemu-serial.log",
         ])
     }
 
-    func testAnISOIsAReadOnlyIDECDThatBootsFirst() {
-        let arguments = QEMUEngine.arguments(
-            qemuDirectory: URL(fileURLWithPath: "/fw"),
-            isoPath: "/media/installer.iso",
-            diskPath: nil,
-            vncDisplay: 1,
-            serialPath: "/tmp/s.log"
+    func testNoNetworkAdapterIsAdded() {
+        let arguments = makeArguments()
+        XCTAssertEqual(values(after: "-nic", in: arguments), ["none"], "the default NIC and user-mode network must stay off")
+        XCTAssertFalse(arguments.contains { $0.contains("netdev") || $0.contains("e1000") || $0.contains("virtio-net") })
+        XCTAssertEqual(
+            values(after: "-device", in: arguments),
+            ["ide-cd,bus=ide.0,drive=driveCD", "ide-hd,bus=ide.1,drive=driveDisk"],
+            "only the CD and the disk, no network device and no PXE boot"
         )
+    }
+
+    func testAnISOIsAReadOnlyIDECDThatBootsFirst() {
+        let arguments = makeArguments(disk: nil)
         XCTAssertTrue(arguments.contains("ide-cd,bus=ide.0,drive=driveCD"))
         XCTAssertTrue(arguments.contains("file=/media/installer.iso,if=none,id=driveCD,media=cdrom,format=raw,readonly=on"))
         XCTAssertFalse(arguments.contains { $0.contains("ide-hd") || $0.contains("driveDisk") })
@@ -95,13 +101,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
     }
 
     func testADiskIsAWritableIDEHardDiskOnTheSecondBus() {
-        let arguments = QEMUEngine.arguments(
-            qemuDirectory: URL(fileURLWithPath: "/fw"),
-            isoPath: nil,
-            diskPath: "/media/disk.img",
-            vncDisplay: 1,
-            serialPath: "/tmp/s.log"
-        )
+        let arguments = makeArguments(iso: nil)
         XCTAssertTrue(arguments.contains("ide-hd,bus=ide.1,drive=driveDisk"))
         XCTAssertTrue(arguments.contains("file=/media/disk.img,if=none,id=driveDisk,media=disk,format=raw"))
         XCTAssertFalse(arguments.contains { $0.contains("ide-cd") || $0.contains("driveCD") })
@@ -110,26 +110,14 @@ final class QEMUSpikeMediaTests: XCTestCase {
     }
 
     func testBothMediaShareTheTwoIDEBusesAndTheCDBootsFirst() {
-        let arguments = QEMUEngine.arguments(
-            qemuDirectory: URL(fileURLWithPath: "/fw"),
-            isoPath: "/media/installer.iso",
-            diskPath: "/media/disk.img",
-            vncDisplay: 1,
-            serialPath: "/tmp/s.log"
-        )
+        let arguments = makeArguments()
         XCTAssertTrue(arguments.contains("ide-cd,bus=ide.0,drive=driveCD"))
         XCTAssertTrue(arguments.contains("ide-hd,bus=ide.1,drive=driveDisk"))
         XCTAssertEqual(value(after: "-boot", in: arguments), "once=d,menu=on")
     }
 
     func testEveryDeviceNamesADriveBackendThatExists() {
-        let arguments = QEMUEngine.arguments(
-            qemuDirectory: URL(fileURLWithPath: "/fw"),
-            isoPath: "/media/installer.iso",
-            diskPath: "/media/disk.img",
-            vncDisplay: 1,
-            serialPath: "/tmp/s.log"
-        )
+        let arguments = makeArguments()
         let devices = values(after: "-device", in: arguments)
         let drives = values(after: "-drive", in: arguments)
         XCTAssertEqual(devices.count, 2)
@@ -144,18 +132,14 @@ final class QEMUSpikeMediaTests: XCTestCase {
     }
 
     func testUEFIPutsEdk2CodeAndTheSettingsFileOnPflash() {
-        let arguments = QEMUEngine.arguments(
-            qemuDirectory: URL(fileURLWithPath: "/fw"),
-            isoPath: "/media/installer.iso",
-            diskPath: "/media/disk.img",
-            firmware: .uefi,
-            uefiVarsPath: "/media/efivars.fd",
-            vncDisplay: 1,
-            serialPath: "/tmp/s.log"
-        )
+        let arguments = makeArguments(firmware: .uefi(varsPath: "/media/efivars.fd"))
         XCTAssertTrue(arguments.contains("if=pflash,format=raw,unit=0,file=/fw/edk2-x86_64-code.fd,readonly=on"))
         XCTAssertTrue(arguments.contains("if=pflash,format=raw,unit=1,file=/media/efivars.fd"))
-        XCTAssertEqual(value(after: "-boot", in: arguments), "once=d,menu=on", "UEFI keeps the CD-first boot order")
+        XCTAssertEqual(
+            value(after: "-boot", in: arguments),
+            "once=d,menu=on",
+            "SeaBIOS reads this flag; OVMF ignores it and keeps its own order in efivars.fd"
+        )
         let pflash = arguments.filter { $0.contains("if=pflash") }
         XCTAssertEqual(pflash.count, 2)
         XCTAssertTrue(pflash[0].contains("readonly=on"), "the edk2 code image must stay read-only")
@@ -163,29 +147,13 @@ final class QEMUSpikeMediaTests: XCTestCase {
     }
 
     func testBIOSFirmwareNeverAddsPflashDrives() {
-        let arguments = QEMUEngine.arguments(
-            qemuDirectory: URL(fileURLWithPath: "/fw"),
-            isoPath: "/media/installer.iso",
-            diskPath: "/media/disk.img",
-            firmware: .bios,
-            uefiVarsPath: "/media/efivars.fd",
-            vncDisplay: 1,
-            serialPath: "/tmp/s.log"
-        )
-        XCTAssertFalse(arguments.contains { $0.contains("pflash") }, "SeaBIOS must ignore the UEFI settings file")
+        let arguments = makeArguments(firmware: .bios)
+        XCTAssertFalse(arguments.contains { $0.contains("pflash") }, "SeaBIOS must not get the UEFI settings file")
         XCTAssertFalse(arguments.contains { $0.contains("edk2") })
     }
 
     func testUEFIAddsDrivesWithoutExtraDevices() {
-        let arguments = QEMUEngine.arguments(
-            qemuDirectory: URL(fileURLWithPath: "/fw"),
-            isoPath: "/media/installer.iso",
-            diskPath: "/media/disk.img",
-            firmware: .uefi,
-            uefiVarsPath: "/media/efivars.fd",
-            vncDisplay: 1,
-            serialPath: "/tmp/s.log"
-        )
+        let arguments = makeArguments(firmware: .uefi(varsPath: "/media/efivars.fd"))
         XCTAssertEqual(values(after: "-device", in: arguments).count, 2, "pflash is a drive on the board, not a -device")
         XCTAssertEqual(values(after: "-drive", in: arguments).count, 4, "two pflash chips plus the CD and the disk")
     }
@@ -370,14 +338,10 @@ final class QEMUSpikeMediaTests: XCTestCase {
 
     // MARK: - Firmware and the UEFI settings file
 
-    func testFirmwareChoicesHaveDistinctNames() {
-        XCTAssertEqual(QEMUFirmware.allCases, [.uefi, .bios])
-        XCTAssertEqual(QEMUFirmware.uefi.label, "UEFI (EDK2)")
-        XCTAssertEqual(QEMUFirmware.bios.label, "BIOS (SeaBIOS)")
-        XCTAssertNotEqual(QEMUFirmware.uefi.detail, QEMUFirmware.bios.detail)
-    }
-
     func testFirmwareDefaultsToUEFIAndIsRememberedAcrossVisits() {
+        XCTAssertEqual(QEMUFirmware.allCases, [.uefi, .bios])
+        XCTAssertEqual(QEMUFirmware.uefi.name, "UEFI")
+        XCTAssertEqual(QEMUFirmware.bios.name, "BIOS")
         let first = makeMedia()
         XCTAssertEqual(first.firmware, .uefi)
 
@@ -493,7 +457,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
         XCTAssertFalse(media.hasDisk)
         XCTAssertNil(media.attachedISOURL)
         XCTAssertNil(media.attachedDiskURL)
-        XCTAssertEqual(media.summary, "No media attached · UEFI (EDK2)")
+        XCTAssertEqual(media.summary, "No media attached · UEFI")
     }
 
     /// The free-space query must work on the first visit, before the media
@@ -521,6 +485,23 @@ final class QEMUSpikeMediaTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// The argument builder with fixed test paths; the tests change only the
+    /// media and the firmware.
+    private func makeArguments(
+        iso: String? = "/media/installer.iso",
+        disk: String? = "/media/disk.img",
+        firmware: QEMUEngine.Firmware = .bios
+    ) -> [String] {
+        QEMUEngine.arguments(
+            qemuDirectory: URL(fileURLWithPath: "/fw"),
+            isoPath: iso,
+            diskPath: disk,
+            firmware: firmware,
+            vncDisplay: 1,
+            serialPath: "/tmp/s.log"
+        )
+    }
 
     private func value(after flag: String, in arguments: [String]) -> String? {
         guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else {

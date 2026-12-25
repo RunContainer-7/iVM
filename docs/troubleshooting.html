@@ -75,7 +75,8 @@
     create a virtual disk and pick <strong>UEFI (EDK2)</strong> (the default) or <strong>BIOS (SeaBIOS)</strong>,
     then tap <strong>Start engine</strong>: iVM starts UTM SE's QEMU x86-64 engine (TCI, no JIT), attaches the
     drives and the chosen firmware, and shows its screen over a loopback VNC server. With no media SeaBIOS reports
-    “No bootable device” and UEFI falls to its boot manager with nothing to start. Media and firmware are fixed
+    “No bootable device” and UEFI ends in its boot manager or UEFI shell with nothing to start. The base arguments
+    include <code>-nic none</code>, so the guest has no network adapter. Media and firmware are fixed
     after Start because QEMU starts only once per app launch.</p>
     <div class="tablewrap">
       <table>
@@ -84,6 +85,7 @@
           <tr><td><code>Stopped: qemu-x86_64-softmmu.framework is not in this build</code></td><td>A simulator build, or the QEMU frameworks were not staged</td><td>Use the device IPA from the 0.8.0 release; simulator builds skip QEMU on purpose</td></tr>
           <tr><td>The app installs but QEMU fails at load, or the screen says <code>dlopen failed</code></td><td>The signer signed only the main app; the 22 nested frameworks carry no valid signature</td><td>Re-sign with a signer that re-signs nested frameworks — Sideloadly does — or use TrollStore on supported firmware</td></tr>
           <tr><td>Screen shows SeaBIOS with “No bootable device”, or UEFI with no bootable option</td><td>QEMU is working, but it found no bootable medium; a BIOS-only ISO under UEFI, or a UEFI-only ISO under BIOS, looks the same</td><td>Before Start, choose an installer ISO, create a disk and match the firmware to the media — UEFI (EDK2) for Windows 10/11 and recent Linux ISOs, BIOS (SeaBIOS) for FreeDOS, Windows 95/XP and other BIOS-only discs. After Start the media and firmware stay fixed until iVM is closed</td></tr>
+          <tr><td>UEFI boots the installed system instead of the attached ISO</td><td>OVMF keeps its own boot order in <code>efivars.fd</code>, so an installed OS stays first; QEMU's <code>-boot once=d</code> is read by SeaBIOS only</td><td>At the UEFI screen press Esc and pick the CD-ROM drive in the boot manager, or before Start erase the disk with <strong>Erase &amp; new</strong> and create it again — that resets <code>efivars.fd</code></td></tr>
           <tr><td>An installer ISO starts, then stops or shows an error about booting</td><td>The firmware and the media do not match, or the installer ran out of RAM; TCI is an interpreter, so expect it to be slow</td><td>Switch to <strong>UEFI (EDK2)</strong> or <strong>BIOS (SeaBIOS)</strong> for the media, and try a smaller image. Read <code>qemu-serial.log</code> and <code>qemu-spike.log</code></td></tr>
           <tr><td><code>Stopped: the installer ISO is missing</code> / <code>the virtual disk is missing</code></td><td>The file in <code>Documents/qemu-spike/</code> was removed before Start</td><td>Go back, remove the missing entry and choose or create it again. Start reads the media once</td></tr>
           <tr><td><code>That disc image is larger than 4 GB.</code> or <code>This needs … the phone has only … free.</code></td><td>The ISO import or disk creation was refused: an ISO over 4 GB, or not enough free space for the copy or the chosen disk</td><td>Choose a smaller ISO, free phone space, or pick a smaller disk (512 MB / 2 GB / 4 GB)</td></tr>

@@ -55,6 +55,7 @@
           <tr><td>UEFI firmware</td><td>Staged <code>edk2-x86_64-code.fd</code> on read-only pflash unit 0 and writable <code>Documents/qemu-spike/efivars.fd</code> on unit 1; the argument builder is unit-tested and CI checks that both edk2 files are in the IPA</td></tr>
           <tr><td>Writable settings file</td><td>Bundled <code>edk2-i386-vars.fd</code> copied to <code>efivars.fd</code> on first use and kept afterwards; an empty file is filled again; erasing or removing the disk resets it</td></tr>
           <tr><td>Firmware picker</td><td><strong>UEFI (EDK2)</strong> or <strong>BIOS (SeaBIOS)</strong> on the Boot media screen, remembered between visits; the engine checks the files for the chosen mode before <code>dlopen</code></td></tr>
+          <tr><td>No default NIC</td><td><code>-nic none</code> in the base arguments, so no network adapter or PXE entry; a test asserts no network device is created</td></tr>
           <tr><td>Device run</td><td>Not yet verified on a phone here — the first UEFI frame or <code>Documents/qemu-spike.log</code> from a real device is the next check. Windows 10/11 need more than the spike's 512 MB RAM, which comes with step 3</td></tr>
         </tbody>
       </table>
@@ -122,7 +123,7 @@
     pieces, in this order:</p>
     <ol>
       <li><strong>A disk and an ISO drive on QEMU — shipped in 0.7.0.</strong> The test screen attaches the chosen
-      installer ISO as a read-only CD and a sparse writable disk as a raw IDE hard disk, and boots the CD first.</li>
+      installer ISO as a read-only CD and a sparse writable disk as a raw IDE hard disk, and boots the CD first under SeaBIOS.</li>
       <li><strong>UEFI — shipped in 0.8.0.</strong> The test screen hands QEMU the staged edk2 firmware
       (<code>edk2-x86_64-code.fd</code>) through pflash, with a writable <code>efivars.fd</code> that keeps boot
       entries, or SeaBIOS for BIOS-era media. A UEFI installer gets the boot services it expects; more than the

@@ -122,7 +122,7 @@
     <h2 id="offline">Does it need an internet connection?</h2>
     <p>No. The app has no networking features, no analytics, no crash reporter, no accounts. Every machine is local
     files. The QEMU test engine's VNC server listens on the phone's own loopback address (<code>127.0.0.1</code>)
-    only. The only network access in the whole project is you downloading the IPA.</p>
+    only, and its q35 machine has no network adapter (<code>-nic none</code>). The only network access in the whole project is you downloading the IPA.</p>
 
     <h2 id="storage">Where do my machines live?</h2>
     <p><code>Documents/iVM/</code> inside the app's container, exposed to the Files app. Each machine is a folder

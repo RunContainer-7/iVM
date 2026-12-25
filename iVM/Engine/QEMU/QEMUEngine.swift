@@ -28,6 +28,14 @@ final class QEMUEngine: ObservableObject {
     /// instead of calling qemu_init again.
     static let shared = QEMUEngine()
 
+    /// What QEMU boots with: SeaBIOS, or edk2 UEFI with its writable settings
+    /// file. The UEFI case carries the settings path, so a UEFI start without
+    /// one cannot be expressed.
+    enum Firmware: Equatable {
+        case bios
+        case uefi(varsPath: String)
+    }
+
     enum State: Equatable {
         case idle
         case starting
@@ -61,8 +69,7 @@ final class QEMUEngine: ObservableObject {
     private var thread: Thread?
     private var isoPath: String?
     private var diskPath: String?
-    private var firmware: QEMUFirmware = .bios
-    private var varsPath: String?
+    private var firmware: Firmware = .bios
     private var arguments: [String] = []
     private var argumentPointers: [UnsafeMutablePointer<CChar>] = []
     private var argumentVector: UnsafeMutablePointer<UnsafePointer<CChar>?>?
@@ -86,7 +93,7 @@ final class QEMUEngine: ObservableObject {
 
     /// Starts QEMU once per app launch. The media and firmware are read now,
     /// when the command line is built; a later call returns without effect.
-    /// `.uefi` needs `uefiVars`, a writable copy of `edk2-i386-vars.fd`.
+    /// UEFI needs `uefiVars`, a writable copy of `edk2-i386-vars.fd`.
     func start(
         iso: URL? = nil,
         disk: URL? = nil,
@@ -96,10 +103,18 @@ final class QEMUEngine: ObservableObject {
         guard thread == nil else { return }
         isoPath = iso?.path
         diskPath = disk?.path
-        self.firmware = firmware
-        varsPath = uefiVars?.path
         state = .starting
         prepareLog()
+        switch firmware {
+        case .bios:
+            self.firmware = .bios
+        case .uefi:
+            guard let uefiVars = uefiVars else {
+                fail("the UEFI settings file is missing")
+                return
+            }
+            self.firmware = .uefi(varsPath: uefiVars.path)
+        }
         // UTM points TMPDIR at the app container before qemu_init; QEMU and
         // its GLib dependencies use it for scratch files.
         setenv("TMPDIR", NSTemporaryDirectory(), 1)
@@ -247,10 +262,8 @@ final class QEMUEngine: ObservableObject {
         if let path = diskPath, !FileManager.default.fileExists(atPath: path) {
             return "the virtual disk is missing"
         }
-        if firmware == .uefi {
-            guard let path = varsPath, FileManager.default.fileExists(atPath: path) else {
-                return "the UEFI settings file is missing"
-            }
+        if case .uefi(let varsPath) = firmware, !FileManager.default.fileExists(atPath: varsPath) {
+            return "the UEFI settings file is missing"
         }
         return nil
     }
@@ -261,7 +274,6 @@ final class QEMUEngine: ObservableObject {
             isoPath: isoPath,
             diskPath: diskPath,
             firmware: firmware,
-            uefiVarsPath: varsPath,
             vncDisplay: vncDisplay,
             serialPath: serialPath()
         )
@@ -275,23 +287,26 @@ final class QEMUEngine: ObservableObject {
     /// `driveCD`; the disk is a writable raw drive named `driveDisk`. Raw is
     /// named explicitly so QEMU does not probe the file or restrict block 0.
     ///
-    /// With an ISO attached the first boot comes from the CD (`once=d`), and
-    /// later boots use the default order, hard disk first. An installer that
-    /// reboots therefore lands on the disk it just wrote. `menu=on` keeps the
-    /// SeaBIOS boot menu on Esc (OVMF reads the same boot order through
-    /// fw_cfg).
+    /// With an ISO attached the boot flag is `once=d,menu=on`. SeaBIOS reads
+    /// it: the first boot comes from the CD, and a later boot uses the default
+    /// order, hard disk first, so an installer that reboots lands on the disk
+    /// it just wrote. OVMF ignores QEMU's legacy `-boot` order and keeps its
+    /// own in `efivars.fd`: the CD is tried on a blank disk, while an OS
+    /// already installed boots first until Esc opens the UEFI boot manager.
+    /// `menu=on` keeps the SeaBIOS menu on Esc.
+    ///
+    /// No NIC is added (`-nic none`), so the guest has no network and the
+    /// firmware has no PXE entry to try.
     ///
     /// With UEFI selected, the staged edk2 code image goes on pflash unit 0
     /// (read-only) and the writable settings file on unit 1, the pairing UTM
     /// gives an x86-64 machine. SeaBIOS is loaded from the board's own flash
-    /// and needs neither drive. `uefiVarsPath` is required for `.uefi`; the
-    /// engine checks it before it builds the command line.
+    /// and needs neither drive.
     static func arguments(
         qemuDirectory: URL,
         isoPath: String?,
         diskPath: String?,
-        firmware: QEMUFirmware = .bios,
-        uefiVarsPath: String? = nil,
+        firmware: Firmware = .bios,
         vncDisplay: Int,
         serialPath: String
     ) -> [String] {
@@ -306,11 +321,12 @@ final class QEMUEngine: ObservableObject {
             "-m", "512",
             "-display", "none",
             "-vnc", "127.0.0.1:\(vncDisplay)",
+            "-nic", "none",
         ]
-        if firmware == .uefi, let uefiVarsPath = uefiVarsPath {
+        if case .uefi(let varsPath) = firmware {
             let code = qemuDirectory.appendingPathComponent("edk2-x86_64-code.fd").path
             arguments += ["-drive", "if=pflash,format=raw,unit=0,file=\(code),readonly=on"]
-            arguments += ["-drive", "if=pflash,format=raw,unit=1,file=\(uefiVarsPath)"]
+            arguments += ["-drive", "if=pflash,format=raw,unit=1,file=\(varsPath)"]
         }
         if let isoPath = isoPath {
             arguments += ["-device", "ide-cd,bus=ide.0,drive=driveCD"]
@@ -377,7 +393,7 @@ final class QEMUEngine: ObservableObject {
     }
 
     private func qemuDataDirectory() -> URL? {
-        let url = Bundle.main.bundleURL.appendingPathComponent("qemu")
+        let url = QEMUEngine.resourcesDirectory
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
               isDirectory.boolValue else { return nil }
@@ -444,5 +460,19 @@ final class QEMUEngine: ObservableObject {
         line.withCString { pointer in
             fputs(pointer, stderr)
         }
+    }
+}
+
+extension QEMUEngine {
+    /// Where the device build stages QEMU's firmware folder: `qemu` at the
+    /// app's bundle root, copied there by the "Stage QEMU engine" build script.
+    static var resourcesDirectory: URL {
+        Bundle.main.bundleURL.appendingPathComponent("qemu")
+    }
+
+    /// The bundled edk2 variable template that becomes `efivars.fd` on first
+    /// use.
+    static var varsTemplateURL: URL {
+        resourcesDirectory.appendingPathComponent("edk2-i386-vars.fd")
     }
 }

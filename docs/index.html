@@ -108,7 +108,7 @@ HELLO, MACHINE
           <tr><td><code>.bin</code> boot image, <code>.iso</code> / <code>.img</code> disc</td><td class="yes">working</td></tr>
           <tr><td>ISO files open from Files, with a boot-catalog inspection</td><td class="yes">working</td></tr>
           <tr><td>ARM64 block translator, interpreter fallback</td><td class="yes">working, when pages are granted; a fault falls back to the interpreter</td></tr>
-          <tr><td>QEMU x86-64 engine (TCI, test build)</td><td class="part">test build: starts a q35 PC with the staged edk2 UEFI firmware or SeaBIOS, attaches an installer ISO and a sparse writable disk, boots the CD first, keeps UEFI boot entries in efivars.fd and shows the screen over loopback VNC; 512 MB RAM; device run pending</td></tr>
+          <tr><td>QEMU x86-64 engine (TCI, test build)</td><td class="part">test build: starts a q35 PC with the staged edk2 UEFI firmware or SeaBIOS, attaches an installer ISO and a sparse writable disk, boots the CD first under SeaBIOS (UEFI keeps its own boot order in efivars.fd), adds no NIC (-nic none) and shows the screen over loopback VNC; 512 MB RAM; device run pending</td></tr>
           <tr><td>QEMU test screen: installer ISO, writable disk, UEFI or BIOS firmware</td><td class="part">built and unit-tested; device run pending</td></tr>
           <tr><td>Per-machine settings: RAM, speed, media</td><td class="yes">working</td></tr>
           <tr><td>Snapshots / save state (RV32)</td><td class="yes">working</td></tr>

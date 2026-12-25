@@ -53,9 +53,9 @@
         <thead><tr><th>Step</th><th>What happens</th></tr></thead>
         <tbody>
           <tr><td>Load</td><td><code>dlopen</code> on <code>qemu-x86_64-softmmu.framework</code>; call <code>qemu_init</code>, <code>qemu_main_loop</code>, <code>qemu_cleanup</code></td></tr>
-          <tr><td>Machine</td><td><code>-machine q35 -accel tcg -cpu max -smp 1 -m 512</code> with the standard VGA firmware, and either the edk2 UEFI firmware or SeaBIOS</td></tr>
+          <tr><td>Machine</td><td><code>-machine q35 -accel tcg -cpu max -smp 1 -m 512</code> and <code>-nic none</code> (no network adapter) with the standard VGA firmware, and either the edk2 UEFI firmware or SeaBIOS</td></tr>
           <tr><td>Firmware</td><td><strong>UEFI (EDK2)</strong>, the default: <code>edk2-x86_64-code.fd</code> on read-only pflash unit 0 and <code>efivars.fd</code> on writable unit 1. <strong>BIOS (SeaBIOS)</strong>: the board's own flash, no pflash drives. The picker remembers the last choice</td></tr>
-          <tr><td>Drives</td><td>An ISO as a read-only raw <code>ide-cd</code> on <code>ide.0</code>; a sparse raw <code>ide-hd</code> on <code>ide.1</code> as the writable disk. With an ISO the first boot is <code>once=d,menu=on</code>, then hard disk first</td></tr>
+          <tr><td>Drives</td><td>An ISO as a read-only raw <code>ide-cd</code> on <code>ide.0</code>; a sparse raw <code>ide-hd</code> on <code>ide.1</code> as the writable disk. With an ISO SeaBIOS reads <code>once=d,menu=on</code>: disc first, then hard disk; OVMF ignores <code>-boot</code> and keeps its own boot order in <code>efivars.fd</code></td></tr>
           <tr><td>Media</td><td>Picked before Start: <code>Documents/qemu-spike/installer.iso</code> (up to 4 GB), <code>disk.img</code> (512 MB, 2 GB or 4 GB, sparse) and <code>efivars.fd</code> (copied from the bundled <code>edk2-i386-vars.fd</code> template on first UEFI start, kept afterwards, reset when the disk is erased or removed). Removed or replaced before the engine starts</td></tr>
           <tr><td>Screen</td><td>QEMU's own VNC server on <code>127.0.0.1:5901</code>, drawn by iVM's RFB client in the spike view</td></tr>
           <tr><td>Input</td><td>Key bar (modifiers, esc, tab, backspace, del, return, arrows), the iOS keyboard, taps and scroll</td></tr>
@@ -65,10 +65,12 @@
     </div>
     <p>Open it from <strong>About → x86 engine test (spike)</strong>. The screen opens on <strong>Boot media</strong>:
     choose an installer ISO, create a disk, pick <strong>UEFI (EDK2)</strong> or <strong>BIOS (SeaBIOS)</strong>,
-    then tap <strong>Start engine</strong>. With no media, SeaBIOS reports “No bootable device” and UEFI falls to
-    its boot manager with nothing to start; with an ISO QEMU starts the disc first, and an installer can write to
-    the disk. Boot entries that UEFI stores in <code>efivars.fd</code> persist between launches while the disk
-    stays. Both firmwares are wired up since 0.8.0, but the engine has 512 MB of RAM, no networking and no Secure
+    then tap <strong>Start engine</strong>. With no media, SeaBIOS reports “No bootable device” and UEFI ends in
+    its boot manager or UEFI shell with nothing to start. With an ISO SeaBIOS starts the disc first; UEFI starts
+    the disc on a blank disk, and an installer can write to the disk. UEFI keeps its own boot order in
+    <code>efivars.fd</code>, so when an OS is already installed, press Esc at the UEFI screen and pick the
+    CD-ROM drive, or erase the disk — that resets <code>efivars.fd</code>. Boot entries UEFI stores there
+    persist between launches while the disk stays. Both firmwares are wired up since 0.8.0, but the engine has 512 MB of RAM, no networking and no Secure
     Boot or TPM, so modern Windows and desktop Linux installers — which ask for more memory — are not expected to
     finish setup until the engine is behind the create flow with a RAM choice. The spike is not yet behind the
     create flow or <code>MachineSession</code>. QEMU can only be launched once per app launch, so media and

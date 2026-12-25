@@ -77,8 +77,9 @@ iVM takes the honest interpreter route from the start and owns it:
 - **x86 engine test (QEMU)** — since 0.6.0 the device build embeds UTM SE's QEMU x86-64 engine
   (TCI interpreter, no JIT) behind About → x86 engine test. Since 0.7.0 the test screen attaches an
   installer ISO as a read-only IDE CD and a sparse writable disk (512 MB / 2 GB / 4 GB) as a raw IDE
-  hard disk, boots the CD first and then the disk, and shows QEMU's loopback VNC server through iVM's
-  RFB client. Since 0.8.0 it hands QEMU the staged edk2 UEFI firmware through pflash, with a
+  hard disk, boots the CD first under SeaBIOS and then the disk (OVMF keeps its own boot order in
+  `efivars.fd`; press Esc for its boot manager), adds no NIC (`-nic none`), and shows QEMU's loopback VNC
+  server through iVM's RFB client. Since 0.8.0 it hands QEMU the staged edk2 UEFI firmware through pflash, with a
   writable settings file (`efivars.fd`) that keeps UEFI boot entries, or SeaBIOS for BIOS-era media.
   Still a 512 MB test screen, not a machine type; a device run is still to be confirmed.
 - **JIT** — RV32IMA basic blocks compiled to ARM64 and executed from executable memory, with

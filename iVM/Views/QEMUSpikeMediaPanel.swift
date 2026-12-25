@@ -23,11 +23,7 @@ struct QEMUSpikeMediaPanel: View {
                     Divider().overlay(Color.white.opacity(0.08)).padding(.leading, 46)
                     diskRow
                 }
-                .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
-                )
+                .mediaCard()
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
@@ -36,7 +32,7 @@ struct QEMUSpikeMediaPanel: View {
                             .tracking(1.1)
                             .foregroundStyle(Theme.consoleDim)
                         ForEach(QEMUFirmware.allCases) { firmware in
-                            MediaChip(title: firmware.label, selected: media.firmware == firmware) {
+                            MediaChip(title: firmware.title, selected: media.firmware == firmware) {
                                 media.errorMessage = nil
                                 media.firmware = firmware
                             }
@@ -58,11 +54,7 @@ struct QEMUSpikeMediaPanel: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
-                )
+                .mediaCard()
 
                 if let error = media.errorMessage {
                     HStack(alignment: .top, spacing: 7) {
@@ -78,7 +70,8 @@ struct QEMUSpikeMediaPanel: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("QEMU boots the ISO first, then the disk. The installer writes to the disk as it runs. Media and firmware stay fixed once the engine starts.")
+                    Text(bootNote)
+                    Text("Media and firmware stay fixed once the engine starts.")
                     Text(storageLine)
                 }
                 .font(.system(size: 10.5, weight: .regular, design: .rounded))
@@ -209,11 +202,54 @@ struct QEMUSpikeMediaPanel: View {
         }
     }
 
+    /// Where the boot comes from, in words that hold for the chosen firmware.
+    /// OVMF ignores QEMU's legacy `-boot once=d` and keeps its own order in
+    /// `efivars.fd`, so UEFI gets the Esc advice instead of a promise.
+    private var bootNote: String {
+        switch media.firmware {
+        case .bios:
+            return "QEMU boots the ISO first, then the disk. The installer writes to the disk as it runs."
+        case .uefi:
+            return "UEFI starts the disc on a blank disk. If an OS is already installed, press Esc in UEFI and pick the CD, or erase the disk. The installer writes to the disk as it runs."
+        }
+    }
+
     private var storageLine: String {
         guard let free = QEMUSpikeMedia.volumeCapacity(at: media.directory) else {
             return "Files live in Documents/qemu-spike, visible in the Files app."
         }
         return "Phone storage free: \(QEMUSpikeMedia.byteText(free)) · files live in Documents/qemu-spike, visible in the Files app."
+    }
+}
+
+private extension QEMUFirmware {
+    /// Picker title.
+    var title: String {
+        switch self {
+        case .uefi: return "UEFI (EDK2)"
+        case .bios: return "BIOS (SeaBIOS)"
+        }
+    }
+
+    /// One line that helps pick the firmware for the attached ISO.
+    var detail: String {
+        switch self {
+        case .uefi:
+            return "For media that only boots under UEFI, such as Windows 10/11 and recent Linux ISOs. Edk2 runs from pflash; boot entries persist in efivars.fd."
+        case .bios:
+            return "For older media such as FreeDOS and Windows XP. SeaBIOS is enough for a BIOS-only installer."
+        }
+    }
+}
+
+private extension View {
+    /// The dark card the Boot media sections sit on.
+    func mediaCard() -> some View {
+        background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+            )
     }
 }
 

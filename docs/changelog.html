@@ -33,7 +33,11 @@
       <li><strong>UEFI through pflash.</strong> With <strong>UEFI (EDK2)</strong> selected, QEMU gets the staged
       <code>edk2-x86_64-code.fd</code> as read-only pflash unit 0 and a writable settings file,
       <code>Documents/qemu-spike/efivars.fd</code>, as unit 1 — the pairing UTM gives an x86-64 machine. The ISO
-      and disk drives and the CD-first boot order are unchanged.</li>
+      and disk drives are unchanged. SeaBIOS still boots the CD first; OVMF ignores QEMU's <code>-boot</code>
+      order and keeps its own in <code>efivars.fd</code>, so with an OS already installed, press Esc for the UEFI
+      boot manager to pick the CD, or erase the disk.</li>
+      <li><strong>No default NIC.</strong> QEMU now starts with <code>-nic none</code>, so the q35 machine has no
+      network adapter and the firmware has no PXE entry to try; the “no networking” limit is literal.</li>
       <li><strong>A settings file that remembers boot entries.</strong> On first use the bundled
       <code>edk2-i386-vars.fd</code> template is copied to <code>efivars.fd</code>; later starts keep the file,
       so UEFI boot entries and settings persist between launches. An empty settings file is filled from the

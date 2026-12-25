@@ -53,12 +53,6 @@ final class QEMUSpikeMedia: ObservableObject {
     private static let isoNameKey = "qemuSpike.installerName"
     private static let firmwareKey = "qemuSpike.firmware"
 
-    /// The bundled edk2 variable template that becomes `efivars.fd` on first
-    /// use. Device builds copy it into the app's `qemu` folder.
-    static var bundledVarsTemplate: URL {
-        Bundle.main.bundleURL.appendingPathComponent("qemu/edk2-i386-vars.fd")
-    }
-
     let directory: URL
     let isoURL: URL
     let diskURL: URL
@@ -84,7 +78,7 @@ final class QEMUSpikeMedia: ObservableObject {
         directory: URL = QEMUSpikeMedia.defaultDirectory,
         defaults: UserDefaults = .standard,
         availableCapacity: @escaping (URL) -> Int64? = QEMUSpikeMedia.volumeCapacity,
-        varsTemplate: URL = QEMUSpikeMedia.bundledVarsTemplate
+        varsTemplate: URL = QEMUEngine.varsTemplateURL
     ) {
         self.directory = directory
         self.isoURL = directory.appendingPathComponent("installer.iso")
@@ -119,7 +113,7 @@ final class QEMUSpikeMedia: ObservableObject {
         if hasISO { parts.append("CD \(isoDisplayName)") }
         if hasDisk { parts.append("disk \(Self.byteText(diskBytes))") }
         let media = parts.isEmpty ? "No media attached" : parts.joined(separator: " · ")
-        return "\(media) · \(firmware.label)"
+        return "\(media) · \(firmware.name)"
     }
 
     /// Reads the folder again: sizes, the stored ISO name, and whether each
