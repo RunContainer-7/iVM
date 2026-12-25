@@ -9,6 +9,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
     private var root: URL!
     private var suiteName: String!
     private var defaults: UserDefaults!
+    private var temporaryFolders: [URL] = []
 
     override func setUpWithError() throws {
         suiteName = "QEMUSpikeMediaTests.\(UUID().uuidString)"
@@ -20,6 +21,10 @@ final class QEMUSpikeMediaTests: XCTestCase {
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: root)
+        for folder in temporaryFolders {
+            try? FileManager.default.removeItem(at: folder)
+        }
+        temporaryFolders = []
         defaults.removePersistentDomain(forName: suiteName)
     }
 
@@ -31,9 +36,15 @@ final class QEMUSpikeMediaTests: XCTestCase {
         )
     }
 
+    /// A picked file in its own throwaway folder, keeping the name the user
+    /// would see. The file sits under the temporary directory, like the copy
+    /// the document picker hands over.
     private func temporaryFile(named name: String, bytes: Data) throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(UUID().uuidString)-\(name)")
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("qemu-media-source-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        temporaryFolders.append(folder)
+        let url = folder.appendingPathComponent(name)
         try bytes.write(to: url)
         return url
     }
@@ -143,7 +154,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
         XCTAssertTrue(media.hasISO)
         XCTAssertEqual(media.isoDisplayName, source.lastPathComponent)
         XCTAssertEqual(media.isoBytes, Int64(bytes.count))
-        XCTAssertEqual(media.attachedISOPath, media.isoURL.path)
+        XCTAssertEqual(media.attachedISOURL, media.isoURL)
         XCTAssertEqual(try Data(contentsOf: media.isoURL), bytes)
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path), "the picker's tmp copy is moved, not left behind")
         XCTAssertEqual(media.isoURL.lastPathComponent, "installer.iso")
@@ -159,7 +170,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
 
         XCTAssertFalse(imported)
         XCTAssertFalse(media.hasISO)
-        XCTAssertNil(media.attachedISOPath)
+        XCTAssertNil(media.attachedISOURL)
         XCTAssertEqual(media.errorMessage, DiscImportError.empty.errorDescription)
     }
 
@@ -235,7 +246,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
         media.removeISO()
 
         XCTAssertFalse(media.hasISO)
-        XCTAssertNil(media.attachedISOPath)
+        XCTAssertNil(media.attachedISOURL)
         XCTAssertNil(media.isoName)
         XCTAssertEqual(media.isoDisplayName, "Installer ISO")
         XCTAssertEqual(media.isoBytes, 0)
@@ -259,7 +270,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
 
         XCTAssertTrue(media.hasDisk)
         XCTAssertEqual(media.diskBytes, bytes)
-        XCTAssertEqual(media.attachedDiskPath, media.diskURL.path)
+        XCTAssertEqual(media.attachedDiskURL, media.diskURL)
         XCTAssertEqual(media.diskURL.lastPathComponent, "disk.img")
         XCTAssertFalse(media.diskURL.path.contains(","), "QEMU's -drive file= cannot carry a comma")
         let values = try media.diskURL.resourceValues(forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey])
@@ -301,7 +312,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
         media.removeDisk()
 
         XCTAssertFalse(media.hasDisk)
-        XCTAssertNil(media.attachedDiskPath)
+        XCTAssertNil(media.attachedDiskURL)
         XCTAssertEqual(media.diskBytes, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: media.diskURL.path))
     }
@@ -325,17 +336,41 @@ final class QEMUSpikeMediaTests: XCTestCase {
         XCTAssertEqual(reopened.isoDisplayName, "Windows XP.iso")
         XCTAssertEqual(reopened.isoBytes, 64)
         XCTAssertEqual(reopened.diskBytes, 4096)
-        XCTAssertEqual(reopened.attachedISOPath, first.isoURL.path)
-        XCTAssertEqual(reopened.attachedDiskPath, first.diskURL.path)
+        XCTAssertEqual(reopened.attachedISOURL, first.isoURL)
+        XCTAssertEqual(reopened.attachedDiskURL, first.diskURL)
     }
 
     func testAnEmptyFolderReportsNoMedia() {
         let media = makeMedia()
         XCTAssertFalse(media.hasISO)
         XCTAssertFalse(media.hasDisk)
-        XCTAssertNil(media.attachedISOPath)
-        XCTAssertNil(media.attachedDiskPath)
+        XCTAssertNil(media.attachedISOURL)
+        XCTAssertNil(media.attachedDiskURL)
         XCTAssertEqual(media.summary, "No media attached")
+    }
+
+    /// The free-space query must work on the first visit, before the media
+    /// folder exists: it falls back to the nearest existing folder.
+    func testVolumeCapacityIsReadForAFolderThatDoesNotExistYet() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let missing = root.appendingPathComponent("qemu-spike", isDirectory: true)
+
+        let capacity = QEMUSpikeMedia.volumeCapacity(at: missing)
+
+        XCTAssertNotNil(capacity)
+        XCTAssertGreaterThan(capacity ?? 0, 0)
+    }
+
+    func testInitCreatesTheMediaFolderSoFreeSpaceCanBeRead() {
+        let directory = root.appendingPathComponent("qemu-spike", isDirectory: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+
+        let media = makeMedia()
+
+        var isDirectory: ObjCBool = false
+        XCTAssertTrue(FileManager.default.fileExists(atPath: media.directory.path, isDirectory: &isDirectory))
+        XCTAssertTrue(isDirectory.boolValue)
+        XCTAssertNotNil(QEMUSpikeMedia.volumeCapacity(at: media.directory))
     }
 
     // MARK: - Helpers

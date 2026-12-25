@@ -72,6 +72,9 @@ final class QEMUSpikeMedia: ObservableObject {
         self.diskURL = directory.appendingPathComponent("disk.img")
         self.defaults = defaults
         self.capacity = availableCapacity
+        // Make the folder now: the free-space query reads the volume of an
+        // existing path, and the first visit should already show free space.
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         refresh()
     }
 
@@ -80,10 +83,10 @@ final class QEMUSpikeMedia: ObservableObject {
     var hasISO: Bool { isoBytes > 0 }
     var hasDisk: Bool { diskBytes > 0 }
 
-    /// The paths QEMU gets, or nil when the file is not attached. Only files
-    /// that are on disk right now are handed to the engine.
-    var attachedISOPath: String? { hasISO ? isoURL.path : nil }
-    var attachedDiskPath: String? { hasDisk ? diskURL.path : nil }
+    /// The files QEMU gets, or nil when the medium is not attached. Only
+    /// files that are on disk right now are handed to the engine.
+    var attachedISOURL: URL? { hasISO ? isoURL : nil }
+    var attachedDiskURL: URL? { hasDisk ? diskURL : nil }
 
     var isoDisplayName: String { isoName ?? "Installer ISO" }
 
@@ -98,10 +101,8 @@ final class QEMUSpikeMedia: ObservableObject {
     /// Reads the folder again: sizes, the stored ISO name, and whether each
     /// medium is really there.
     func refresh() {
-        let isoSize = (try? isoURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        let diskSize = (try? diskURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        isoBytes = Int64(isoSize)
-        diskBytes = Int64(diskSize)
+        isoBytes = Self.fileSize(at: isoURL) ?? 0
+        diskBytes = Self.fileSize(at: diskURL) ?? 0
         if isoBytes > 0 {
             let stored = defaults.string(forKey: Self.isoNameKey)
             isoName = (stored?.isEmpty == false) ? stored : isoURL.lastPathComponent
@@ -254,10 +255,27 @@ final class QEMUSpikeMedia: ObservableObject {
 
     // MARK: - Helpers
 
+    /// The file's logical size, read from the file system each time. URL
+    /// resource values are cached on the URL, which kept a replaced disk's old
+    /// size after it was made larger or smaller.
+    static func fileSize(at url: URL) -> Int64? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else { return nil }
+        return size.int64Value
+    }
+
     /// Free space iOS reports for the volume that holds the app's Documents
-    /// folder, including space it can reclaim. Nil when the system cannot say.
+    /// folder, including space it can reclaim. A path that does not exist yet
+    /// is walked up to its nearest existing folder, so the first visit can
+    /// still show the number. Nil when the system cannot say.
     static func volumeCapacity(at url: URL) -> Int64? {
-        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        var probe = url
+        while !FileManager.default.fileExists(atPath: probe.path) {
+            let parent = probe.deletingLastPathComponent()
+            if parent.path == probe.path { break }
+            probe = parent
+        }
+        let values = try? probe.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return values?.volumeAvailableCapacityForImportantUsage
     }
 
