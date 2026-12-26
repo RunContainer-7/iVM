@@ -143,39 +143,65 @@ struct MachineSettingsView: View {
                         get: { Double(memoryMB) },
                         set: { memoryMB = Int($0) }
                     ),
-                    in: Double(MachineSpec.memoryRange.lowerBound)...Double(MachineSpec.memoryRange.upperBound),
-                    step: Double(MachineSpec.memoryStep)
+                    in: Double(memoryRange.lowerBound)...Double(memoryRange.upperBound),
+                    step: Double(memoryStep)
                 )
                 .tint(Theme.mintDeep)
 
                 if memoryMB != machine.spec.memoryMB {
-                    Text("RAM is allocated when the machine starts: saving restarts it.")
+                    Text(machine.spec.architecture == .x86_64
+                         ? "RAM is allocated when QEMU starts: saving stores it for the next launch. This running machine keeps its current RAM."
+                         : "RAM is allocated when the machine starts: saving restarts it.")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
 
-                Text("32–512 MB in 32 MB steps. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate when the machine starts and stops with a message if the machine does not fit.")
+                Text(memoryCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Divider()
 
-                Text("Speed")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                Picker("Speed", selection: $speed) {
-                    ForEach(CPUSpeed.allCases) { option in
-                        Text(option.title).tag(option)
+                if machine.spec.architecture == .x86_64 {
+                    Text("QEMU engine")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Text("One vCPU, TCI interpreter (no JIT), no network adapter. The guest gets QEMU's standard VGA screen.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Speed")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Picker("Speed", selection: $speed) {
+                        ForEach(CPUSpeed.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    Text(speed.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .pickerStyle(.segmented)
-                Text(speed.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .padding(16)
             .cardSurface()
         }
+    }
+
+    private var memoryRange: ClosedRange<Int> {
+        MachineSpec.memoryRange(for: machine.spec.architecture)
+    }
+
+    private var memoryStep: Int {
+        MachineSpec.memoryStep(for: machine.spec.architecture)
+    }
+
+    private var memoryCaption: String {
+        if machine.spec.architecture == .x86_64 {
+            return "512 MB–4 GB in 512 MB steps. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate before QEMU starts and stops with a message if the machine does not fit. Windows and desktop Linux installers expect at least 2 GB."
+        }
+        return "32–512 MB in 32 MB steps. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate when the machine starts and stops with a message if the machine does not fit."
     }
 
     // MARK: - Remote desktop
@@ -269,7 +295,7 @@ struct MachineSettingsView: View {
                     Spacer(minLength: 0)
                 }
 
-                if machine.spec.mode.runsLocally {
+                if machine.spec.mode.runsLocally, machine.spec.architecture == .riscv32 {
                     Divider()
 
                     Toggle(isOn: $wantsJIT) {
@@ -301,6 +327,12 @@ struct MachineSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if machine.spec.architecture == .x86_64 {
+                        Text("Saving restarts a running machine. QEMU can start only once per app launch, so an x86-64 machine that has already started cannot restart: close and reopen iVM instead.")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .padding(16)
@@ -328,21 +360,45 @@ struct MachineSettingsView: View {
                     Divider()
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Disc attached")
+                            Text(machine.spec.architecture == .x86_64 ? "Installer ISO attached" : "Disc attached")
                                 .font(.system(size: 14, weight: .medium, design: .rounded))
                             Text(discSizeText)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Detach", role: .destructive) {
-                            detachDisc()
+                        // An x86-64 machine boots only its installer ISO, and
+                        // Settings has no way to attach another, so it is not
+                        // offered for removal here. Delete the machine instead.
+                        if machine.spec.architecture != .x86_64 {
+                            Button("Detach", role: .destructive) {
+                                detachDisc()
+                            }
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
                         }
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
                     }
                 }
 
-                if machine.spec.mode == .emulate, let info = discInfo {
+                if machine.spec.architecture == .x86_64 {
+                    Divider()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Hard disk")
+                                .font(.system(size: 14, weight: .medium, design: .rounded))
+                            Text(diskSizeText)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    Divider()
+                    Text("The ISO is a read-only CD and the disk is writable; both stay in this machine's folder. To remove them, delete the machine.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if machine.spec.mode == .emulate, machine.spec.architecture == .riscv32, let info = discInfo {
                     Divider()
                     Toggle(isOn: Binding(
                         get: { bootSource == .disc },
@@ -435,6 +491,12 @@ struct MachineSettingsView: View {
         return "\(bytes / 1024) KB copied into this machine"
     }
 
+    private var diskSizeText: String {
+        let bytes = machine.diskBytes
+        guard bytes > 0 else { return "no disk file" }
+        return "\(QEMUSpikeMedia.byteText(bytes)) writable raw disk · sparse"
+    }
+
     /// Detaching the disc that is also the boot medium used to leave the
     /// record pointing at nothing, so the next start halted with a message
     /// about a disc that was no longer there.
@@ -494,7 +556,7 @@ struct MachineSettingsView: View {
                 RemoteCredentialStore.setPassword(remotePassword, for: machine.id)
             }
         } else {
-            machine.spec.wantsJIT = wantsJIT
+            machine.spec.wantsJIT = wantsJIT && machine.spec.architecture == .riscv32
             if machine.spec.mode == .emulate {
                 machine.spec.bootSource = bootSource
                 machine.spec.usesDemoFirmware = bootSource == .demo
@@ -509,7 +571,11 @@ struct MachineSettingsView: View {
             || remotePassword != previousPassword
             || machine.spec.bootSource != previousBootSource
 
-        if changed, machine.session.state.isRunning || machine.session.state.isPaused {
+        // QEMU can start only once per app launch, so restarting a running
+        // x86-64 machine from Save would stop the guest for good. The new RAM
+        // value is saved and applies on the next launch instead.
+        if changed, machine.session.state.isRunning || machine.session.state.isPaused,
+           machine.spec.architecture != .x86_64 {
             machine.session.restart()
         }
         dismiss()

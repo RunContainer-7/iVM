@@ -43,6 +43,7 @@ final class MachineSession: ObservableObject {
         case jit
         case interpreter(jitCapable: Bool)
         case simulate
+        case qemu
         case remote(String)
         case unavailable
 
@@ -54,6 +55,8 @@ final class MachineSession: ObservableObject {
                 return capable ? "Emulate · Interpreter · JIT available" : "Emulate · Interpreter (no JIT)"
             case .simulate:
                 return "Simulate · syscalls"
+            case .qemu:
+                return "Emulate · QEMU x86-64 · TCI"
             case .remote(let name):
                 return "Teleoperate · RFB · \(name)"
             case .unavailable:
@@ -66,6 +69,7 @@ final class MachineSession: ObservableObject {
             case .simulate: return "arrow.triangle.2.circlepath"
             case .jit: return "bolt.fill"
             case .interpreter: return "cpu"
+            case .qemu: return "pc"
             case .remote: return "display"
             case .unavailable: return "nosign"
             }
@@ -133,20 +137,39 @@ final class MachineSession: ObservableObject {
     /// Set when the user enables JIT while the machine is running. The worker
     /// installs the translator between slices; no restart is needed.
     private var jitRequested = false
+    /// The x86-64 engine's launch request, built from the machine's live spec
+    /// and files only when Start is pressed.
+    private let qemuLaunch: () -> QEMUEngine.Launch?
+    /// The in-process QEMU engine. Injected so a test can use its own engine
+    /// instead of the shared one launch the app allows.
+    private let qemu: QEMUEngine
+    private var qemuCancellable: AnyCancellable?
+    /// True while the user paused an x86-64 machine: QEMU's own state stays
+    /// `.running` during a monitor pause, so this keeps the mirror honest.
+    private var qemuPaused = false
+    /// Invalidates an old VNC reconnect loop for the QEMU screen.
+    private var qemuScreenAttempts = 0
+    /// QEMU has no second launch in one process; this is the sentence the
+    /// session shows when someone asks it to start again.
+    static let qemuOnceReason = "QEMU can start only once per app launch. Close and reopen iVM to start the machine again."
 
     convenience init(spec: MachineSpec,
                      bootImage: @escaping () -> [UInt8]?,
                      disc: @escaping () -> DiscImage? = { nil },
                      stateDirectory: URL? = nil,
                      quietLimit: TimeInterval = 30,
-                     bootImageProblem: @escaping () -> String? = { nil }) {
+                     bootImageProblem: @escaping () -> String? = { nil },
+                     qemu: QEMUEngine = .shared,
+                     qemuLaunch: @escaping () -> QEMUEngine.Launch? = { nil }) {
         self.init(
             specProvider: { spec },
             bootImage: bootImage,
             disc: disc,
             stateDirectory: stateDirectory,
             quietLimit: quietLimit,
-            bootImageProblem: bootImageProblem
+            bootImageProblem: bootImageProblem,
+            qemu: qemu,
+            qemuLaunch: qemuLaunch
         )
     }
 
@@ -156,7 +179,9 @@ final class MachineSession: ObservableObject {
          remoteProvider: (() -> RemoteTarget?)? = nil,
          stateDirectory: URL? = nil,
          quietLimit: TimeInterval = 30,
-         bootImageProblem: @escaping () -> String? = { nil }) {
+         bootImageProblem: @escaping () -> String? = { nil },
+         qemu: QEMUEngine = .shared,
+         qemuLaunch: @escaping () -> QEMUEngine.Launch? = { nil }) {
         self.specProvider = specProvider
         self.bootImage = bootImage
         self.disc = disc
@@ -164,6 +189,8 @@ final class MachineSession: ObservableObject {
         self.stateDirectory = stateDirectory
         self.quietLimit = quietLimit
         self.bootImageProblem = bootImageProblem
+        self.qemu = qemu
+        self.qemuLaunch = qemuLaunch
         let initial = specProvider()
         self.speedValue = initial.speed
 
@@ -172,8 +199,17 @@ final class MachineSession: ObservableObject {
             engineKind = .simulate
             engineNote = "No machine is started. Your program runs directly and ecall is handled by the app: write (64) and exit (93). There is no firmware, no RAM image and no boot."
         case .emulate:
-            engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
-            engineNote = JITSupport.engineDetail
+            switch initial.architecture {
+            case .riscv32:
+                engineKind = .interpreter(jitCapable: JITSupport.canCreateExecutableMemory)
+                engineNote = JITSupport.engineDetail
+            case .x86_64:
+                engineKind = .qemu
+                engineNote = "UTM SE's QEMU x86-64 engine runs this machine in-process with its TCI interpreter (no JIT). The screen is QEMU's VGA output, drawn through iVM's RFB client; the guest has no network adapter."
+            case .arm64:
+                engineKind = .unavailable
+                engineNote = "ARM64 needs an engine that is not bundled yet. iVM runs RV32IMA and x86-64 (QEMU) machines today."
+            }
         case .teleoperate:
             engineKind = .remote(initial.remote?.displayName ?? "no address")
             engineNote = "iVM is an RFB (VNC) client. The other computer renders its own screen and sends it here; pointer, scroll and keyboard are forwarded. No code is emulated on this phone."
@@ -189,6 +225,16 @@ final class MachineSession: ObservableObject {
             .sink { [weak self] state in
                 self?.mirrorRemote(state)
             }
+        // QEMU publishes on its own thread; the session's state is read by
+        // SwiftUI, so mirror it on the main queue. The first value is only
+        // the engine's current state (possibly from an earlier machine), not
+        // a transition for this session, so it is dropped.
+        qemuCancellable = qemu.$state
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] state in
+                self?.mirrorQEMU(state)
+            }
     }
 
     /// Re-asks the kernel after the user enables JIT in StikDebug.
@@ -198,7 +244,7 @@ final class MachineSession: ObservableObject {
     /// having to throw away the running guest to use it.
     func recheckJIT() {
         JITSupport.refresh()
-        guard spec.mode.runsLocally else { return }
+        guard spec.mode.runsLocally, spec.architecture == .riscv32 else { return }
         if machine?.jitActive == true, machine?.jitHasRun == true {
             engineKind = .jit
         } else {
@@ -247,6 +293,10 @@ final class MachineSession: ObservableObject {
 
         if spec.mode == .teleoperate {
             startRemote()
+            return
+        }
+        if spec.architecture == .x86_64 {
+            startQEMU()
             return
         }
         guard worker == nil else { return }
@@ -384,6 +434,119 @@ final class MachineSession: ObservableObject {
 
         state = .running
         launchWorker(machine, discBoot: discBoot != nil)
+    }
+
+    /// Starts an x86-64 machine on the in-process QEMU engine. QEMU owns its
+    /// own thread and main loop, so it replaces the RV32 worker: its state is
+    /// mirrored into this session, and its loopback VNC server is connected to
+    /// the session's `remote` for the console screen.
+    private func startQEMU() {
+        guard spec.mode == .emulate else {
+            halt("x86-64 machines run in Emulate mode only.")
+            return
+        }
+        guard !state.isRunning, !state.isPaused else { return }
+        EngineLog.write("start: mode=emulate arch=x86_64 ram=\(spec.memoryMB)MB firmware=\(spec.firmware.rawValue) engine=qemu")
+        guard !qemu.hasStarted else {
+            halt(MachineSession.qemuOnceReason)
+            return
+        }
+        guard let launch = qemuLaunch() else {
+            halt("This x86-64 machine has no media attached. Create it again with an installer ISO and a disk.")
+            return
+        }
+        let range = MachineSpec.memoryRange(for: .x86_64)
+        if let refusal = MemoryBudget.refusalMessage(
+            requestedBytes: spec.memoryBytes,
+            availableBytes: MemoryBudget.availableBytes,
+            range: range,
+            step: MachineSpec.memoryStep(for: .x86_64)
+        ) {
+            halt(refusal)
+            return
+        }
+        lock.lock()
+        stopRequested = false
+        pauseRequested = false
+        typed.removeAll()
+        lock.unlock()
+        qemuPaused = false
+        qemuScreenAttempts += 1
+        state = .running
+        qemu.start(launch)
+    }
+
+    /// Mirrors QEMU's state into the one state label every view reads.
+    private func mirrorQEMU(_ engineState: QEMUEngine.State) {
+        guard spec.architecture == .x86_64, spec.mode == .emulate else { return }
+        switch engineState {
+        case .idle:
+            break
+        case .starting:
+            if !state.isRunning, !state.isPaused {
+                state = .running
+            }
+        case .running:
+            if !qemuPaused {
+                state = .running
+            }
+            connectScreen()
+        case .failed(let why):
+            qemuPaused = false
+            qemuScreenAttempts += 1
+            remote.disconnect()
+            halt("QEMU: \(why)")
+        case .exited:
+            qemuPaused = false
+            qemuScreenAttempts += 1
+            remote.disconnect()
+            state = .stopped
+        }
+    }
+
+    /// The last lines of this machine's QEMU log, for the QEMU console's log
+    /// sheet. Empty before QEMU has started or for a non-QEMU machine.
+    func qemuLogTail() -> String {
+        guard spec.architecture == .x86_64 else { return "" }
+        return qemu.logTail()
+    }
+
+    /// Reconnects the console's VNC view to QEMU's loopback server. Called
+    /// when QEMU reports it is running and by the screen's reconnect button.
+    func connectScreen() {
+        guard spec.architecture == .x86_64, spec.mode == .emulate else { return }
+        qemuScreenAttempts += 1
+        connectQEMUScreen(attempt: 0, token: qemuScreenAttempts)
+    }
+
+    /// QEMU's VNC server starts with its main loop, so the first connection
+    /// can be refused. Retry on the main queue for up to 30 seconds instead
+    /// of showing one connection error.
+    private func connectQEMUScreen(attempt: Int, token: Int) {
+        guard spec.architecture == .x86_64, spec.mode == .emulate else { return }
+        guard qemu.state == .running, token == qemuScreenAttempts else { return }
+        guard attempt < 60, !remote.state.isConnected else { return }
+        if !remote.state.isBusy {
+            remote.connect(qemu.target)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self, self.qemu.state == .running, token == self.qemuScreenAttempts else { return }
+            if self.remote.state.isConnected { return }
+            self.connectQEMUScreen(attempt: attempt + 1, token: token)
+        }
+    }
+
+    /// Drops the current VNC link and connects again; the screen's retry.
+    func reconnectScreen() {
+        remote.disconnect()
+        connectScreen()
+    }
+
+    /// Stops drawing QEMU's screen (when the console closes). The machine keeps
+    /// running; `connectScreen()` reconnects when the console opens again.
+    func disconnectScreen() {
+        qemuScreenAttempts += 1
+        remote.disconnect()
     }
 
     /// Puts a saved CPU back on its worker thread, paused so the user can look
@@ -567,6 +730,18 @@ final class MachineSession: ObservableObject {
         // A remote desktop belongs to the other computer: pausing the phone
         // would only stop the picture, not the machine. Say so by refusing.
         guard spec.mode.runsLocally, state.isRunning else { return }
+        if spec.architecture == .x86_64 {
+            qemuPaused = true
+            state = .paused
+            qemu.pause { [weak self] ok in
+                // The monitor socket did not answer: do not keep showing a
+                // pause that QEMU never received.
+                guard let self = self, !ok, self.qemuPaused, self.state.isPaused else { return }
+                self.qemuPaused = false
+                self.state = .running
+            }
+            return
+        }
         lock.lock()
         pauseRequested = true
         lock.unlock()
@@ -575,6 +750,16 @@ final class MachineSession: ObservableObject {
 
     func resume() {
         guard spec.mode.runsLocally, state.isPaused else { return }
+        if spec.architecture == .x86_64 {
+            qemuPaused = false
+            state = .running
+            qemu.resume { [weak self] ok in
+                guard let self = self, !ok, self.state.isRunning else { return }
+                self.qemuPaused = true
+                self.state = .paused
+            }
+            return
+        }
         lock.lock()
         pauseRequested = false
         lock.unlock()
@@ -592,6 +777,16 @@ final class MachineSession: ObservableObject {
             state = .stopped
             return
         }
+        if spec.architecture == .x86_64 {
+            qemuScreenAttempts += 1
+            remote.disconnect()
+            qemuPaused = false
+            if state.isRunning || state.isPaused {
+                qemu.stop()
+                state = .stopped
+            }
+            return
+        }
         lock.lock()
         stopRequested = true
         lock.unlock()
@@ -599,6 +794,15 @@ final class MachineSession: ObservableObject {
     }
 
     func restart() {
+        if spec.architecture == .x86_64 {
+            stop()
+            if qemu.hasStarted {
+                halt(MachineSession.qemuOnceReason)
+            } else {
+                start()
+            }
+            return
+        }
         stop()
         let token = restartToken
         startWhenWorkerExits(attempts: 0, token: token)
@@ -608,6 +812,9 @@ final class MachineSession: ObservableObject {
     /// worker owns the registers, so the file is written by that thread at an
     /// instruction boundary; the caller just waits for the result.
     func saveState(named name: String) async throws -> SnapshotSummary {
+        guard spec.architecture.supportsSnapshots else {
+            throw SnapshotError.unsupported
+        }
         guard spec.mode.runsLocally, machine != nil else {
             throw SnapshotError.notRunning
         }
@@ -645,7 +852,7 @@ final class MachineSession: ObservableObject {
     /// is opened on the next start, so a missing or corrupt snapshot is a halt
     /// with a reason instead of a crash here.
     func restore(_ snapshot: SnapshotSummary) {
-        guard spec.mode.runsLocally else { return }
+        guard spec.mode.runsLocally, spec.architecture.supportsSnapshots else { return }
         stop()
         // Set after Stop: Stop clears a pending restore on purpose.
         pendingRestore = snapshot

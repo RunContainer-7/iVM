@@ -263,15 +263,37 @@ struct MachineSpec: Codable, Hashable {
     var wantsJIT: Bool = true
     /// Only set for Teleoperate machines.
     var remote: RemoteConfiguration? = nil
+    /// Which firmware an x86-64 machine boots under. Ignored by RV32 machines.
+    /// Existing records decode to UEFI.
+    var firmware: QEMUFirmware = .uefi
     /// Whether the first-start controls page has been shown for this machine.
     /// Existing records decode to false, so they get the tour once.
     var hasSeenControlTips: Bool = false
 
+    /// RV32 machine RAM: 32–512 MB in 32 MB steps.
     static let memoryRange = 32...512
     static let memoryStep = 32
-    /// One owner for the allocation ceiling. The engine clamps to this even if
-    /// a hand-edited library file asks for more.
+    /// x86-64 machine RAM: 512 MB–4 GB in 512 MB steps. Windows and desktop
+    /// Linux installers need far more than the RV32 engine's ceiling.
+    static let x86MemoryRange = 512...4096
+    static let x86MemoryStep = 512
+    static let x86DefaultMemoryMB = 2048
+    /// One owner for the RV32 allocation ceiling. The RV32 engine clamps to
+    /// this even if a hand-edited library file asks for more. QEMU has its own
+    /// `x86MemoryRange` and the same process memory check before it starts.
     static let maximumMemoryBytes = 512 * 1024 * 1024
+
+    static func memoryRange(for architecture: Architecture) -> ClosedRange<Int> {
+        architecture == .x86_64 ? x86MemoryRange : memoryRange
+    }
+
+    static func memoryStep(for architecture: Architecture) -> Int {
+        architecture == .x86_64 ? x86MemoryStep : memoryStep
+    }
+
+    static func defaultMemoryMB(for architecture: Architecture) -> Int {
+        architecture == .x86_64 ? x86DefaultMemoryMB : 64
+    }
 
     var memoryBytes: Int { memoryMB * 1024 * 1024 }
 
@@ -284,6 +306,7 @@ struct MachineSpec: Codable, Hashable {
         case bootSource
         case wantsJIT
         case remote
+        case firmware
         case hasSeenControlTips
     }
 
@@ -296,9 +319,11 @@ struct MachineSpec: Codable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         architecture = try container.decodeIfPresent(Architecture.self, forKey: .architecture) ?? .riscv32
         // A library file can be edited in Files. Clamp its RAM to the range the
-        // app actually allocates rather than trusting a number from disk.
-        let storedMemory = try container.decodeIfPresent(Int.self, forKey: .memoryMB) ?? 64
-        memoryMB = min(max(storedMemory, MachineSpec.memoryRange.lowerBound), MachineSpec.memoryRange.upperBound)
+        // architecture actually allocates rather than trusting a number from disk.
+        let range = MachineSpec.memoryRange(for: architecture)
+        let storedMemory = try container.decodeIfPresent(Int.self, forKey: .memoryMB)
+            ?? MachineSpec.defaultMemoryMB(for: architecture)
+        memoryMB = min(max(storedMemory, range.lowerBound), range.upperBound)
         speed = try container.decodeIfPresent(CPUSpeed.self, forKey: .speed) ?? .balanced
         usesDemoFirmware = try container.decodeIfPresent(Bool.self, forKey: .usesDemoFirmware) ?? true
         mode = try container.decodeIfPresent(MachineMode.self, forKey: .mode) ?? .emulate
@@ -308,6 +333,7 @@ struct MachineSpec: Codable, Hashable {
             ?? (usesDemoFirmware ? .demo : .image)
         wantsJIT = try container.decodeIfPresent(Bool.self, forKey: .wantsJIT) ?? true
         remote = try container.decodeIfPresent(RemoteConfiguration.self, forKey: .remote)
+        firmware = try container.decodeIfPresent(QEMUFirmware.self, forKey: .firmware) ?? .uefi
         hasSeenControlTips = try container.decodeIfPresent(Bool.self, forKey: .hasSeenControlTips) ?? false
     }
 }
@@ -330,8 +356,8 @@ enum Architecture: String, Codable, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .riscv32: return "Built-in interpreter · 1 vCPU"
-        case .arm64: return "Requires the QEMU engine"
-        case .x86_64: return "Requires the QEMU engine"
+        case .arm64: return "Requires an ARM64 engine"
+        case .x86_64: return "QEMU x86-64 · TCI interpreter · 1 vCPU"
         }
     }
 
@@ -343,7 +369,14 @@ enum Architecture: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Only the bundled RV32I interpreter ships today. External engines plug in
-    /// behind `MachineSession` without any change to the library or the UI.
+    /// Only the bundled RV32I interpreter is built in. x86-64 runs through
+    /// the in-process QEMU engine; ARM64 still has no engine.
     var isBuiltIn: Bool { self == .riscv32 }
+
+    /// Whether the in-process QEMU engine can run this architecture.
+    var runsOnQEMU: Bool { self == .x86_64 }
+
+    /// Saved states are the RV32 engine's file format. QEMU owns its own CPU
+    /// and RAM, so an x86-64 machine cannot be saved from the overview.
+    var supportsSnapshots: Bool { self == .riscv32 }
 }

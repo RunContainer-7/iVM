@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Troubleshooting · iVM docs</title>
-<meta name="description" content="Fixes for installing iVM, Sideloadly not finding the phone, machines that halt, an app that closes when a machine starts (with the engine crash log), blank consoles and expired signatures.">
+<meta name="description" content="Fixes for installing iVM, Sideloadly not finding the phone, machines that halt, x86-64 machines on QEMU, an app that closes when a machine starts (with the engine crash log), blank consoles and expired signatures.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -60,17 +60,24 @@
           <tr><td><code>Tapping the info button closed the app.</code></td><td>About asked for executable memory while the sheet was built; a device that maps the page but faults on the first call could crash there</td><td>Update to 0.3.2: About reads only a cached answer, and the probe no longer jumps into generated code</td></tr>
           <tr><td><code>I tapped an ISO and nothing happened.</code></td><td>Builds before 0.3.1 declared no document type, so Files had no app to open it with</td><td>Update to 0.3.2, then tap the ISO and choose iVM; or Share → iVM</td></tr>
           <tr><td><code>The engine strip says (no JIT).</code></td><td>The kernel refused executable pages: the signature lacks get-task-allow, no JIT enabler is attached, or the device runs iOS 18.4 or later where iVM keeps the interpreter on</td><td>On iOS before 18.4: sign with a development certificate, enable JIT in StikDebug, then tap the strip → Check again and restart. On iOS 18.4 and later this is normal and no enabler changes it; the interpreter is the engine</td></tr>
-          <tr><td><code>My Ubuntu/Fedora ISO still does not boot.</code></td><td>It is x86-64 or ARM64 PC media and the RV32 engine refuses it before execution; on the QEMU test screen it needs the UEFI firmware, and even then the spike's 512 MB RAM is below what desktop Linux installers ask for</td><td>Use a disc built for RV32IMA to see ISO boot on a machine, or <a href="engines.html#qemu">the QEMU test screen</a> with <strong>UEFI (EDK2)</strong>, an ISO and a disk. A full install needs the RAM that comes with the <a href="roadmap.html#qemu-plan">next step</a></td></tr>
+          <tr><td><code>My Ubuntu/Fedora ISO still does not boot.</code></td><td>It is x86-64 or ARM64 PC media. The RV32 engine refuses it before execution; on an x86-64 machine it boots in QEMU under UEFI or SeaBIOS, but an ARM64 ISO will not boot on an x86-64 CPU</td><td>On an RV32 machine use a disc built for RV32IMA. For a PC ISO, create an <strong>x86-64 (QEMU)</strong> machine — attaching the ISO on an RV32 draft switches it — keep UEFI for Windows 10/11 and recent Linux, set at least 2 GB of RAM and expect slow TCI emulation</td></tr>
           <tr><td><code>Guest exited (ecall)</code></td><td>Your program called <code>ecall</code> — normal termination</td><td>Nothing to fix; the program finished</td></tr>
           <tr><td><code>Illegal instruction 0x… at 0x…</code></td><td>An opcode outside RV32I, or a jump into data</td><td>Rebuild for RV32IMA: C and F are not implemented, M is; check the entry address is <code>0x8000_0000</code></td></tr>
           <tr><td><code>Illegal load in 0x…</code></td><td>A read outside RAM and the UART</td><td>Your image is using an address this machine does not map</td></tr>
           <tr><td><code>Illegal store in 0x…</code></td><td>A write to the same</td><td>Same</td></tr>
-          <tr><td><code>ARM64 needs an external engine…</code></td><td>The machine's architecture has no engine</td><td>Create an RV32IMA machine instead</td></tr>
+          <tr><td><code>ARM64 needs an external engine…</code></td><td>The machine's architecture has no engine</td><td>Create an RV32IMA or x86-64 machine instead</td></tr>
+          <tr><td><code>QEMU can start only once per app launch. Close and reopen iVM to start the machine again.</code></td><td>QEMU has already run in this app launch: an x86-64 machine, the spike, or a restart of either</td><td>Close iVM from the app switcher, reopen it and start the machine again. Pause and Resume keep working without a restart</td></tr>
+          <tr><td><code>This x86-64 machine has no media attached. Create it again with an installer ISO and a disk.</code></td><td>The machine's <code>disc.img</code> and/or <code>disk.img</code> is missing from its folder</td><td>Recreate the machine with an installer ISO, or put the files back in <code>Documents/iVM/&lt;uuid&gt;/</code> through Files</td></tr>
+          <tr><td><code>QEMU: …</code></td><td>QEMU stopped with that reason (missing framework or firmware, qemu_init failure, exit guard)</td><td>See the QEMU section below and the machine's <code>qemu.log</code></td></tr>
         </tbody>
       </table>
     </div>
 
-    <h2 id="qemu">The x86 engine test (QEMU)</h2>
+    <h2 id="qemu">The x86-64 engine (QEMU)</h2>
+    <p>Since 0.9.0 the same engine runs x86-64 library machines. Their logs are in the machine's folder
+    (<code>Documents/iVM/&lt;uuid&gt;/qemu.log</code> and <code>qemu-serial.log</code>), and the halt reason
+    appears in the QEMU console with the prefix <code>QEMU: </code>. The notes below apply to both the machine
+    console and the test screen.</p>
     <p>About → <strong>x86 engine test (spike)</strong> opens on a Boot media screen. Choose an installer ISO,
     create a virtual disk and pick <strong>UEFI (EDK2)</strong> (the default) or <strong>BIOS (SeaBIOS)</strong>,
     then tap <strong>Start engine</strong>: iVM starts UTM SE's QEMU x86-64 engine (TCI, no JIT), attaches the
@@ -82,7 +89,7 @@
       <table>
         <thead><tr><th>What you see</th><th>Meaning</th><th>Fix</th></tr></thead>
         <tbody>
-          <tr><td><code>Stopped: qemu-x86_64-softmmu.framework is not in this build</code></td><td>A simulator build, or the QEMU frameworks were not staged</td><td>Use the device IPA from the 0.8.0 release; simulator builds skip QEMU on purpose</td></tr>
+          <tr><td><code>Stopped: qemu-x86_64-softmmu.framework is not in this build</code></td><td>A simulator build, or the QEMU frameworks were not staged</td><td>Use the device IPA from the 0.9.0 release; simulator builds skip QEMU on purpose</td></tr>
           <tr><td>The app installs but QEMU fails at load, or the screen says <code>dlopen failed</code></td><td>The signer signed only the main app; the 22 nested frameworks carry no valid signature</td><td>Re-sign with a signer that re-signs nested frameworks — Sideloadly does — or use TrollStore on supported firmware</td></tr>
           <tr><td>Screen shows SeaBIOS with “No bootable device”, or UEFI with no bootable option</td><td>QEMU is working, but it found no bootable medium; a BIOS-only ISO under UEFI, or a UEFI-only ISO under BIOS, looks the same</td><td>Before Start, choose an installer ISO, create a disk and match the firmware to the media — UEFI (EDK2) for Windows 10/11 and recent Linux ISOs, BIOS (SeaBIOS) for FreeDOS, Windows 95/XP and other BIOS-only discs. After Start the media and firmware stay fixed until iVM is closed</td></tr>
           <tr><td>UEFI boots the installed system instead of the attached ISO</td><td>OVMF keeps its own boot order in <code>efivars.fd</code>, so an installed OS stays first; QEMU's <code>-boot once=d</code> is read by SeaBIOS only</td><td>At the UEFI screen press Esc and pick the CD-ROM drive in the boot manager, or before Start erase the disk with <strong>Erase &amp; new</strong> and create it again — that resets <code>efivars.fd</code></td></tr>
@@ -91,18 +98,22 @@
           <tr><td><code>That disc image is larger than 4 GB.</code> or <code>This needs … the phone has only … free.</code></td><td>The ISO import or disk creation was refused: an ISO over 4 GB, or not enough free space for the copy or the chosen disk</td><td>Choose a smaller ISO, free phone space, or pick a smaller disk (512 MB / 2 GB / 4 GB)</td></tr>
           <tr><td><code>Stopped: QEMU called exit()</code></td><td>QEMU hit a fatal startup error; the exit guard kept iVM alive and recorded it</td><td>Read <code>Documents/qemu-spike.log</code>. QEMU can start only once per app launch: close and reopen iVM to try again</td></tr>
           <tr><td>Screen stays on “Waiting for QEMU's VNC frame”</td><td>QEMU is still starting or the VNC connection dropped</td><td>Wait for the automatic retries, tap Connect, or leave the screen and reopen it; the engine keeps running</td></tr>
-          <tr><td><code>Stopped: missing firmware: bios-256k.bin</code> / <code>vgabios-stdvga.bin</code></td><td>The QEMU firmware folder is incomplete</td><td>Reinstall the 0.8.0 IPA; CI checks <code>bios-256k.bin</code> and <code>vgabios-stdvga.bin</code></td></tr>
-          <tr><td><code>Stopped: missing firmware: edk2-x86_64-code.fd</code> / <code>edk2-i386-vars.fd</code></td><td>The edk2 UEFI firmware was not staged into the app's <code>qemu</code> folder</td><td>Reinstall the 0.8.0 IPA; CI checks both edk2 files</td></tr>
-          <tr><td><code>The UEFI settings file could not be made: edk2-i386-vars.fd is not in this build</code></td><td>UEFI was chosen but the bundle's vars template is missing (a simulator build, or firmware not staged)</td><td>Use the device IPA from the 0.8.0 release</td></tr>
+          <tr><td><code>Stopped: missing firmware: bios-256k.bin</code> / <code>vgabios-stdvga.bin</code></td><td>The QEMU firmware folder is incomplete</td><td>Reinstall the 0.9.0 IPA; CI checks <code>bios-256k.bin</code> and <code>vgabios-stdvga.bin</code></td></tr>
+          <tr><td><code>Stopped: missing firmware: edk2-x86_64-code.fd</code> / <code>edk2-i386-vars.fd</code></td><td>The edk2 UEFI firmware was not staged into the app's <code>qemu</code> folder</td><td>Reinstall the 0.9.0 IPA; CI checks both edk2 files</td></tr>
+          <tr><td><code>The UEFI settings file could not be made: edk2-i386-vars.fd is not in this build</code></td><td>UEFI was chosen but the bundle's vars template is missing (a simulator build, or firmware not staged)</td><td>Use the device IPA from the 0.9.0 release</td></tr>
           <tr><td><code>Stopped: the UEFI settings file is missing</code></td><td><code>efivars.fd</code> disappeared between preparing it and Start</td><td>Close and reopen iVM and tap Start engine again; a UEFI start copies the bundled template to <code>efivars.fd</code> when it is missing or empty</td></tr>
-          <tr><td>Windows 10/11 setup says the PC can't run Windows, or an installer stops for lack of memory</td><td>The spike has 512 MB of RAM; Windows 10/11 setup asks for more, and Windows 11 also requires TPM 2.0 and Secure Boot, which the spike does not provide</td><td>Nothing to change in 0.8.0: a RAM range and the create-flow wiring arrive in the next step. BIOS-era media and small Linux images are what 512 MB fits</td></tr>
+          <tr><td>Windows 10/11 setup says the PC can't run Windows, or an installer stops for lack of memory</td><td>An x86-64 machine defaults to 2 GB of RAM; Windows 11 also requires TPM 2.0 and Secure Boot, which the machine does not provide. 512 MB–1 GB is below what Windows and desktop Linux installers expect</td><td>Raise RAM to 3–4 GB in Settings → Hardware (or the create flow's Hardware page). The TPM and Secure Boot check cannot be met in 0.9.0. Read <code>qemu.log</code> and <code>qemu-serial.log</code></td></tr>
+          <tr><td>An x86-64 machine halts with the “only once per app launch” reason after Save or Start again</td><td>QEMU cannot be launched twice in one process, so Pause and Resume work but Restart does not</td><td>Close iVM from the app switcher, reopen it and start the machine again; the disk keeps what the guest wrote</td></tr>
         </tbody>
       </table>
     </div>
-    <p>The engine logs to <code>Documents/qemu-spike.log</code> and the guest's serial port to
-    <code>Documents/qemu-serial.log</code>, both visible in the Files app. The chosen ISO, disk and UEFI settings
+    <p>The spike logs to <code>Documents/qemu-spike.log</code> and the guest's serial port to
+    <code>Documents/qemu-serial.log</code>, both visible in the Files app. Its chosen ISO, disk and UEFI settings
     file are in <code>Documents/qemu-spike/</code> (<code>installer.iso</code>, <code>disk.img</code>,
-    <code>efivars.fd</code>). The log panel on the spike screen has a Copy button.</p>
+    <code>efivars.fd</code>). The log panel on the spike screen has a Copy button. An x86-64 machine from the
+    create flow keeps the same kind of files in its own folder: <code>disc.img</code> (the installer ISO),
+    <code>disk.img</code>, <code>efivars.fd</code>, <code>qemu.log</code> and <code>qemu-serial.log</code>
+    under <code>Documents/iVM/&lt;uuid&gt;/</code>.</p>
 
     <h2 id="blank">Running, but the console is empty</h2>
     <p>The CPU is executing and the guest has not written to the UART. With a custom image that usually means one
@@ -146,7 +157,7 @@
     <p>0.6.0 could be closed by iOS the instant a machine ran its first translated block: the translator trusted
     a probe that iOS 18.4 and 26 can answer falsely. 0.6.1 refuses the translator on those systems. 0.6.2 also
     wraps every translated block in a fault guard, so a fault falls back to the interpreter instead of closing
-    the app. First check that About says <strong>0.8.0 (27)</strong>; on iOS 18.4 and later the console's engine
+    the app. First check that About says <strong>0.9.0 (28)</strong>; on iOS 18.4 and later the console's engine
     strip reads <code>Emulate · Interpreter (no JIT)</code>. If it still closes:</p>
     <ol>
       <li><b>Lower the RAM.</b> Open the machine → Settings → Hardware and pick 64 MB (32–512 MB in 32 MB
@@ -178,7 +189,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.8.0 · MIT</span>
+  <span>iVM 0.9.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

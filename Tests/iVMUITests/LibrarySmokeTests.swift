@@ -135,6 +135,39 @@ final class LibrarySmokeTests: XCTestCase {
         app.buttons["Cancel"].tap()
     }
 
+    /// Step 3: the system page offers an x86-64 machine on QEMU, and its
+    /// media page asks for an installer ISO instead of the RV32 cards.
+    func testCreateFlowOffersX86Machine() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let newMachine = app.buttons["New machine"]
+        XCTAssertTrue(newMachine.waitForExistence(timeout: 10))
+        newMachine.tap()
+        advance(app)
+
+        let x86 = app.buttons["x86-64 (QEMU)"]
+        XCTAssertTrue(x86.waitForExistence(timeout: 5), "the system page is missing the x86-64 choice")
+        let arm = app.buttons["ARM64"]
+        XCTAssertTrue(arm.exists)
+        XCTAssertFalse(arm.isEnabled, "ARM64 has no engine and must stay disabled")
+        x86.tap()
+
+        XCTAssertFalse(
+            app.buttons["A custom OS or program"].isEnabled,
+            "x86-64 boots an installer ISO, not a custom RV32 program"
+        )
+        advance(app)
+
+        XCTAssertTrue(app.staticTexts["Step 3 of 5"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["INSTALLER ISO"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["HARD DISK"].exists)
+        XCTAssertTrue(app.staticTexts["FIRMWARE"].exists)
+        XCTAssertFalse(app.buttons["Continue"].isEnabled, "an x86-64 machine needs an installer ISO")
+        attach("x86-media")
+        app.buttons["Cancel"].tap()
+    }
+
     /// The document route, driven through the same queue the scene uses. A UI
     /// test cannot tap a file in Files, but it can hand the app the URL.
     func testFileOpenRouteShowsTheCreateSheet() {

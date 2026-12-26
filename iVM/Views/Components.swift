@@ -93,6 +93,26 @@ struct EmptyLibraryView: View {
     }
 }
 
+extension QEMUFirmware {
+    /// Picker title, shared by the create flow, Settings and the test screen.
+    var title: String {
+        switch self {
+        case .uefi: return "UEFI (EDK2)"
+        case .bios: return "BIOS (SeaBIOS)"
+        }
+    }
+
+    /// One line that helps pick the firmware for the attached ISO.
+    var detail: String {
+        switch self {
+        case .uefi:
+            return "For media that only boots under UEFI, such as Windows 10/11 and recent Linux ISOs. Edk2 runs from pflash; boot entries persist in efivars.fd."
+        case .bios:
+            return "For older media such as FreeDOS and Windows XP. SeaBIOS is enough for a BIOS-only installer."
+        }
+    }
+}
+
 struct SectionTitle: View {
     let text: String
 

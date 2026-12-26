@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iVM — a virtual machine for iPhone, with its own CPU</title>
-<meta name="description" content="iVM is a virtual machine for iOS: a RISC-V CPU written in Swift, an ARM64 block translator when the system allows it, a real terminal over a UART, discs it can inspect and boot, a VNC remote desktop, and a first x86-64 engine from QEMU (TCI, test build) with an installer ISO, a writable disk and edk2 UEFI firmware. Installs from an unsigned IPA.">
+<meta name="description" content="iVM is a virtual machine for iOS: a RISC-V CPU written in Swift, an ARM64 block translator when the system allows it, a real terminal over a UART, discs it can inspect and boot, a VNC remote desktop, and x86-64 machines on QEMU (TCI) with 512 MB–4 GB RAM, an installer ISO, a sparse writable disk and edk2 UEFI or SeaBIOS firmware. Installs from an unsigned IPA.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -21,10 +21,10 @@
       <p class="eyebrow">iOS · Swift · RISC-V</p>
       <h1>A virtual machine for your phone, with its own CPU.</h1>
       <p class="lede">iVM is a virtual machine for iPhone in Swift: an RV32IMA processor written here — multiply, traps,
-      a timer — a real terminal wired to a UART, a five-page create flow, a VNC remote desktop for the PC an ISO cannot boot, discs it can inspect and boot, an ARM64 block translator that switches on when a sideload grants executable memory on iOS before 18.4, and the first x86-64 engine: UTM SE's QEMU in TCI mode, behind a test door in About, with an installer ISO and a writable disk since 0.7.0 and edk2 UEFI firmware since 0.8.0. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
+      a timer — a real terminal wired to a UART, a five-page create flow, a VNC remote desktop for the PC an ISO cannot boot, discs it can inspect and boot, an ARM64 block translator that switches on when a sideload grants executable memory on iOS before 18.4, and x86-64 machines: UTM SE's QEMU in TCI mode with 512 MB–4 GB of RAM, an installer ISO, a sparse writable disk and edk2 UEFI or SeaBIOS firmware, behind the same library, create flow and QEMU console since 0.9.0. No jailbreak, no Apple-granted capability: the interpreter always runs.</p>
       <div class="hero-actions">
-        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.8.0/iVM-unsigned.ipa">
-          Download v0.8.0 <span class="sz">35 MB</span>
+        <a class="btn primary" href="https://github.com/RunContainer-7/iVM/releases/download/v0.9.0/iVM-unsigned.ipa">
+          Download v0.9.0 <span class="sz">35 MB</span>
         </a>
         <a class="btn" href="install.html">How to install</a>
         <a class="btn" href="first-boot.html">First boot →</a>
@@ -55,9 +55,9 @@ HELLO, MACHINE
       <a class="card" href="first-boot.html"><span class="ico">01</span><h3>Create and boot</h3><p>Five pages: mode, system, medium, hardware, review. Thirty seconds to a prompt.</p></a>
       <a class="card" href="console.html"><span class="ico">02</span><h3>Use the console</h3><p>Scrollback, session states, and the keys a phone keyboard cannot type.</p></a>
       <a class="card" href="engines.html"><span class="ico">03</span><h3>Engines &amp; modes</h3><p>What emulation means here, and what virtualise, simulate and teleoperate would take.</p></a>
-      <a class="card" href="limits.html"><span class="ico">04</span><h3>What it can't do</h3><p>No Linux guests in the create flow, no ARM64 engine, no Windows yet. The honest list, per subsystem.</p></a>
+      <a class="card" href="limits.html"><span class="ico">04</span><h3>What it can't do</h3><p>No ARM64 engine, no networking, no saved states for x86-64, no TPM or Secure Boot. The honest list, per subsystem.</p></a>
       <a class="card" href="changelog.html#v020"><span class="ico">05</span><h3>New in 0.2.0</h3><p>Modes, discs, traps and a timer.</p></a>
-      <a class="card" href="changelog.html#v080"><span class="ico">06</span><h3>New in 0.8.0</h3><p>The x86 engine test hands QEMU the staged edk2 UEFI firmware through pflash and keeps boot entries in efivars.fd. SeaBIOS is one tap away for BIOS-era discs.</p></a>
+      <a class="card" href="changelog.html#v090"><span class="ico">06</span><h3>New in 0.9.0</h3><p>QEMU moves behind MachineSession and the create flow: x86-64 machines with 512 MB–4 GB of RAM, an installer ISO, a sparse disk, UEFI or SeaBIOS firmware and a QEMU console screen.</p></a>
     </div>
 
     <h2 id="compared-to-utm">Compared to UTM</h2>
@@ -69,17 +69,17 @@ HELLO, MACHINE
 
     <div class="tablewrap">
       <table>
-        <thead><tr><th></th><th>iVM 0.8.0</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
+        <thead><tr><th></th><th>iVM 0.9.0</th><th>UTM SE</th><th>UTM + JIT</th></tr></thead>
         <tbody>
           <tr><td>JIT</td><td><span class="part">ARM64 blocks on iOS before 18.4; interpreter on newer iOS</span></td><td class="no">no</td><td class="yes">yes</td></tr>
           <tr><td>Entitlements needed</td><td><span class="part">get-task-allow (sideload)</span></td><td class="yes">none</td><td class="part">dynamic-codesigning</td></tr>
           <tr><td>Survives re-signing</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">no</td></tr>
-          <tr><td>Guests</td><td><span class="part">RV32IMA; x86-64 via QEMU TCI (test build: ISO, disk, UEFI or BIOS)</span></td><td>ARM64, x86-64, RISC-V</td><td>same, faster</td></tr>
-          <tr><td>Discs</td><td><span class="part">read-only ISO / raw; a writable disk on the QEMU test screen</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
-          <tr><td>ISO boot</td><td><span class="part">RV32 El Torito; PC ISOs on the QEMU test screen (UEFI or BIOS)</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
+          <tr><td>Guests</td><td><span class="part">RV32IMA; x86-64 machines on QEMU TCI (ISO, disk, UEFI or BIOS, 512 MB–4 GB RAM)</span></td><td>ARM64, x86-64, RISC-V</td><td>same, faster</td></tr>
+          <tr><td>Discs</td><td><span class="part">read-only ISO / raw; a sparse writable disk for x86-64 machines</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
+          <tr><td>ISO boot</td><td><span class="part">RV32 El Torito; PC ISOs on x86-64 machines (UEFI or BIOS)</span></td><td class="yes">yes</td><td class="yes">yes</td></tr>
           <tr><td>Remote desktop</td><td><span class="part">VNC client built in</span></td><td class="no">no</td><td class="no">no</td></tr>
           <tr><td>Networking</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
-          <tr><td>Binary size</td><td>35 MB IPA (0.8.0, QEMU inside)</td><td>~130 MB</td><td>~130 MB</td></tr>
+          <tr><td>Binary size</td><td>35 MB IPA (0.9.0, QEMU inside)</td><td>~130 MB</td><td>~130 MB</td></tr>
         </tbody>
       </table>
     </div>
@@ -91,7 +91,7 @@ HELLO, MACHINE
     </div>
 
     <h2 id="status">Status</h2>
-    <p>Version 0.8.0, tagged and built by CI. Every release is produced by two green jobs:
+    <p>Version 0.9.0, tagged and built by CI. Every release is produced by two green jobs:
     a firmware self-test that boots the boot image on a reference CPU, and one macOS job that runs the
     unit and UI tests and builds the unsigned <code>iphoneos</code> app packaged into the IPA.</p>
     <div class="tablewrap">
@@ -108,12 +108,12 @@ HELLO, MACHINE
           <tr><td><code>.bin</code> boot image, <code>.iso</code> / <code>.img</code> disc</td><td class="yes">working</td></tr>
           <tr><td>ISO files open from Files, with a boot-catalog inspection</td><td class="yes">working</td></tr>
           <tr><td>ARM64 block translator, interpreter fallback</td><td class="yes">working, when pages are granted; a fault falls back to the interpreter</td></tr>
-          <tr><td>QEMU x86-64 engine (TCI, test build)</td><td class="part">test build: starts a q35 PC with the staged edk2 UEFI firmware or SeaBIOS, attaches an installer ISO and a sparse writable disk, boots the CD first under SeaBIOS (UEFI keeps its own boot order in efivars.fd), adds no NIC (-nic none) and shows the screen over loopback VNC; 512 MB RAM; device run pending</td></tr>
-          <tr><td>QEMU test screen: installer ISO, writable disk, UEFI or BIOS firmware</td><td class="part">built and unit-tested; device run pending</td></tr>
+          <tr><td>x86-64 machines on QEMU (TCI)</td><td class="part">built and unit-tested: create flow choice, 512 MB–4 GB RAM (default 2 GB), installer ISO, sparse disk, UEFI or SeaBIOS firmware, Pause/Resume/Stop, QEMU console over loopback VNC; device run pending</td></tr>
+          <tr><td>QEMU test screen (About): installer ISO, writable disk, UEFI or BIOS firmware</td><td class="part">built and unit-tested; device run pending</td></tr>
           <tr><td>Per-machine settings: RAM, speed, media</td><td class="yes">working</td></tr>
           <tr><td>Snapshots / save state (RV32)</td><td class="yes">working</td></tr>
-          <tr><td>x86-64 / ARM64 guests from the create flow</td><td class="no">not implemented</td></tr>
-          <tr><td>Windows boot from the create flow, networking</td><td class="no">not implemented</td></tr>
+          <tr><td>ARM64 guests, x86-64 networking, x86-64 saved states</td><td class="no">not implemented</td></tr>
+          <tr><td>Windows 11 setup (needs TPM 2.0 and Secure Boot)</td><td class="no">not provided</td></tr>
         </tbody>
       </table>
     </div>
@@ -126,7 +126,7 @@ HELLO, MACHINE
 </div>
 
 <footer class="foot">
-  <span>iVM 0.8.0 · MIT</span>
+  <span>iVM 0.9.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

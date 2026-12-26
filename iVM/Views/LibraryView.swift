@@ -196,6 +196,10 @@ struct MachineCard: View {
                 if machine.spec.mode == .teleoperate {
                     SpecChip(systemImage: "display", text: "Remote")
                     SpecChip(systemImage: "network", text: machine.spec.remote?.host ?? "no address")
+                } else if machine.spec.architecture == .x86_64 {
+                    SpecChip(systemImage: "pc", text: "x86-64")
+                    SpecChip(systemImage: "memorychip", text: "\(machine.spec.memoryMB) MB")
+                    SpecChip(systemImage: "opticaldisc", text: machine.spec.firmware.name)
                 } else {
                     SpecChip(systemImage: "cpu", text: "RV32IMA")
                     SpecChip(systemImage: "memorychip", text: "\(machine.spec.memoryMB) MB")
@@ -241,6 +245,7 @@ struct MachineCard: View {
     /// The badge says what the machine *is*, not only how fast it runs.
     private var cardSymbol: String {
         if machine.spec.mode == .teleoperate { return "display" }
+        if machine.spec.architecture == .x86_64 { return "pc" }
         return machine.session.engineKind == .jit ? "bolt.fill" : "shippingbox"
     }
 }

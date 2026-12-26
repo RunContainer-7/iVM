@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Machines · iVM docs</title>
-<meta name="description" content="What a machine is in iVM: its folder, its config, its boot image contract, memory and how it survives a reinstall.">
+<meta name="description" content="What a machine is in iVM: its folder, its config, x86-64 machines on QEMU, its boot image contract, memory and how it survives a reinstall.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -31,19 +31,31 @@
 
 <pre><code>struct MachineSpec {
     var architecture: Architecture  <span class="cmt">// .riscv32, .arm64, .x86_64</span>
-    var memoryMB: Int               <span class="cmt">// 32…512, step 32</span>
+    var memoryMB: Int               <span class="cmt">// RV32: 32…512, step 32 · x86-64: 512…4096, step 512</span>
     var usesDemoFirmware: Bool      <span class="cmt">// iVM's image, or yours</span>
     var mode: MachineMode           <span class="cmt">// emulate, simulate, teleoperate</span>
     var bootSource: BootSource      <span class="cmt">// demo, image, disc</span>
     var wantsJIT: Bool              <span class="cmt">// may translate when the kernel allows it</span>
     var remote: RemoteConfiguration? <span class="cmt">// Teleoperate only; never a password</span>
+    var firmware: QEMUFirmware      <span class="cmt">// x86-64 only: uefi (default) or bios</span>
 }</code></pre>
 
-    <p>The architecture field already has three cases because the UI should not have to be rebuilt when a
-    second engine lands. Only <code>.riscv32</code> has an engine behind it in the library and create flow. 0.6.0
-    adds a QEMU x86-64 test screen (About → x86 engine test; with an ISO and a writable disk since 0.7.0 and UEFI or
-    SeaBIOS firmware since 0.8.0), but it is not a machine type yet; <code>.arm64</code>
-    and <code>.x86_64</code> still refuse to start from the library with an explanation rather than pretending.</p>
+    <p>The architecture field has three cases. <code>.riscv32</code> runs on iVM's own engine. Since 0.9.0
+    <code>.x86_64</code> runs on QEMU's x86-64 engine from the library and create flow: on page 2 of Emulate,
+    choose <strong>x86-64 (QEMU)</strong> instead of RISC-V 32. <code>.arm64</code> still has no engine and
+    refuses to start from the library with an explanation rather than pretending; About → x86 engine test remains
+    as a test door to the same QEMU engine.</p>
+
+    <h2 id="x86">x86-64 machines</h2>
+    <p>An x86-64 machine is created in Emulate mode by choosing <strong>x86-64 (QEMU)</strong> on page 2. It boots
+    an installer ISO as QEMU's read-only IDE CD and writes the installed system to a sparse raw disk; the firmware
+    is <strong>UEFI (EDK2)</strong> by default or <strong>BIOS (SeaBIOS)</strong> for older media. Its RAM is
+    512 MB–4 GB in 512 MB steps (default 2 GB). On Start it launches UTM SE's QEMU x86-64 engine with the TCI
+    interpreter (no JIT) and opens the QEMU console: QEMU's VGA output drawn by iVM's RFB client, with the key bar,
+    the iOS keyboard and pointer input. Pause, Resume and Stop send QEMU's HMP <code>stop</code>, <code>cont</code>
+    and <code>quit</code> over a loopback monitor socket. The guest has no network adapter and no saved states
+    (snapshots are RV32-only), and QEMU can start only once per app launch, so a machine that has started cannot
+    restart. The first run of the engine on a physical device is still to be confirmed.</p>
 
     <h2 id="create">The create flow is five pages</h2>
     <p>Pressing + is not a form with everything on it. It is five pages, and each one asks a single question.</p>
@@ -52,9 +64,9 @@
         <thead><tr><th>Page</th><th>Local machine</th><th>Teleoperate</th></tr></thead>
         <tbody>
           <tr><td>1 · Mode</td><td colspan="2">Virtualise, Emulate, Simulate or Teleoperate. Always first.</td></tr>
-          <tr><td>2 · System</td><td>An existing OS, or a custom OS/program</td><td>The other computer's address</td></tr>
-          <tr><td>3 · Medium</td><td>The disc (to boot or read-only), an imported program, or the firmware</td><td>The password, view-only, a test connection</td></tr>
-          <tr><td>4 · Hardware</td><td>RAM, speed, the ARM64 translator</td><td>Fit or actual size</td></tr>
+          <tr><td>2 · System</td><td>Architecture (RISC-V 32 or x86-64 on QEMU), then an existing OS or, on RV32, a custom OS/program</td><td>The other computer's address</td></tr>
+          <tr><td>3 · Medium</td><td>The disc (to boot or read-only), an imported program, or the firmware; on x86-64: installer ISO, firmware (UEFI or SeaBIOS) and disk size (512 MB / 2 GB / 4 GB)</td><td>The password, view-only, a test connection</td></tr>
+          <tr><td>4 · Hardware</td><td>RAM (32–512 MB RV32; 512 MB–4 GB x86-64, default 2 GB), speed and the ARM64 translator on RV32; QEMU engine note on x86-64</td><td>Fit or actual size</td></tr>
           <tr><td>5 · Review</td><td>Name, summary, and anything that must be said out loud</td><td>Same</td></tr>
         </tbody>
       </table>
@@ -63,24 +75,27 @@
     page has nothing to continue with — no disc, no loadable boot entry, no host. An ISO opened from Files
     skips to page 3 with the disc already read, and a disc whose boot image is an ELF32 RISC-V kernel is
     identified before it runs.</p>
-    <p>Media for another CPU is named on page 3. Windows installers and desktop-Linux images are x86-64 or ARM64;
-    the RV32 engine is RV32IMA, so they cannot boot here, and the page says why instead of letting you wait for a
-    boot that cannot happen. UTM boots those because it bundles QEMU and UEFI. UTM SE's QEMU x86-64 engine is in as
-    a test spike; since 0.7.0 it can attach an ISO and a writable disk on its own screen and since 0.8.0 boot UEFI or
-    SeaBIOS firmware, but the create flow cannot hand it a PC image yet; until then the honest alternative here is
-    Teleoperate.</p>
+    <p>Media for another CPU is named on page 3. On RV32, Windows installers and desktop-Linux images cannot boot:
+    the engine is RV32IMA and the page says why instead of letting you wait for a boot that cannot happen. Since
+    0.9.0 the create flow also builds <strong>x86-64 (QEMU)</strong> machines: attaching a PC installer ISO on an
+    RV32 draft moves the draft to x86-64 (unless its boot image is ARM64), where the ISO, firmware and sparse
+    disk are chosen on page 3 and handed to QEMU. Teleoperate remains the way to drive a real PC.</p>
 
     <h2 id="storage">Where it lives on disk</h2>
     <p>Inside the app's Documents folder, which the app exposes to the Files app:</p>
 
 <pre><code>Documents/iVM/
 ├── library.json          <span class="cmt">// the whole library, pretty-printed</span>
-├── 6F0E…-…/              <span class="cmt">// one folder per machine</span>
+├── 6F0E…-…/              <span class="cmt">// an RV32 machine</span>
 │   ├── boot.bin          <span class="cmt">// only if you imported one</span>
-│   └── disc.img          <span class="cmt">// only if you attached a disc</span>
-└── A1C2…-…/
-    ├── boot.bin
-    └── disc.img</code></pre>
+│   ├── disc.img          <span class="cmt">// only if you attached a disc</span>
+│   └── snapshots/        <span class="cmt">// saved states, RV32 only</span>
+└── A1C2…-…/              <span class="cmt">// an x86-64 machine on QEMU</span>
+    ├── disc.img          <span class="cmt">// the installer ISO, read-only IDE CD</span>
+    ├── disk.img          <span class="cmt">// sparse writable raw disk (512 MB / 2 GB / 4 GB)</span>
+    ├── efivars.fd        <span class="cmt">// UEFI settings, UEFI firmware only</span>
+    ├── qemu.log          <span class="cmt">// QEMU's own log</span>
+    └── qemu-serial.log   <span class="cmt">// guest serial output</span></code></pre>
 
     <p>A record in <code>library.json</code> looks like this:</p>
 
@@ -106,9 +121,10 @@
       <p>The layout exists so a future engine can drop a disk image, UEFI variables or a saved state beside
       <code>boot.bin</code> without a migration step. Since 0.5.0 saved states live in
       <code>&lt;uuid&gt;/snapshots/&lt;uuid&gt;.ivms</code>. The local RV32 engine appends its start, engine and halt
-      lines to <code>Documents/ivm-engine.log</code>. The QEMU test build is not a machine type yet and keeps its
-      own logs at the top of <code>Documents/</code>: <code>qemu-spike.log</code> and <code>qemu-serial.log</code>;
-      its chosen ISO and disk live in <code>Documents/qemu-spike/</code>.</p>
+      lines to <code>Documents/ivm-engine.log</code>. Since 0.9.0 an x86-64 machine keeps <code>disc.img</code>,
+      <code>disk.img</code>, <code>efivars.fd</code>, <code>qemu.log</code> and <code>qemu-serial.log</code> in
+      its own folder; the About → x86 engine test spike keeps its files at the top of <code>Documents/</code>
+      (<code>qemu-spike.log</code>, <code>qemu-serial.log</code>, <code>qemu-spike/</code>).</p>
     </div>
 
     <h2 id="teleoperate">Teleoperate machines</h2>
@@ -235,19 +251,24 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
     UEFI application), or a Windows or desktop-Linux medium whose boot entry is a flat BIOS stub, is identified from
     its header, label and files and refused before it runs: the overview disables Start with the reason. Only an
     unidentified flat image is attempted, through the interpreter, and a boot that prints nothing is stopped after
-    30 seconds. The QEMU x86-64 test engine keeps its own ISO and disk on its test screen (About → x86 engine
-    test, drives since 0.7.0 and UEFI or SeaBIOS firmware since 0.8.0), so it does not change this create-flow path.</p>
+    30 seconds. The QEMU x86-64 engine keeps its own ISO and disk for x86-64 machines in the machine's folder, and
+    the About → x86 engine test screen keeps its own copies (drives since 0.7.0, UEFI or SeaBIOS firmware since
+    0.8.0). A PC installer ISO opened from Files is moved to the x86-64 draft automatically since 0.9.0; an ARM64
+    ISO stays on RV32 and is refused with its reason.</p>
     <p>The disc is copied into the machine's folder in the background, so a 4 GB ISO no longer looks like a
     frozen screen. Create stays disabled while the disc is being inspected; once you press Create, the sheet
     stays open with copy progress, and a failed copy removes the half-made machine and shows why.</p>
 
     <h2 id="speed">RAM and speed</h2>
-    <p>Every machine has a settings sheet — from its context menu in the library, or the console's ⋯ menu. RAM
-    is 32–512 MB in 32 MB steps and allocated at start, so a change needs a restart; set it on page 4 of the create
-    flow or in Settings → Hardware. Speed is live: <strong>Eco</strong> runs
-    smaller slices with more idle time, <strong>Balanced</strong> is the default, and <strong>Fast</strong> runs
-    the largest slice with no idle sleep. It is a honesty knob as much as a performance one: Fast will heat the
-    phone, and says so.</p>
+    <p>Every machine has a settings sheet — from its context menu in the library, or the console's ⋯ menu. On
+    RV32, RAM is 32–512 MB in 32 MB steps; on an x86-64 machine it is 512 MB–4 GB in 512 MB steps, default 2 GB,
+    because Windows and desktop Linux installers expect that much. RAM is allocated at start, so a change needs a
+    restart; set it on page 4 of the create flow or in Settings → Hardware. The same iOS memory-budget check runs
+    before either engine starts and names the range for that architecture when it refuses. Speed (Eco, Balanced,
+    Fast) and the ARM64 translator belong to the RV32 engine: an x86-64 machine always runs QEMU's TCI interpreter
+    with one vCPU. Speed is live on RV32: <strong>Eco</strong> runs smaller slices with more idle time,
+    <strong>Balanced</strong> is the default, and <strong>Fast</strong> runs the largest slice with no idle sleep.
+    It is a honesty knob as much as a performance one: Fast will heat the phone, and says so.</p>
 
     <h2 id="discs">Discs</h2>
     <p>The create flow can attach a <code>.iso</code> or <code>.img</code> next to a boot image. It is copied into
@@ -316,7 +337,7 @@ with the disc attached. This works from iCloud Drive, a download, or a share she
 </div>
 
 <footer class="foot">
-  <span>iVM 0.8.0 · MIT</span>
+  <span>iVM 0.9.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

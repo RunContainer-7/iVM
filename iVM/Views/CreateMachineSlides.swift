@@ -178,7 +178,7 @@ struct ModeSlide: View {
             }
 
             InlineNote(
-                text: "Emulate and Simulate run RISC-V code only. A Windows or x86 Linux installer cannot boot on this CPU — choose Teleoperate to drive that PC's real screen.",
+                text: "Emulate runs RISC-V code on iVM's own engine or x86-64 PC installers on QEMU. Simulate runs RISC-V only. ARM64 still needs an engine.",
                 symbol: "exclamationmark.triangle"
             )
 
@@ -206,26 +206,65 @@ struct SystemSlide: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            if draft.mode == .emulate {
+                SectionTitle(text: "Architecture")
+                ChoiceCard(
+                    symbol: "cpu",
+                    title: "RISC-V 32 (RV32IMA)",
+                    detail: "iVM's own engine: 32–512 MB, your own code and discs built for RV32.",
+                    selected: draft.architecture == .riscv32,
+                    action: { draft.chooseArchitecture(.riscv32) }
+                )
+                ChoiceCard(
+                    symbol: "pc",
+                    title: "x86-64 (QEMU)",
+                    detail: "QEMU's TCI interpreter: install Windows or desktop Linux from an ISO onto a writable disk.",
+                    selected: draft.architecture == .x86_64,
+                    action: { draft.chooseArchitecture(.x86_64) }
+                )
+                ChoiceCard(
+                    symbol: "applelogo",
+                    title: "ARM64",
+                    detail: "Needs an ARM64 engine",
+                    selected: false,
+                    enabled: false,
+                    disabledReason: "No ARM64 engine is bundled yet.",
+                    action: {}
+                )
+                SectionTitle(text: "System")
+            }
+
             ForEach(CreatePath.allCases) { path in
-                let enabled = path != .existingOS || draft.mode != .simulate
+                let x86BlocksProgram = draft.isX86Installer && path == .customProgram
+                let enabled = (path != .existingOS || draft.mode != .simulate) && !x86BlocksProgram
                 ChoiceCard(
                     symbol: path.symbol,
                     title: path.title,
                     detail: path.detail,
                     selected: draft.path == path,
                     enabled: enabled,
-                    disabledReason: "Simulate runs one program. There is no machine to install an OS into.",
+                    disabledReason: x86BlocksProgram
+                        ? "x86-64 machines boot a PC installer ISO in this release."
+                        : "Simulate runs one program. There is no machine to install an OS into.",
                     action: { draft.choosePath(path) }
                 )
             }
 
             InlineNote(
-                text: draft.mode == .simulate
-                    ? "Simulate has no firmware and no boot: your program starts at its first instruction, and write (64) and exit (93) become calls into the app."
-                    : "An existing OS is booted from its own medium through El Torito. A custom OS is your RV32IMA code, loaded at 0x8000_0000.",
+                text: systemNote,
                 symbol: "questionmark.circle"
             )
         }
+    }
+
+    private var systemNote: String {
+        if draft.isX86Installer {
+            return "The x86-64 machine boots your ISO under UEFI or SeaBIOS in QEMU, with a writable disk for the installed system. The RV32 firmware and boot images are not used."
+        }
+        if draft.mode == .simulate {
+            return "Simulate has no firmware and no boot: your program starts at its first instruction, and write (64) and exit (93) become calls into the app."
+        }
+        return "An existing OS is booted from its own medium through El Torito. A custom OS is your RV32IMA code, loaded at 0x8000_0000."
     }
 }
 
@@ -241,6 +280,14 @@ struct MediaSlide: View {
         VStack(spacing: 16) {
             if draft.mode == .simulate {
                 programCard(showsFirmware: false)
+            } else if draft.isX86Installer {
+                x86ISOCard
+                firmwareCard
+                x86DiskCard
+                InlineNote(
+                    text: "QEMU boots the ISO under the chosen firmware and writes to the sparse disk. Both files stay in this machine's folder, and efivars.fd keeps UEFI boot entries.",
+                    symbol: "opticaldisc"
+                )
             } else if draft.path == .existingOS {
                 discCard(boots: true)
             } else {
@@ -250,6 +297,171 @@ struct MediaSlide: View {
                 // guest. The card says which one it is.
                 discCard(boots: false)
             }
+        }
+    }
+
+    // MARK: x86-64 installer media
+
+    /// The x86-64 media page is deliberately its own set of cards: the RV32
+    /// verdict refuses PC media, and on QEMU that same media is the point.
+    private var x86ISOCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Installer ISO")
+
+            VStack(alignment: .leading, spacing: 0) {
+                SelectRow(
+                    title: draft.discURL?.lastPathComponent ?? "Attach an ISO",
+                    detail: x86ISODetail,
+                    selected: false,
+                    accessory: draft.discURL == nil ? "Choose" : "Replace",
+                    symbol: "opticaldisc",
+                    action: onPickDisc,
+                    accessoryAction: onPickDisc
+                )
+
+                if isReadingDisc {
+                    Divider().padding(.leading, 16)
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Reading the volume…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(14)
+                } else if let info = draft.discInfo {
+                    Divider().padding(.leading, 16)
+                    x86ISOInspection(info)
+                }
+
+                if draft.discURL != nil {
+                    Divider().padding(.leading, 16)
+                    Button(role: .destructive) {
+                        draft.detachDisc()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "minus.circle")
+                                .font(.system(size: 15))
+                            Text("Detach the disc")
+                                .font(.system(size: 15, weight: .medium, design: .rounded))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .cardSurface()
+
+            if let info = draft.discInfo {
+                InlineNote(
+                    text: x86MediaNote(info),
+                    tint: info.bootable ? Theme.mintDeep : .orange,
+                    symbol: info.bootable ? "checkmark.seal" : "exclamationmark.triangle.fill"
+                )
+            }
+        }
+    }
+
+    private var x86ISODetail: String {
+        guard draft.discURL != nil else {
+            return "Read-only CD-ROM · .iso, up to 4 GB · Windows and desktop Linux ISOs welcome"
+        }
+        if isReadingDisc { return "Reading the volume…" }
+        guard let info = draft.discInfo else {
+            return "This file could not be read as a disc image."
+        }
+        if !info.bootable { return "Read-only · no El Torito boot catalog" }
+        return "Read-only, bootable · \(info.guestMedia.title)"
+    }
+
+    private func x86ISOInspection(_ info: DiscInfo) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(info.volumeLabel)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(info.format.rawValue.uppercased()) · \(byteText(info.sectorCount * info.sectorSize))")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 10))
+                Text("\(info.files.count) file\(info.files.count == 1 ? "" : "s") read")
+                if let boot = info.preferredBootEntry {
+                    Text("· \(boot.platform) El Torito · \(byteText(info.bootImageBytes ?? 0))")
+                }
+            }
+            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+            .foregroundStyle(.secondary)
+
+            HStack(spacing: 6) {
+                Text(info.guestMedia.title)
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Theme.mintDeep)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Theme.mintDeep.opacity(0.12), in: Capsule())
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 1)
+        }
+        .padding(14)
+    }
+
+    private func x86MediaNote(_ info: DiscInfo) -> String {
+        if !info.bootable {
+            return "This ISO has no El Torito boot catalog. Some UEFI media boot from EFI files anyway, but most installers need one."
+        }
+        if info.bootArchitecture == .aarch64 {
+            return "Its boot image is ARM64 code. This machine is x86-64, so it will not boot here — choose an x86-64 (amd64) ISO."
+        }
+        return "QEMU boots this ISO with \(draft.firmware.name) and a writable disk. TCI is slow, but the installer runs as on a PC, without a network adapter."
+    }
+
+    private var firmwareCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Firmware")
+            VStack(spacing: 0) {
+                ForEach(QEMUFirmware.allCases) { firmware in
+                    SelectRow(
+                        title: firmware.title,
+                        detail: firmware.detail,
+                        selected: draft.firmware == firmware,
+                        symbol: firmware == .uefi ? "lock.shield" : "cpu",
+                        action: { draft.firmware = firmware }
+                    )
+                    if firmware != QEMUFirmware.allCases.last {
+                        Divider().padding(.leading, 16)
+                    }
+                }
+            }
+            .cardSurface()
+        }
+    }
+
+    private var x86DiskCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Hard disk")
+            VStack(spacing: 0) {
+                ForEach(QEMUSpikeMedia.DiskSize.allCases) { size in
+                    SelectRow(
+                        title: "\(size.label) disk",
+                        detail: "Sparse raw disk, writable · uses phone space only as the guest writes",
+                        selected: draft.diskSize == size,
+                        symbol: "externaldrive",
+                        action: { draft.diskSize = size }
+                    )
+                    if size != QEMUSpikeMedia.DiskSize.allCases.last {
+                        Divider().padding(.leading, 16)
+                    }
+                }
+            }
+            .cardSurface()
         }
     }
 
@@ -505,7 +717,7 @@ struct HardwareSlide: View {
                         .font(.system(size: 22, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                     Spacer()
-                    Text(draft.mode == .simulate ? "no machine · RV32IMA" : "1 vCPU · RV32IMA")
+                    Text(cpuLabel)
                         .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
@@ -515,31 +727,40 @@ struct HardwareSlide: View {
                         get: { Double(draft.memoryMB) },
                         set: { draft.memoryMB = Int($0) }
                     ),
-                    in: Double(MachineSpec.memoryRange.lowerBound)...Double(MachineSpec.memoryRange.upperBound),
-                    step: Double(MachineSpec.memoryStep)
+                    in: Double(draft.memoryRange.lowerBound)...Double(draft.memoryRange.upperBound),
+                    step: Double(draft.memoryStep)
                 )
                 .tint(Theme.mintDeep)
 
-                Divider()
-
-                Text("Speed")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                Picker("Speed", selection: $draft.speed) {
-                    ForEach(CPUSpeed.allCases) { option in
-                        Text(option.title).tag(option)
+                if draft.isX86Installer {
+                    Divider()
+                    Text("QEMU engine")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Text("TCI interpreter, one vCPU, no JIT and no network adapter. The guest gets QEMU's standard VGA screen with a PS/2 keyboard and mouse.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Divider()
+                    Text("Speed")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Picker("Speed", selection: $draft.speed) {
+                        ForEach(CPUSpeed.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    Text(draft.speed.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .pickerStyle(.segmented)
-                Text(draft.speed.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
 
                 if draft.mode == .simulate {
                     Text("Simulate runs one program: RAM is still the machine's memory area, but nothing is booted into it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("RAM is allocated when the machine starts. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate before starting and stops with a message when the machine does not fit.")
+                    Text(memoryCaption)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -548,49 +769,64 @@ struct HardwareSlide: View {
             .padding(16)
             .cardSurface()
 
-            VStack(alignment: .leading, spacing: 12) {
-                Toggle(isOn: $draft.wantsJIT) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Use the ARM64 translator")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        Text("JIT when the kernel allows executable pages; interpreter otherwise")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+            if !draft.isX86Installer {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(isOn: $draft.wantsJIT) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Use the ARM64 translator")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            Text("JIT when the kernel allows executable pages; interpreter otherwise")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                }
-                .tint(Theme.mintDeep)
+                    .tint(Theme.mintDeep)
 
-                Divider()
+                    Divider()
 
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: jitSymbol)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(jitTint)
-                        .padding(.top, 1)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(jitTitle)
-                            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                        Text(jitDetail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: jitSymbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(jitTint)
+                            .padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(jitTitle)
+                                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                            Text(jitDetail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
-                }
 
-                Button("Check again") {
-                    JITSupport.refresh()
-                    diagnosis = JITSupport.lastDiagnosis
+                    Button("Check again") {
+                        JITSupport.refresh()
+                        diagnosis = JITSupport.lastDiagnosis
+                    }
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                 }
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .padding(16)
+                .cardSurface()
             }
-            .padding(16)
-            .cardSurface()
         }
         .onAppear {
             diagnosis = JITSupport.lastDiagnosis
         }
+    }
+
+    private var cpuLabel: String {
+        if draft.mode == .simulate { return "no machine · RV32IMA" }
+        if draft.isX86Installer { return "1 vCPU · x86-64" }
+        return "1 vCPU · RV32IMA"
+    }
+
+    private var memoryCaption: String {
+        if draft.isX86Installer {
+            return "512 MB to 4 GB in 512 MB steps. This phone has \(MemoryBudget.deviceMemoryText); 2 GB is the default because Windows and desktop Linux installers expect it. iVM checks what iOS lets it allocate before QEMU starts and stops with a message when the machine does not fit."
+        }
+        return "RAM is allocated when the machine starts. This phone has \(MemoryBudget.deviceMemoryText); iVM checks what iOS lets it allocate before starting and stops with a message when the machine does not fit."
     }
 
     private var jitTitle: String {
@@ -676,8 +912,10 @@ struct ReviewSlide: View {
 
             if draft.mode.runsLocally {
                 InlineNote(
-                    text: "iVM boots this machine with its own RV32IMA CPU. A medium whose code is not RISC-V can be read, but it cannot execute here — the app will say so instead of pretending.",
-                    symbol: "cpu"
+                    text: draft.isX86Installer
+                        ? "iVM boots this machine with QEMU's x86-64 TCI interpreter. The screen is QEMU's VGA output, shown in the console. QEMU can start only once per app launch, and the guest has no network adapter."
+                        : "iVM boots this machine with its own RV32IMA CPU. A medium whose code is not RISC-V can be read, but it cannot execute here — the app will say so instead of pretending.",
+                    symbol: draft.isX86Installer ? "pc" : "cpu"
                 )
             }
         }

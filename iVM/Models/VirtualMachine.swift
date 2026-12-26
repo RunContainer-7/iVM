@@ -24,7 +24,8 @@ final class VirtualMachine: ObservableObject, Identifiable {
             disc: { [weak self] in self?.loadDisc() },
             remoteProvider: { [weak self] in self?.remoteTarget() },
             stateDirectory: folder.appendingPathComponent("snapshots", isDirectory: true),
-            bootImageProblem: { [weak self] in self?.bootImageProblem() ?? nil }
+            bootImageProblem: { [weak self] in self?.bootImageProblem() ?? nil },
+            qemuLaunch: { [weak self] in self?.makeQEMULaunch() }
         )
     }()
 
@@ -50,6 +51,9 @@ final class VirtualMachine: ObservableObject, Identifiable {
     /// machine and finishes on its worker thread, so the published list is
     /// refreshed on the main queue afterwards.
     func saveState(named name: String) async throws -> SnapshotSummary {
+        guard spec.architecture.supportsSnapshots else {
+            throw SnapshotError.unsupported
+        }
         let summary = try await session.saveState(named: name)
         await MainActor.run {
             self.reloadSnapshots()
@@ -58,6 +62,7 @@ final class VirtualMachine: ObservableObject, Identifiable {
     }
 
     func restoreSnapshot(_ snapshot: SnapshotSummary) {
+        guard spec.architecture.supportsSnapshots else { return }
         session.restore(snapshot)
     }
 
@@ -70,9 +75,21 @@ final class VirtualMachine: ObservableObject, Identifiable {
         folder.appendingPathComponent("boot.bin")
     }
 
-    /// Read-only media, mounted by the guest through the disc device.
+    /// Read-only media for the RV32 disc device, and the installer ISO on an
+    /// x86-64 machine (QEMU's read-only IDE CD).
     var discURL: URL {
         folder.appendingPathComponent("disc.img")
+    }
+
+    /// The writable raw hard disk an x86-64 machine installs onto. Sparse:
+    /// phone space is used only as the guest writes.
+    var diskURL: URL {
+        folder.appendingPathComponent("disk.img")
+    }
+
+    /// The writable UEFI settings file (QEMU pflash unit 1).
+    var varsURL: URL {
+        folder.appendingPathComponent("efivars.fd")
     }
 
     var hasBootImage: Bool {
@@ -86,10 +103,19 @@ final class VirtualMachine: ObservableObject, Identifiable {
         FileManager.default.fileExists(atPath: discURL.path)
     }
 
+    var hasDisk: Bool {
+        (QEMUSpikeMedia.fileSize(at: diskURL) ?? 0) > 0
+    }
+
+    var diskBytes: Int64 {
+        QEMUSpikeMedia.fileSize(at: diskURL) ?? 0
+    }
+
     /// Why boot.bin cannot be loaded, when it exists but is larger than the
     /// engine will ever accept. Reading such a file into memory at Start is
     /// how a huge file dropped in through Files could close the app.
     func bootImageProblem() -> String? {
+        guard spec.architecture == .riscv32 else { return nil }
         let usesBootFile = spec.mode == .simulate || (spec.mode == .emulate && spec.bootSource == .image)
         guard usesBootFile else { return nil }
         guard let values = try? bootImageURL.resourceValues(forKeys: [.fileSizeKey]),
@@ -109,6 +135,9 @@ final class VirtualMachine: ObservableObject, Identifiable {
     func loadBootImage() -> [UInt8]? {
         // Teleoperate has no local medium at all: the other computer boots.
         if spec.mode == .teleoperate { return nil }
+        // An x86-64 machine boots QEMU firmware from its ISO and disk; it has
+        // no boot.bin.
+        guard spec.architecture == .riscv32 else { return nil }
         // Simulate mode runs a program, never firmware: there is no machine to
         // boot. Whatever was imported is the program.
         if spec.mode == .simulate {
@@ -126,8 +155,25 @@ final class VirtualMachine: ObservableObject, Identifiable {
     }
 
     func loadDisc() -> DiscImage? {
+        guard spec.architecture == .riscv32 else { return nil }
         guard hasDisc else { return nil }
         return try? DiscImage(url: discURL)
+    }
+
+    /// The launch request for QEMU: the installer ISO, the writable disk, the
+    /// chosen firmware and RAM, and the machine's own folder for logs. The
+    /// UEFI settings file is prepared by the engine just before it starts.
+    func makeQEMULaunch() -> QEMUEngine.Launch? {
+        guard spec.architecture == .x86_64, spec.mode == .emulate else { return nil }
+        return QEMUEngine.Launch(
+            name: "iVM: \(name)",
+            memoryMB: spec.memoryMB,
+            iso: hasDisc ? discURL : nil,
+            disk: hasDisk ? diskURL : nil,
+            firmware: spec.firmware,
+            uefiVars: spec.firmware == .uefi ? varsURL : nil,
+            logDirectory: folder
+        )
     }
 
     /// Reads the disc's verdict off the main thread, for views that show it
@@ -154,6 +200,11 @@ final class VirtualMachine: ObservableObject, Identifiable {
     var provenance: String {
         if spec.mode == .teleoperate {
             return "remote desktop · \(spec.remote?.displayName ?? "no address")"
+        }
+        if spec.architecture == .x86_64 {
+            guard hasDisc else { return "x86-64 · no installer ISO" }
+            let disk = hasDisk ? QEMUSpikeMedia.byteText(diskBytes) : "no disk"
+            return "ISO · disk \(disk) · \(spec.firmware.name)"
         }
         switch spec.bootSource {
         case .demo:

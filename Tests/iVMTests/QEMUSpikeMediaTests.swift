@@ -75,6 +75,7 @@ final class QEMUSpikeMediaTests: XCTestCase {
             "-m", "512",
             "-display", "none",
             "-vnc", "127.0.0.1:1",
+            "-monitor", "tcp:127.0.0.1:5902,server=on,wait=off",
             "-nic", "none",
             "-boot", "menu=on",
             "-serial", "file:/tmp/qemu-serial.log",

@@ -312,6 +312,12 @@ struct CreateMachineView: View {
                 // can no longer use it.
                 guard draft.discURL == url, draft.mode == .emulate else { return }
                 draft.attachDisc(url: url, info: info)
+                // A PC installer cannot run on the RV32 CPU. Its verdict is
+                // right, but it would stop the create flow on the Media page;
+                // the draft rule moves it to the x86-64 QEMU machine instead.
+                if let info = info {
+                    draft.adoptDiscIfPCInstaller(info)
+                }
                 if info == nil {
                     errorMessage = "That file could not be read as a disc image."
                 }
@@ -333,6 +339,7 @@ struct CreateMachineView: View {
         // when the mode changes, but the copy is gated here too so a future
         // path cannot quietly copy gigabytes into a remote desktop.
         let discURL = draft.attachesDisc ? draft.discURL : nil
+        let diskBytes: Int64? = spec.architecture == .x86_64 ? draft.diskSize.rawValue : nil
         let password = draft.remotePassword
 
         Task {
@@ -343,6 +350,9 @@ struct CreateMachineView: View {
                     }
                     if let discURL = discURL {
                         try library.installDisc(from: discURL, for: machine)
+                    }
+                    if let diskBytes = diskBytes {
+                        try library.installDisk(for: machine, bytes: diskBytes)
                     }
                 }.value
 

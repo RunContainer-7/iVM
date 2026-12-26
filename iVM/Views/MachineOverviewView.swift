@@ -56,7 +56,11 @@ struct MachineOverviewView: View {
                 systemSection
                 bootSection
                 if machine.spec.mode.runsLocally {
-                    snapshotsSection
+                    if machine.spec.architecture.supportsSnapshots {
+                        snapshotsSection
+                    } else {
+                        snapshotsUnavailableSection
+                    }
                 }
                 controlsSection
                 footer
@@ -121,6 +125,7 @@ struct MachineOverviewView: View {
             ControlTipsView(
                 mode: machine.spec.mode,
                 isFirstStart: tipsFirstStart,
+                architecture: machine.spec.architecture,
                 onPrimary: { tipsAccepted = true }
             )
         }
@@ -152,7 +157,7 @@ struct MachineOverviewView: View {
         } message: { item in
             switch item {
             case .delete:
-                Text("Its folder, boot image, disc and saved states are removed too.")
+                Text("Its folder and everything in it, including media, disks and saved states, is removed too.")
             case .restore(let snapshot):
                 Text("The machine is stopped and replaced with “\(snapshot.name)” from \(snapshot.createdAt.formatted(date: .abbreviated, time: .shortened)). It comes back paused at the exact instruction where it was saved.")
             }
@@ -241,6 +246,7 @@ struct MachineOverviewView: View {
 
     private var headerSymbol: String {
         if machine.spec.mode == .teleoperate { return "display" }
+        if machine.spec.architecture == .x86_64 { return "pc" }
         return machine.spec.wantsJIT ? "bolt.fill" : "shippingbox"
     }
 
@@ -279,7 +285,8 @@ struct MachineOverviewView: View {
     /// that can only halt. The verdict above says why, so this removes the
     /// dead end instead of sending the user into it.
     private var startDisabled: Bool {
-        guard machine.spec.mode == .emulate,
+        guard machine.spec.architecture == .riscv32,
+              machine.spec.mode == .emulate,
               machine.spec.bootSource == .disc,
               !session.state.isRunning, !session.state.isPaused,
               let info = discInfo else { return false }
@@ -288,7 +295,9 @@ struct MachineOverviewView: View {
 
     private var primaryIcon: String {
         if startDisabled { return "nosign" }
-        if session.state.isRunning || session.state.isPaused { return "terminal.fill" }
+        if session.state.isRunning || session.state.isPaused {
+            return machine.spec.architecture == .x86_64 ? "display" : "terminal.fill"
+        }
         return machine.spec.mode == .teleoperate ? "wifi" : "play.fill"
     }
 
@@ -308,6 +317,7 @@ struct MachineOverviewView: View {
             return machine.spec.mode == .teleoperate ? "connected" : "running"
         }
         if machine.spec.mode == .teleoperate { return "VNC · RFB" }
+        if machine.spec.architecture == .x86_64 { return "QEMU · x86-64" }
         if machine.spec.architecture.isBuiltIn {
             return "RV32IMA"
         }
@@ -373,7 +383,30 @@ struct MachineOverviewView: View {
 
     @ViewBuilder
     private var bootVerdict: some View {
-        if let info = discInfo, machine.spec.bootSource == .disc {
+        if machine.spec.architecture == .x86_64 {
+            if let info = discInfo {
+                let warn = !info.bootable || info.bootArchitecture == .aarch64
+                let tint: Color = warn ? .orange : Theme.mintDeep
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: warn ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(tint)
+                        Text(x86VerdictTitle(info))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(tint)
+                        Spacer(minLength: 0)
+                    }
+                    Text(x86VerdictDetail(info))
+                        .font(.caption)
+                        .foregroundStyle(warn ? tint : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+        } else if let info = discInfo, machine.spec.bootSource == .disc {
             let refused = !info.bootsOnThisEngine
             let warn = refused || info.bootArchitecture == .flat
             let tint = verdictTint(info)
@@ -404,6 +437,27 @@ struct MachineOverviewView: View {
         }
     }
 
+    /// The x86-64 verdict is about the ISO, not the RV32 loader: QEMU's UEFI
+    /// or BIOS firmware decides whether the media boots, so the page only
+    /// repeats what the files say and points out the two known blockers.
+    private func x86VerdictTitle(_ info: DiscInfo) -> String {
+        if !info.bootable { return "This ISO may not boot" }
+        if info.bootArchitecture == .aarch64 { return "This ISO is ARM64, not x86-64" }
+        return "QEMU boots this installer ISO"
+    }
+
+    private func x86VerdictDetail(_ info: DiscInfo) -> String {
+        if !info.bootable {
+            return "No El Torito boot catalog was found. Some UEFI media boot from EFI files anyway, but most installers need one."
+        }
+        if info.bootArchitecture == .aarch64 {
+            return "Its boot image is ARM64 code. This machine is x86-64, so it will not boot here — choose an x86-64 (amd64) ISO."
+        }
+        let firmware = machine.spec.firmware.name
+        let disk = machine.diskBytes > 0 ? QEMUSpikeMedia.byteText(machine.diskBytes) : "no disk"
+        return "\(info.guestMedia.title) · \(info.format.rawValue.uppercased()) · \(byteText(info.sectorCount * info.sectorSize)). QEMU boots it with \(firmware) and writes to the \(disk) disk. The guest has no network adapter and TCI is slow."
+    }
+
     /// One verdict for the page and the session: the medium is only offered as
     /// startable when the same predicate the engine uses allows it.
     private func verdictTitle(_ info: DiscInfo) -> String {
@@ -423,19 +477,30 @@ struct MachineOverviewView: View {
                 Divider().padding(.leading, 14)
                 OverviewRow(
                     label: "CPU",
-                    value: machine.spec.mode == .teleoperate ? "the other computer's" : "RV32IMA · 1 vCPU"
+                    value: cpuRowValue
                 )
                 if machine.spec.mode.runsLocally {
                     Divider().padding(.leading, 14)
                     OverviewRow(label: "Memory", value: "\(machine.spec.memoryMB) MB")
-                    Divider().padding(.leading, 14)
-                    OverviewRow(label: "Speed", value: machine.spec.speed.title)
+                    if machine.spec.architecture == .x86_64 {
+                        Divider().padding(.leading, 14)
+                        OverviewRow(label: "Firmware", value: machine.spec.firmware.name)
+                    } else {
+                        Divider().padding(.leading, 14)
+                        OverviewRow(label: "Speed", value: machine.spec.speed.title)
+                    }
                 }
                 Divider().padding(.leading, 14)
                 OverviewRow(label: "Engine", value: session.engineName, tint: Theme.mintDeep)
             }
             .cardSurface()
         }
+    }
+
+    private var cpuRowValue: String {
+        if machine.spec.mode == .teleoperate { return "the other computer's" }
+        if machine.spec.architecture == .x86_64 { return "x86-64 · 1 vCPU" }
+        return "RV32IMA · 1 vCPU"
     }
 
     // MARK: - Boot medium
@@ -503,8 +568,8 @@ struct MachineOverviewView: View {
                     // attached read-only while the bundled firmware booted.
                     // Say so, and let the disc become the boot medium in one
                     // tap instead of making the user rebuild the machine.
-                    if machine.spec.mode == .emulate, machine.spec.bootSource != .disc,
-                       let info = discInfo {
+                    if machine.spec.mode == .emulate, machine.spec.architecture == .riscv32,
+                       machine.spec.bootSource != .disc, let info = discInfo {
                         Divider().padding(.leading, 14)
                         if info.bootsOnThisEngine {
                             VStack(alignment: .leading, spacing: 8) {
@@ -547,7 +612,9 @@ struct MachineOverviewView: View {
             .cardSurface()
 
             if machine.spec.mode.runsLocally {
-                Text("Change the medium in Settings. Detaching the disc a machine boots from returns it to the bundled firmware.")
+                Text(machine.spec.architecture == .x86_64
+                     ? "Machine files (disc.img, disk.img, efivars.fd) live in this machine's folder. Delete the machine to remove them."
+                     : "Change the medium in Settings. Detaching the disc a machine boots from returns it to the bundled firmware.")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 4)
@@ -556,6 +623,7 @@ struct MachineOverviewView: View {
     }
 
     private var bootSymbol: String {
+        if machine.spec.architecture == .x86_64 { return "opticaldisc" }
         switch machine.spec.bootSource {
         case .disc: return "opticaldisc"
         case .image: return "doc.fill"
@@ -564,6 +632,9 @@ struct MachineOverviewView: View {
     }
 
     private var bootTitle: String {
+        if machine.spec.architecture == .x86_64 {
+            return discInfo?.volumeLabel ?? (machine.hasDisc ? "Installer ISO" : "No installer ISO")
+        }
         switch machine.spec.bootSource {
         case .disc:
             return discInfo?.volumeLabel ?? (machine.hasDisc ? "Disc attached" : "No disc attached")
@@ -575,6 +646,12 @@ struct MachineOverviewView: View {
     }
 
     private var bootSubtitle: String {
+        if machine.spec.architecture == .x86_64 {
+            let disk = machine.diskBytes > 0 ? QEMUSpikeMedia.byteText(machine.diskBytes) : "no disk"
+            guard machine.hasDisc else { return "x86-64 · needs an installer ISO · disk \(disk)" }
+            guard let info = discInfo else { return "reading the ISO… · disk \(disk)" }
+            return "\(info.format.rawValue.uppercased()) · \(byteText(info.sectorCount * info.sectorSize)) · read-only ISO · disk \(disk)"
+        }
         switch machine.spec.bootSource {
         case .disc:
             guard machine.hasDisc else { return "nothing to power on from" }
@@ -589,9 +666,34 @@ struct MachineOverviewView: View {
     }
 
     private func verdictTint(_ info: DiscInfo) -> Color {
+        if machine.spec.architecture == .x86_64 {
+            if !info.bootable || info.bootArchitecture == .aarch64 { return .orange }
+            return Theme.mintDeep
+        }
         if !info.canBootEngine { return .red }
         if !info.bootsOnThisEngine || info.bootArchitecture == .flat { return .orange }
         return Theme.mintDeep
+    }
+
+    // MARK: - Snapshots absent
+
+    /// QEMU's state is not captured by iVM's snapshot store, and pretending
+    /// otherwise would offer a Save state button that can only fail.
+    private var snapshotsUnavailableSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Snapshots")
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Not available for x86-64")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                Text("QEMU's state is not saved. Saved states are available for RISC-V machines only; an x86-64 machine boots from its ISO and disk each time, and what the guest wrote to the disk stays.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(15)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
+        }
     }
 
     // MARK: - Snapshots
@@ -742,7 +844,9 @@ struct MachineOverviewView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(machine.spec.mode == .teleoperate ? "Touch and keyboard" : "Console and keys")
                             .font(.system(size: 14.5, weight: .semibold, design: .rounded))
-                        Text("How Start, the keyboard, the key bar and snapshots behave")
+                        Text(machine.spec.architecture == .x86_64
+                             ? "How Start, the QEMU screen, the key bar and saved states behave"
+                             : "How Start, the keyboard, the key bar and snapshots behave")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)

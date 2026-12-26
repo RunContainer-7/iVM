@@ -4,7 +4,7 @@ import Foundation
 /// firmware through pflash, or SeaBIOS in the board's own flash. The Boot
 /// media picker offers these cases; `QEMUEngine.Firmware` adds the settings
 /// path a UEFI start needs.
-enum QEMUFirmware: String, CaseIterable, Identifiable {
+enum QEMUFirmware: String, Codable, CaseIterable, Identifiable {
     case uefi
     case bios
 

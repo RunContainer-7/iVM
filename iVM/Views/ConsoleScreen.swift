@@ -28,6 +28,8 @@ struct ConsoleScreen: View {
     var body: some View {
         if machine.spec.mode == .teleoperate {
             RemoteDesktopScreen(machine: machine)
+        } else if machine.spec.architecture == .x86_64 {
+            QEMUConsoleScreen(machine: machine, startsAutomatically: startsAutomatically)
         } else {
             localConsole
         }
@@ -168,7 +170,11 @@ struct ConsoleScreen: View {
             }
         }
         .sheet(isPresented: $showingTips) {
-            ControlTipsView(mode: machine.spec.mode, isFirstStart: false)
+            ControlTipsView(
+                mode: machine.spec.mode,
+                isFirstStart: false,
+                architecture: machine.spec.architecture
+            )
         }
         .alert("Engine", isPresented: $showingEngineInfo) {
             Button("Check again") {

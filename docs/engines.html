@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engines &amp; modes · iVM docs</title>
-<meta name="description" content="What executes the guest in iVM 0.8.0: an RV32IMA interpreter, an ARM64 block translator on iOS before 18.4 with a fault guard that falls back to the interpreter, a QEMU x86-64 TCI test engine with an installer ISO, a writable disk and edk2 UEFI firmware, four modes with honest status, and a read-only disc device whose boot images are checked by architecture.">
+<meta name="description" content="What executes the guest in iVM 0.9.0: an RV32IMA interpreter, an ARM64 block translator on iOS before 18.4 with a fault guard that falls back to the interpreter, x86-64 machines on UTM SE's QEMU TCI interpreter with 512 MB–4 GB RAM, a read-only IDE CD, a writable sparse disk and edk2 UEFI or SeaBIOS firmware, four modes with honest status, and a read-only disc device whose boot images are checked by architecture.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -40,42 +40,54 @@
     (<code>lr.w</code>/<code>sc.w</code> and the amos), so the RV32IMA name is literal. The demo firmware still spends its life polling a UART, so none of
     that shows up in its speed — but a guest that computes now gets the right answers.</p>
 
-    <h2 id="qemu">The x86 engine test (QEMU, 0.6.0; drives in 0.7.0; UEFI in 0.8.0)</h2>
-    <p>0.6.0 brings a second guest architecture into the app, as a test build rather than a finished engine. UTM
-    SE's QEMU x86-64 framework is loaded into the app process and started on its own thread; it runs QEMU's
-    <strong>TCI</strong> (threaded interpreter), so it needs no JIT entitlement. 0.7.0 attached the installer ISO
-    and the writable virtual disk the engine was missing, and 0.8.0 hands QEMU the staged edk2 UEFI firmware
-    through pflash, with a writable settings file. It is built to run on a normal sideload, but it has not yet been
-    run on a physical device here: CI checks the bundle, the 22 frameworks, the edk2 files and the argument builder,
-    while simulator builds skip QEMU. The first device frame and log are the open check.</p>
+    <h2 id="qemu">The x86-64 engine (QEMU: 0.6.0 engine; drives 0.7.0; UEFI 0.8.0; machines 0.9.0)</h2>
+    <p>0.6.0 brings a second guest architecture into the app. UTM SE's QEMU x86-64 framework is loaded into the
+    app process and started on its own thread; it runs QEMU's <strong>TCI</strong> (threaded interpreter), so it
+    needs no JIT entitlement. 0.7.0 attached the installer ISO drive and the writable virtual disk, 0.8.0 handed
+    QEMU the staged edk2 UEFI firmware through pflash with a writable settings file, and 0.9.0 puts the engine
+    behind <code>MachineSession</code> and the create flow: an x86-64 machine is a library machine with its own
+    RAM, ISO, disk, firmware and console. It is built to run on a normal sideload, but it has not yet been run on a
+    physical device here: CI checks the bundle, the 22 frameworks, the edk2 files and the argument builder, while
+    simulator builds skip QEMU. The first device frame and log are the open check.</p>
     <div class="tablewrap">
       <table>
         <thead><tr><th>Step</th><th>What happens</th></tr></thead>
         <tbody>
           <tr><td>Load</td><td><code>dlopen</code> on <code>qemu-x86_64-softmmu.framework</code>; call <code>qemu_init</code>, <code>qemu_main_loop</code>, <code>qemu_cleanup</code></td></tr>
-          <tr><td>Machine</td><td><code>-machine q35 -accel tcg -cpu max -smp 1 -m 512</code> and <code>-nic none</code> (no network adapter) with the standard VGA firmware, and either the edk2 UEFI firmware or SeaBIOS</td></tr>
+          <tr><td>Machine</td><td><code>-machine q35 -accel tcg -cpu max -smp 1</code> and <code>-m</code> from the machine (an x86-64 machine: 512 MB–4 GB in 512 MB steps, default 2 GB; the test screen: 512 MB), <code>-nic none</code> (no network adapter) with the standard VGA firmware, and either the edk2 UEFI firmware or SeaBIOS</td></tr>
           <tr><td>Firmware</td><td><strong>UEFI (EDK2)</strong>, the default: <code>edk2-x86_64-code.fd</code> on read-only pflash unit 0 and <code>efivars.fd</code> on writable unit 1. <strong>BIOS (SeaBIOS)</strong>: the board's own flash, no pflash drives. The picker remembers the last choice</td></tr>
           <tr><td>Drives</td><td>An ISO as a read-only raw <code>ide-cd</code> on <code>ide.0</code>; a sparse raw <code>ide-hd</code> on <code>ide.1</code> as the writable disk. With an ISO SeaBIOS reads <code>once=d,menu=on</code>: disc first, then hard disk; OVMF ignores <code>-boot</code> and keeps its own boot order in <code>efivars.fd</code></td></tr>
-          <tr><td>Media</td><td>Picked before Start: <code>Documents/qemu-spike/installer.iso</code> (up to 4 GB), <code>disk.img</code> (512 MB, 2 GB or 4 GB, sparse) and <code>efivars.fd</code> (copied from the bundled <code>edk2-i386-vars.fd</code> template on first UEFI start, kept afterwards, reset when the disk is erased or removed). Removed or replaced before the engine starts</td></tr>
-          <tr><td>Screen</td><td>QEMU's own VNC server on <code>127.0.0.1:5901</code>, drawn by iVM's RFB client in the spike view</td></tr>
+          <tr><td>Media</td><td>An x86-64 machine keeps <code>Documents/iVM/&lt;uuid&gt;/disc.img</code> (the installer ISO, up to 4 GB), <code>disk.img</code> (512 MB, 2 GB or 4 GB, sparse) and <code>efivars.fd</code>. The test screen keeps its own copies in <code>Documents/qemu-spike/</code>, chosen before Start. The UEFI settings file is copied from the bundled <code>edk2-i386-vars.fd</code> template on first UEFI start, kept afterwards, and reset when the test screen's disk is erased or removed</td></tr>
+          <tr><td>Screen</td><td>QEMU's own VNC server on <code>127.0.0.1:5901</code>, drawn by iVM's RFB client in the QEMU console (a library machine) or the spike view</td></tr>
           <tr><td>Input</td><td>Key bar (modifiers, esc, tab, backspace, del, return, arrows), the iOS keyboard, taps and scroll</td></tr>
-          <tr><td>Logs</td><td><code>Documents/qemu-spike.log</code> and the guest serial log <code>Documents/qemu-serial.log</code></td></tr>
+          <tr><td>Control</td><td><code>-monitor tcp:127.0.0.1:5902,server=on,wait=off</code>: the HMP commands <code>stop</code>, <code>cont</code> and <code>quit</code> are sent for Pause, Resume and Stop. The test screen has no Pause; it keeps running until iVM closes</td></tr>
+          <tr><td>Logs</td><td>An x86-64 machine writes <code>qemu.log</code> and <code>qemu-serial.log</code> in its own folder; the spike writes <code>Documents/qemu-spike.log</code> and <code>Documents/qemu-serial.log</code></td></tr>
         </tbody>
       </table>
     </div>
-    <p>Open it from <strong>About → x86 engine test (spike)</strong>. The screen opens on <strong>Boot media</strong>:
+    <p>Since 0.9.0 the same engine runs x86-64 library machines. In the create flow choose <strong>Emulate</strong>
+    on page 1 and <strong>x86-64 (QEMU)</strong> on page 2; page 3 asks for an installer ISO (read-only IDE CD),
+    a firmware (<strong>UEFI (EDK2)</strong>, the default, or <strong>BIOS (SeaBIOS)</strong>) and a sparse disk
+    (512 MB, 2 GB or 4 GB); page 4 has the RAM slider, 512 MB–4 GB in 512 MB steps with 2 GB as the default. Start
+    on the overview launches QEMU with the machine's name, RAM, ISO, disk and firmware, and opens the QEMU console:
+    QEMU's VGA output drawn through iVM's RFB client, with the key bar, modifiers, the iOS keyboard and pointer
+    input. Pause, Resume and Stop send the monitor commands above. Logs go to the machine's
+    <code>qemu.log</code> and <code>qemu-serial.log</code>. Saved states are not available (snapshots are
+    RV32-only), the guest has no network adapter, and the engine runs only under TCI, so installers are slow.</p>
+    <p>The same engine is also reachable as a test door from <strong>About → x86 engine test (spike)</strong>. The screen opens on <strong>Boot media</strong>:
     choose an installer ISO, create a disk, pick <strong>UEFI (EDK2)</strong> or <strong>BIOS (SeaBIOS)</strong>,
     then tap <strong>Start engine</strong>. With no media, SeaBIOS reports “No bootable device” and UEFI ends in
     its boot manager or UEFI shell with nothing to start. With an ISO SeaBIOS starts the disc first; UEFI starts
     the disc on a blank disk, and an installer can write to the disk. UEFI keeps its own boot order in
     <code>efivars.fd</code>, so when an OS is already installed, press Esc at the UEFI screen and pick the
     CD-ROM drive, or erase the disk — that resets <code>efivars.fd</code>. Boot entries UEFI stores there
-    persist between launches while the disk stays. Both firmwares are wired up since 0.8.0, but the engine has 512 MB of RAM, no networking and no Secure
-    Boot or TPM, so modern Windows and desktop Linux installers — which ask for more memory — are not expected to
-    finish setup until the engine is behind the create flow with a RAM choice. The spike is not yet behind the
-    create flow or <code>MachineSession</code>. QEMU can only be launched once per app launch, so media and
-    firmware are fixed after Start; leaving the spike screen disconnects the view, and reopening it reconnects to
-    the running engine. If QEMU calls <code>exit()</code> on its own thread, an exit guard records it and ends only
+    persist between launches while the disk stays. The test screen keeps 512 MB of RAM, no networking and no
+    Secure Boot or TPM; an x86-64 machine from the create flow has its own RAM (default 2 GB, up to 4 GB), but
+    Windows 11 still checks TPM 2.0 and Secure Boot, which neither provides. Modern Windows and desktop Linux
+    installers are therefore slow and not confirmed to finish setup. QEMU can only be launched once per app
+    launch: an x86-64 machine that has started cannot restart (close and reopen iVM), and the spike's media and
+    firmware are fixed after Start. Leaving a QEMU screen disconnects the view, and reopening it reconnects to the
+    running engine. If QEMU calls <code>exit()</code> on its own thread, an exit guard records it and ends only
     that thread, so iVM stays open.</p>
     <p>The framework and firmware are staged at build time from a pinned UTM SE 5.0.9-2 IPA
     (<code>Tools/fetch_qemu_ios.sh</code>). QEMU is GPLv2: the combined IPA is a GPLv2 work, iVM's own source stays
@@ -252,9 +264,11 @@
     an unidentified disc is still attempted, but interpreter-only, because arbitrary words can look like legal
     RISC-V and a translated block would execute them as real ARM64.</p>
     <p>0.6.0 brought a QEMU x86-64 engine into the app, 0.7.0 gave it an ISO drive and a writable disk on the test
-    screen, and 0.8.0 added the UEFI handoff (edk2 through pflash) alongside SeaBIOS; the create flow's disc path is
-    still the RV32 engine only. Windows still does not boot from a normal machine; the next step is moving the
-    engine behind the create flow and <code>MachineSession</code>, with a RAM range an installer can use.</p>
+    screen, 0.8.0 added the UEFI handoff (edk2 through pflash) alongside SeaBIOS, and 0.9.0 moved the engine
+    behind <code>MachineSession</code> and the create flow: a machine created as <strong>x86-64 (QEMU)</strong>
+    attaches its ISO as a read-only IDE CD and a sparse writable disk, with 512 MB–4 GB of RAM and UEFI or
+    SeaBIOS firmware. The RV32 disc path is unchanged and still refuses PC media before it runs. A full desktop
+    install is still slow under TCI, has no network adapter and has no confirmed device run.</p>
     <p>What that does not do is turn an Ubuntu ISO into a working machine, and the gap is not in the parser:</p>
     <ol>
       <li><strong>A guest architecture the engine can run.</strong> El Torito has no platform id for RISC-V, so the
@@ -268,9 +282,9 @@
       <li><strong>Somewhere to install to.</strong> Live images want to write.</li>
     </ol>
     <p>RV32 discs boot today. The order that widens that: virtio-blk and supervisor mode for the RV32 engine; for the
-    QEMU x86-64 engine, the disk and ISO drive are on the test screen since 0.7.0 and the UEFI handoff since 0.8.0,
-    and the create-flow wiring is next. When it lands, ISO and disk images become the same “attach and boot” feature
-    for the ISOs people actually download.</p>
+    QEMU x86-64 engine, the disk and ISO drive arrived on the test screen in 0.7.0, the UEFI handoff in 0.8.0 and
+    the create-flow wiring in 0.9.0, so a PC ISO is now an “attach and boot” machine too — slowing down only on
+    TCI, missing networking and a confirmed device run.</p>
 
     <div class="note"><b>The console tells you which case you are in</b>
       <p>It prints the catalog's platform and the image's byte count before the guest runs an instruction, so a
@@ -284,7 +298,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.8.0 · MIT</span>
+  <span>iVM 0.9.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

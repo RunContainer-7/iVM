@@ -35,7 +35,7 @@ iVM takes the honest interpreter route from the start and owns it:
 
 | | iVM (now) | iVM (next) |
 |---|---|---|
-| Engine | RV32IMA interpreter, ARM64 block translator and an RFB client | + QEMU for ARM64 / x86-64 |
+| Engine | RV32IMA interpreter, ARM64 block translator, an RFB client and QEMU x86-64 for PC machines | + ARM64 engine |
 | Entitlements | `get-task-allow` (sideload) | same |
 | JIT | real when the kernel allows pages; interpreter otherwise | same |
 | Install | any certificate, re-signing safe | same |
@@ -48,8 +48,10 @@ iVM takes the honest interpreter route from the start and owns it:
   or Restart), so a tap cannot allocate RAM or run an installer by accident.
 - **Five-page create flow** — mode, system, medium, hardware, review. The mode page is always
   first, so Virtualise / Emulate / Simulate / Teleoperate is a real choice; the pages after it
-  change with the mode. Continue is disabled with the reason attached when a page has nothing
-  to continue with.
+  change with the mode. On Emulate, page 2 chooses the architecture: **RISC-V 32 (RV32IMA)** or
+  **x86-64 (QEMU)**; ARM64 is listed, disabled, with its reason. Continue is disabled with the
+  reason attached when a page has nothing to continue with. Attaching a PC installer ISO on an
+  RV32 draft moves it to x86-64 automatically.
 - **Modes** — **Emulate** is a whole modelled machine; **Simulate** runs one program with its
   `ecall` handled in-app (write, exit) and no firmware at all; **Teleoperate** is a real VNC
   remote desktop. **Virtualise** (no hypervisor API on iOS) is listed, disabled, with the reason
@@ -71,9 +73,20 @@ iVM takes the honest interpreter route from the start and owns it:
   built for RV32IMA boots. A Windows or desktop-Linux image is identified from its PE/ELF header or, when it is a
   flat BIOS stub such as `etfsboot.com`, from the medium's label and files; either way it is **refused before it
   executes** — x86 or ARM64 code is never handed to the RISC-V CPU, and the overview disables Start instead of
-  leading into a halt. UTM
-  boots those because it bundles QEMU and UEFI firmware; the QEMU test screen has its own UEFI
-  firmware since 0.8.0, and iVM's honest alternative on the RV32 engine is Teleoperate.
+  leading into a halt. UTM boots those because it bundles QEMU and UEFI firmware; in iVM a PC
+  installer ISO is a path to an **x86-64 (QEMU)** machine, and Teleoperate stays the honest
+  alternative on the RV32 engine.
+- **x86-64 machines (QEMU)** — since 0.9.0 an x86-64 machine is a library machine: create it with
+  **x86-64 (QEMU)** on page 2 of Emulate, attach an installer ISO (read-only IDE CD), pick
+  **UEFI (EDK2)** (default) or **BIOS (SeaBIOS)** firmware and a sparse writable disk (512 MB / 2 GB /
+  4 GB), and choose RAM from 512 MB to 4 GB in 512 MB steps (default 2 GB) on page 4 or in Settings.
+  Start launches UTM SE's QEMU x86-64 engine (TCI interpreter, no JIT) behind `MachineSession`:
+  Pause, Resume and Stop send QEMU's HMP `stop` / `cont` / `quit` over its loopback monitor, and the
+  console is a QEMU screen — QEMU's VGA output over loopback VNC drawn by iVM's RFB client, with the
+  key bar, modifiers, iOS keyboard and pointer input. Files live in the machine's folder: `disc.img`,
+  `disk.img`, `efivars.fd`, `qemu.log`, `qemu-serial.log`. Limits: no network adapter (`-nic none`),
+  no saved states (snapshots stay RV32-only), QEMU starts only once per app launch (so a started
+  machine cannot restart), and the first run on a physical device is still to be confirmed.
 - **x86 engine test (QEMU)** — since 0.6.0 the device build embeds UTM SE's QEMU x86-64 engine
   (TCI interpreter, no JIT) behind About → x86 engine test. Since 0.7.0 the test screen attaches an
   installer ISO as a read-only IDE CD and a sparse writable disk (512 MB / 2 GB / 4 GB) as a raw IDE
@@ -81,21 +94,25 @@ iVM takes the honest interpreter route from the start and owns it:
   `efivars.fd`; press Esc for its boot manager), adds no NIC (`-nic none`), and shows QEMU's loopback VNC
   server through iVM's RFB client. Since 0.8.0 it hands QEMU the staged edk2 UEFI firmware through pflash, with a
   writable settings file (`efivars.fd`) that keeps UEFI boot entries, or SeaBIOS for BIOS-era media.
-  Still a 512 MB test screen, not a machine type; a device run is still to be confirmed.
+  It remains as a test door to the same engine with 512 MB of RAM; a device run is still to be confirmed.
 - **JIT** — RV32IMA basic blocks compiled to ARM64 and executed from executable memory, with
   the interpreter as the fallback and the oracle. Needs `get-task-allow` plus StikDebug; enabling
   it while a machine runs installs the translator between slices. The engine strip always says
   which one actually ran.
-- **Settings** — name, RAM (32–512 MB), live speed (Eco / Balanced / Fast), disc detach, delete.
-- **Console** — a real terminal over the machine's UART: scrollback, selectable text,
+- **Settings** — name, RAM (32–512 MB on RV32; 512 MB–4 GB on x86-64), live speed on RV32
+  (Eco / Balanced / Fast), disc detach on RV32, x86-64 ISO and disk sizes, delete.
+- **Console** — on RV32, a real terminal over the machine's UART: scrollback, selectable text,
   keys a phone keyboard cannot send (esc, tab, ⌃C, ⌃D, arrows, return), and an engine strip
-  that says whether JIT was granted and why.
+  that says whether JIT was granted and why. On x86-64, the QEMU screen: QEMU's VGA output over
+  loopback VNC, with the key bar, modifiers, iOS keyboard and pointer input.
 - **Session control** — start, pause, resume, restart, stop, with a halt reason when a
-  guest faults instead of a silent freeze.
-- **Snapshots** — Save state on the overview writes the registers, CSRs, timer, cycle count and RAM to
+  guest faults instead of a silent freeze. On x86-64, pause, resume and stop go through QEMU's
+  monitor; restart is refused with the once-per-app-launch reason.
+- **Snapshots (RV32 only)** — Save state on the overview writes the registers, CSRs, timer, cycle count and RAM to
   `Documents/iVM/<uuid>/snapshots/`, at an instruction boundary on the worker thread. Restore replaces the
   machine with that moment and leaves it paused; a truncated, foreign or newer-format file is refused with a
-  reason. The format is a fixed 208-byte little-endian header and then RAM.
+  reason. The format is a fixed 208-byte little-endian header and then RAM. x86-64 machines have no saved
+  states: QEMU owns their CPU and RAM.
 - **First-start controls** — the first Start on a machine shows a one-page tour of Start/Stop, the keyboard,
   the key bar, the engine strip, snapshots and discs. It is shown once, and can be reopened from the overview.
 
@@ -140,7 +157,7 @@ iVM/
                   MachineSnapshot — the saved-state format
                   JITSupport — runtime executable-memory probe
                   FirmwareImage — generated boot image
-    QEMU/         QEMUEngine — UTM SE's QEMU x86-64 in-process (TCI)
+    QEMU/         QEMUEngine — UTM SE's QEMU x86-64 in-process (TCI); Launch, monitor control, logs
                   QEMUFirmware — UEFI (edk2 pflash) or SeaBIOS
                   QEMUSpikeMedia — the test screen's installer ISO, sparse disk and efivars.fd
     ConsoleBuffer  byte stream → displayable text
@@ -148,16 +165,19 @@ iVM/
   Remote/         RFBProtocol, RFBFramebuffer, RFBDes, RFBTransport, RFBKeysym
                   RemoteSession + RemoteProbe
   Views/          Library, MachineOverview (system, media, snapshots, Start),
-                  CreateMachine (five pages), Console, ControlTips, RemoteDesktop,
-                  MachineSettings, KeyCapture, About
+                  CreateMachine (five pages), Console, QEMUConsoleScreen, ControlTips,
+                  RemoteDesktop, MachineSettings, KeyCapture, About
 ```
 
-`MachineSession` is engine-agnostic on purpose: it owns the thread, the console and the
-state machine, and asks an engine to run a slice. Swapping in a QEMU engine means
-implementing that one loop, not touching the UI.
+`MachineSession` is engine-agnostic on purpose: it owns the state machine every view reads. RV32
+machines run a slice loop on the worker thread; x86-64 machines start `QEMUEngine` with a launch
+built from the machine's spec and mirror its published state, with pause/resume/stop sent over the
+loopback monitor and the console plugged into the loopback VNC server through `RemoteSession`.
 
-Machine folders live in `Documents/iVM/<uuid>/`, visible in the Files app. `boot.bin`, `disc.img`
-and `snapshots/` sit beside each other, so a saved state is a file you can copy out, not a private database.
+Machine folders live in `Documents/iVM/<uuid>/`, visible in the Files app. An RV32 machine keeps
+`boot.bin`, `disc.img` and `snapshots/`; an x86-64 machine keeps `disc.img` (installer ISO),
+`disk.img` (sparse writable disk), `efivars.fd`, `qemu.log` and `qemu-serial.log`. Saved states are
+files you can copy out, not a private database.
 
 ## Getting the IPA
 
@@ -230,6 +250,9 @@ different RV32I image — the tool checks that it still boots before it writes t
 
 ## Roadmap
 
+0. ~~x86-64 machines on QEMU~~ — **shipped in 0.9.0**: the engine behind `MachineSession` and the
+   create flow, with 512 MB–4 GB of RAM, an installer ISO, a sparse disk, UEFI or SeaBIOS firmware
+   and a QEMU console. A device run is still to be confirmed.
 1. ~~Snapshot and restore machine state~~ — **shipped in 0.5.0**: registers, CSRs, timer and RAM to
    `snapshots/<uuid>.ivms`, restored paused. A saved machine survives force-quitting the app.
 2. A measured interpreter: pre-decoded words, threaded dispatch, registers in locals.

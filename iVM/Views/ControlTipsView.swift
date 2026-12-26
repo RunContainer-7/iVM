@@ -8,9 +8,14 @@ import SwiftUI
 struct ControlTipsView: View {
     let mode: MachineMode
     let isFirstStart: Bool
+    /// x86-64 machines have a QEMU screen and key bar, not a terminal, and
+    /// no snapshots.
+    var architecture: Architecture = .riscv32
     /// Called only when the bottom button is tapped, never on a swipe-down,
     /// so dismissing the tour does not silently power the machine on.
     var onPrimary: (() -> Void)? = nil
+
+    private var isX86: Bool { mode == .emulate && architecture == .x86_64 }
 
     @Environment(\.dismiss) private var dismiss
 
@@ -42,7 +47,9 @@ struct ControlTipsView: View {
                             Image(systemName: "info.circle")
                                 .font(.system(size: 11, weight: .semibold))
                                 .padding(.top, 1)
-                            Text("The engine strip above the terminal always names what is really running the guest. It never says JIT until a translated block has executed.")
+                            Text(isX86
+                                 ? "The engine strip above the screen names the QEMU engine. QEMU has no JIT here: its TCI interpreter runs the guest, and it can start only once per app launch."
+                                 : "The engine strip above the terminal always names what is really running the guest. It never says JIT until a translated block has executed.")
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
@@ -97,7 +104,7 @@ struct ControlTipsView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: mode == .teleoperate ? "display" : "terminal")
+                Image(systemName: mode == .teleoperate ? "display" : (isX86 ? "pc" : "terminal"))
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(Theme.mintDeep)
                 Text(isFirstStart ? "A quick look first" : "How this machine behaves")
@@ -106,7 +113,9 @@ struct ControlTipsView: View {
             }
             Text(mode == .teleoperate
                  ? "This phone becomes the screen and keyboard of another computer. Nothing is emulated here."
-                 : "This screen is the machine's own terminal. These are the controls it expects.")
+                 : (isX86
+                    ? "This screen is QEMU's VGA output, shown through iVM's RFB client. These are the controls it expects."
+                    : "This screen is the machine's own terminal. These are the controls it expects."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -167,6 +176,40 @@ struct ControlTipsView: View {
                     symbol: "doc.on.clipboard",
                     title: "Clipboard",
                     detail: "The menu can send this iPhone's clipboard to the remote computer, or copy the remote clipboard back."
+                ),
+            ]
+        }
+        if isX86 {
+            return [
+                Tip(
+                    symbol: "play.circle",
+                    title: "Start, pause, stop",
+                    detail: "Start launches QEMU with the ISO, disk and RAM. Pause stops the guest's clock and Resume continues it; Stop quits QEMU. QEMU can start only once per app launch: to start it again, close and reopen iVM."
+                ),
+                Tip(
+                    symbol: "hand.tap",
+                    title: "Screen, pointer and clicks",
+                    detail: "The screen is QEMU's VGA output. Tap to click, press and hold for a right click, drag to move the pointer. The guest sees a PS/2 mouse."
+                ),
+                Tip(
+                    symbol: "keyboard",
+                    title: "Type into the guest",
+                    detail: "The keyboard button raises the iPhone keyboard and sends each character as a VNC key event, with any modifier latched on the key bar."
+                ),
+                Tip(
+                    symbol: "command",
+                    title: "Keys a PC needs",
+                    detail: "The key bar sends esc, tab, delete, return and the four arrows, with ctrl, alt and shift latches — enough for firmware menus and installers."
+                ),
+                Tip(
+                    symbol: "bolt.slash",
+                    title: "No network, no saved states",
+                    detail: "The guest has no network adapter. QEMU's state is not saved: only RISC-V machines can save snapshots. The disk keeps what the guest wrote."
+                ),
+                Tip(
+                    symbol: "opticaldisc",
+                    title: "ISO is read-only, disk is writable",
+                    detail: "The installer ISO is attached as a read-only CD; the sparse raw disk receives the installed system. Both stay in this machine's folder."
                 ),
             ]
         }

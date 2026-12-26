@@ -89,11 +89,14 @@ enum SnapshotError: LocalizedError, Equatable {
     case corrupt(String)
     case memoryChanged(haveMB: Int, needMB: Int)
     case writeFailed(String)
+    case unsupported
 
     var errorDescription: String? {
         switch self {
         case .notRunning:
             return "Start the machine before saving its state. There is no CPU state to write until then."
+        case .unsupported:
+            return "Saved states are available for RISC-V machines only. An x86-64 machine runs in QEMU, whose state is not saved."
         case .busy:
             return "A saved state is already being written. Try again in a moment."
         case .noStorage:

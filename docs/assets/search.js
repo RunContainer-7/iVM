@@ -1,4 +1,5 @@
 window.IVM_SEARCH = [
+  { t: "What changed in 0.9.0", s: "Changelog · 0.9.0", u: "changelog.html#v090", k: "qemu x86-64 machine create flow ram 512 4096 2 gb memory firmware iso disk console monitor pause resume stop snapshots" },
   { t: "What changed in 0.8.0", s: "Changelog · 0.8.0", u: "changelog.html#v080", k: "qemu x86 uefi edk2 pflash efivars vars seabios firmware boot media windows linux installer" },
   { t: "What changed in 0.7.0", s: "Changelog · 0.7.0", u: "changelog.html#v070", k: "qemu x86 iso disk cdrom ide writable sparse boot media installer engine test" },
   { t: "What changed in 0.6.3", s: "Changelog · 0.6.3", u: "changelog.html#v063", k: "attached iso boot medium custom os program demo firmware boot the disc instead settings media" },
@@ -11,8 +12,9 @@ window.IVM_SEARCH = [
   { t: "What changed in 0.3.2", s: "Changelog · 0.3.2", u: "changelog.html#v032", k: "elf own os kernel flat binary load entry" },
   { t: "What iVM is", s: "Overview", u: "index.html", k: "virtual machine ios swift riscv utm alternative qemu" },
   { t: "Boot an OS you built", s: "Machines · Own OS", u: "machines.html#own-os", k: "elf elf32 riscv kernel linker entry uart memory map build clang" },
-  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.8.0 unsigned download" },
-  { t: "The x86 engine test (QEMU TCI)", s: "Engines · QEMU", u: "engines.html#qemu", k: "qemu x86_64 tci interpreter vnc spike seabios uefi edk2 pflash efivars firmware q35 iso disk boot media ide" },
+  { t: "Download the IPA", s: "Overview · Download", u: "index.html#download", k: "ipa release github v0.9.0 unsigned download" },
+  { t: "The x86-64 engine (QEMU TCI)", s: "Engines · QEMU", u: "engines.html#qemu", k: "qemu x86_64 tci interpreter vnc spike seabios uefi edk2 pflash efivars firmware q35 iso disk boot media ide machine session ram monitor" },
+  { t: "x86-64 machines on QEMU", s: "Machines · x86-64", u: "machines.html#x86", k: "x86-64 qemu machine create flow ram 2 gb disk.img efivars.fd installer iso console pause resume stop" },
   { t: "Teleoperate a PC over VNC", s: "Engines · Teleoperate", u: "engines.html#teleoperate", k: "vnc rfb remote desktop screen sharing mac windows linux keychain local network" },
   { t: "How it compares to UTM", s: "Overview · Comparison", u: "index.html#compared-to-utm", k: "utm utm se qemu jit interpreter" },
 
@@ -32,11 +34,12 @@ window.IVM_SEARCH = [
   { t: "The key bar", s: "Console · Key bar", u: "console.html#key-bar", k: "esc tab ctrl arrows escape sequence" },
   { t: "Scrollback limits", s: "Console · Scrollback", u: "console.html#scrollback", k: "48000 characters lines history" },
   { t: "Session states", s: "Console · States", u: "console.html#states", k: "running paused stopped halted fault" },
+  { t: "The QEMU screen (x86-64 machines)", s: "Console · QEMU", u: "console.html#qemu-screen", k: "x86-64 qemu vga vnc screen key bar modifiers keyboard pause resume stop" },
 
   { t: "Machine folders on disk", s: "Machines · Storage", u: "machines.html#storage", k: "documents files app library.json boot.bin snapshots" },
   { t: "Importing a .bin image", s: "Machines · Boot image", u: "machines.html#boot-image", k: "import binary 0x80000000 64 mb limit" },
   { t: "Renaming and deleting", s: "Machines · Editing", u: "machines.html#editing", k: "rename delete folder remove" },
-  { t: "Memory settings", s: "Machines · Memory", u: "machines.html#memory", k: "32 512 mb ram allocation pre-flight memory budget settings" },
+  { t: "Memory settings", s: "Machines · Memory", u: "machines.html#memory", k: "32 512 4096 mb ram allocation pre-flight memory budget settings x86-64" },
   { t: "Saving and restoring a machine", s: "Machines · Snapshots", u: "machines.html#survival", k: "save state restore snapshots ivms force quit" },
 
   { t: "Engines: interpreter vs JIT", s: "Engines · JIT", u: "engines.html#jit-probe", k: "jit dynamic-codesigning entitlement faster block cache ios 18.4 26 system refusal" },
@@ -49,7 +52,7 @@ window.IVM_SEARCH = [
 
   { t: "CPU, bus and UART", s: "Architecture · Core", u: "architecture.html#core", k: "rv32i fetch decode execute memory map 0x10000000" },
   { t: "The session thread", s: "Architecture · Session", u: "architecture.html#session", k: "thread slice 60000 instructions yield" },
-  { t: "The QEMU test engine", s: "Architecture · QEMU", u: "architecture.html#qemu-engine", k: "dlopen qemu_init vnc thread atexit frameworks gplv2 drives iso disk ide sparse" },
+  { t: "The QEMU x86-64 engine", s: "Architecture · QEMU", u: "architecture.html#qemu-engine", k: "dlopen qemu_init vnc thread atexit frameworks gplv2 drives iso disk ide sparse launch monitor machine session" },
   { t: "Generated firmware", s: "Architecture · Firmware", u: "architecture.html#firmware", k: "assembler reference cpu python check" },
   { t: "CI pipeline", s: "Architecture · CI", u: "architecture.html#ci", k: "github actions xcodegen tests screenshots ipa" },
 
@@ -58,7 +61,7 @@ window.IVM_SEARCH = [
   { t: "No Linux, no Windows", s: "Limits · Guests", u: "limits.html#guests", k: "operating system kernel boot windows" },
   { t: "Snapshots: RV32 machines only", s: "Limits · Snapshots", u: "limits.html#snapshots", k: "save state restore resume rv32 only force quit" },
 
-  { t: "The x86 engine test (QEMU) problems", s: "Troubleshooting · QEMU", u: "troubleshooting.html#qemu", k: "qemu engine test spike vnc log exit no bootable device dlopen nested frameworks iso disk missing free space uefi" },
+  { t: "The x86-64 engine (QEMU) problems", s: "Troubleshooting · QEMU", u: "troubleshooting.html#qemu", k: "qemu engine test spike vnc log exit no bootable device dlopen nested frameworks iso disk missing free space uefi machine restart once per app launch" },
   { t: "\"Unable to Install\"", s: "Troubleshooting", u: "troubleshooting.html#unable", k: "integrity could not be verified trust developer mode" },
   { t: "Sideloadly cannot see the phone", s: "Troubleshooting", u: "troubleshooting.html#usb", k: "itunes microsoft store driver device" },
   { t: "Machine halts immediately", s: "Troubleshooting", u: "troubleshooting.html#halt", k: "ecall exit illegal instruction no boot image" },
@@ -74,7 +77,8 @@ window.IVM_SEARCH = [
   { t: "Why was it 727 KB — and now 35 MB?", s: "FAQ", u: "faq.html#size", k: "size ipa qemu frameworks 35 mb 727 kb gpl" },
 
   { t: "Roadmap", s: "Project · Roadmap", u: "roadmap.html", k: "next windows qemu virtio snapshots import utm bundles" },
-  { t: "Windows on the QEMU engine (next step)", s: "Roadmap · QEMU", u: "roadmap.html#qemu-plan", k: "windows iso disk uefi edk2 seabios next drives shipped 0.7.0 0.8.0 machine session" },
+  { t: "x86-64 machines in the library (shipped 0.9.0)", s: "Roadmap · QEMU", u: "roadmap.html#shipped-090", k: "x86-64 qemu machines create flow ram console monitor shipped 0.9.0" },
+  { t: "Windows on the QEMU engine", s: "Roadmap · QEMU", u: "roadmap.html#qemu-plan", k: "windows iso disk uefi edk2 seabios drives shipped 0.7.0 0.8.0 0.9.0 machine session device run" },
 
   { t: "What changed in 0.2.9", s: "Changelog", u: "changelog.html#v020", k: "release notes modes discs traps timer jit probe icon" },
   { t: "0.1.0 release notes", s: "Changelog", u: "changelog.html#v010", k: "first release rv32i console" },

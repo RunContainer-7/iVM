@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · iVM docs</title>
-<meta name="description" content="What changed in each iVM release: 0.8.0 hands the QEMU x86-64 test engine the staged edk2 UEFI firmware through pflash with a writable boot-entry store and adds a SeaBIOS picker; 0.7.0 gives the QEMU x86-64 test engine an installer ISO drive and a sparse writable disk; 0.6.3 makes an attached ISO the boot medium on the custom-OS page and lets existing machines switch to booting their disc; 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
+<meta name="description" content="What changed in each iVM release: 0.9.0 puts x86-64 machines on QEMU behind MachineSession and the create flow, with 512 MB–4 GB RAM, a QEMU console screen and pause/resume/stop over the loopback monitor; 0.8.0 hands the QEMU x86-64 test engine the staged edk2 UEFI firmware through pflash with a writable boot-entry store and adds a SeaBIOS picker; 0.7.0 gives the QEMU x86-64 test engine an installer ISO drive and a sparse writable disk; 0.6.3 makes an attached ISO the boot medium on the custom-OS page and lets existing machines switch to booting their disc; 0.6.2 catches a fault in translated code and falls back to the interpreter, logs fatal signals, and guards large boot files and saved states; 0.6.1 keeps the interpreter on iOS 18.4+, checks RAM and logs engine starts; 0.6.0 embeds UTM SE's QEMU x86-64 engine as a TCI test build; 0.5.0 adds a machine overview and saved states.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,38 @@
       <h1>Changelog</h1>
       <p class="lede">Every release is a tag, built and tested by CI. Nothing here was uploaded by hand.</p>
     </header>
+
+    <h2 id="v090">0.9.0 — x86-64 machines in the library</h2>
+    <p><strong>Released 26 December 2026.</strong> 0.8.0 gave the x86 engine test its UEFI firmware. This
+    release moves that engine behind <code>MachineSession</code> and the create flow: an x86-64 machine is a
+    real library machine with its own folder, RAM, firmware, installer ISO, sparse disk, QEMU screen and key
+    bar. The first run on a physical device is still to be confirmed.</p>
+    <ul>
+      <li><strong>An x86-64 machine type.</strong> On page 2 of the create flow (Emulate), <strong>RISC-V 32
+      (RV32IMA)</strong> or <strong>x86-64 (QEMU)</strong> is now a choice; ARM64 stays disabled with its
+      reason. Choosing x86-64 sets the machine to the installer path, defaults its firmware to <strong>UEFI
+      (EDK2)</strong>, and asks for an installer ISO on page 3 plus a sparse writable disk (512 MB, 2 GB or
+      4 GB). Attaching a PC installer ISO on an RV32 draft moves the draft to x86-64 instead of refusing it.</li>
+      <li><strong>A RAM choice installers can use.</strong> An x86-64 machine takes 512 MB–4 GB in 512 MB steps,
+      default 2 GB, from the create flow's Hardware page and from Settings. The same iOS memory-budget check
+      runs before QEMU starts and names the x86-64 range when it refuses.</li>
+      <li><strong>QEMU behind <code>MachineSession</code>.</strong> Start launches QEMU with the machine's name,
+      RAM, ISO, disk and firmware; Pause, Resume and Stop send QEMU's HMP <code>stop</code>, <code>cont</code>
+      and <code>quit</code> over a loopback monitor socket. The console is a new QEMU screen: QEMU's VGA output
+      drawn by iVM's RFB client, with the key bar, the iOS keyboard and pointer input. Logs go to
+      <code>qemu.log</code> and <code>qemu-serial.log</code> in the machine's folder.</li>
+      <li><strong>Machine files.</strong> An x86-64 machine keeps <code>disc.img</code> (the read-only installer
+      ISO), <code>disk.img</code> (the writable raw disk) and <code>efivars.fd</code> (UEFI settings) in
+      <code>Documents/iVM/&lt;uuid&gt;/</code>. Settings shows the ISO and disk; the overview shows the ISO
+      verdict, firmware and engine.</li>
+      <li><strong>What it does not do yet.</strong> x86-64 machines run only under QEMU's TCI interpreter (no
+      JIT), have no network adapter and no saved states (snapshots stay RV32-only). QEMU can start only once per
+      app launch, so an x86-64 machine that has started cannot restart: close and reopen iVM. Windows 11 setup
+      also checks TPM 2.0 and Secure Boot, which the machine does not provide. The engine's first run on a phone
+      is still to be confirmed.</li>
+      <li><strong>Version 0.9.0, build 28.</strong> The RV32 engine, Teleoperate and the x86 engine test are
+      otherwise unchanged.</li>
+    </ul>
 
     <h2 id="v080">0.8.0 — UEFI firmware on the QEMU test screen</h2>
     <p><strong>Released 25 December 2026.</strong> 0.7.0 gave the x86 engine test its drives. This release
@@ -168,7 +200,7 @@
       <code>qemu_init</code> / <code>qemu_main_loop</code> / <code>qemu_cleanup</code>. It is QEMU's threaded
       interpreter (TCI), so it needs no JIT entitlement. A libc exit handler keeps a QEMU <code>exit()</code> from
       closing iVM.</li>
-      <li><strong>A test door, not a machine type.</strong> About → <strong>x86 engine test (spike)</strong> starts
+      <li><strong>A test door, not a machine type in 0.6.0.</strong> About → <strong>x86 engine test (spike)</strong> starts
       QEMU directly with a q35 machine, TCG, one 512 MB vCPU and the SeaBIOS firmware. Its serial output goes to
       <code>Documents/qemu-serial.log</code>; the QEMU log goes to <code>Documents/qemu-spike.log</code>.</li>
       <li><strong>The screen is iVM's RFB client.</strong> QEMU's VNC server listens on <code>127.0.0.1:5901</code>
@@ -522,7 +554,7 @@ invalidates the block cache, and a failed mapping stops the engine asking again 
 </div>
 
 <footer class="foot">
-  <span>iVM 0.8.0 · MIT</span>
+  <span>iVM 0.9.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

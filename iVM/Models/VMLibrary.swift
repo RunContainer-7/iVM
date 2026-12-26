@@ -151,6 +151,17 @@ final class VMLibrary: ObservableObject {
         // so a future "detach disc" action is a one-liner.
     }
 
+    /// Creates the sparse writable disk an x86-64 machine installs onto. The
+    /// file gets its full logical size without writing data, so phone space is
+    /// used only as the guest writes. An existing non-empty disk is never
+    /// replaced: recreating it would erase what the guest saved.
+    @discardableResult
+    func installDisk(for machine: VirtualMachine, bytes: Int64) throws -> Bool {
+        if (QEMUSpikeMedia.fileSize(at: machine.diskURL) ?? 0) > 0 { return false }
+        try QEMUSpikeMedia.makeSparseDisk(at: machine.diskURL, bytes: bytes)
+        return true
+    }
+
     func folder(for id: UUID) -> URL {
         root.appendingPathComponent(id.uuidString, isDirectory: true)
     }

@@ -52,7 +52,9 @@
     and translated code really runs. Without them, or on iOS 18.4 and later where the translator is refused, it
     reads <code>Emulate · Interpreter (no JIT)</code>, because iOS will not let an ordinary app run its own
     executable pages safely. The alert has a <strong>Check again</strong> button for after you enable JIT
-    elsewhere. A machine in Simulate mode reads <code>Simulate · syscalls</code>.</p>
+    elsewhere. A machine in Simulate mode reads <code>Simulate · syscalls</code>. An x86-64 machine reads
+    <code>Emulate · QEMU x86-64 · TCI</code>: it runs QEMU's TCI interpreter, never the ARM64 translator, so the
+    alert has no Check again button.</p>
 
     <h2 id="key-bar">The key bar</h2>
     <p>A phone keyboard has no escape, no tab, no arrows, no control keys. The bar above the keyboard sends
@@ -78,6 +80,26 @@
     <p>Typed text is queued, not dropped: the session holds a byte queue that the guest drains at its own pace,
     so a fast typist cannot overflow a slow guest.</p>
 
+    <h2 id="qemu-screen">The QEMU screen (x86-64 machines)</h2>
+    <p>An x86-64 machine has no text UART on screen. Its console is the QEMU screen: QEMU's VGA output sent over
+    its own loopback VNC server on <code>127.0.0.1:5901</code> and drawn by iVM's RFB client. The engine strip
+    reads <code>Emulate · QEMU x86-64 · TCI</code> and shows the VNC size when the screen is connected. While
+    QEMU starts, the session retries the connection instead of showing one refusal; a connected screen that
+    sends no frame is reconnected a few times, and <strong>Connect the screen</strong> is there for a manual
+    retry.</p>
+    <p>Pointer input goes to a PS/2 mouse: tap to click, press and hold for a right click, drag to move. A key bar
+    above the bottom edge carries the keys a phone lacks for firmware menus and installers — modifiers
+    (<kbd>ctrl</kbd>, <kbd>alt</kbd>, <kbd>shift</kbd>), <kbd>esc</kbd>, <kbd>tab</kbd>, <kbd>⌫</kbd>,
+    <kbd>del</kbd>, <kbd>⏎</kbd> and the four arrows — and the keyboard button raises the iOS keyboard, which
+    sends each character as a VNC key event with the latched modifiers. Scroll is sent as a click at the
+    pointer.</p>
+    <p>Pause, Resume and Stop send QEMU's monitor commands <code>stop</code>, <code>cont</code> and
+    <code>quit</code> over <code>127.0.0.1:5902</code>. If the monitor socket does not answer, the state falls
+    back instead of claiming a pause QEMU never received. There is no Restart: QEMU can start only once per app
+    launch, so a stopped x86-64 machine needs iVM closed and reopened. Leaving the screen disconnects the view
+    while QEMU keeps running; opening it again reconnects. The ⋯ menu's <strong>QEMU log</strong> opens the last
+    lines of the machine's <code>qemu.log</code>, with a Copy button, for the first step in reading a QEMU halt.</p>
+
     <h2 id="scrollback">Scrollback</h2>
     <p>The console keeps the last <strong>48,000 characters</strong> — roughly a thousand lines — and drops the
     oldest text after that. It is a bounded buffer on purpose: an unbounded one makes SwiftUI re-layout a
@@ -92,8 +114,8 @@
         <tbody>
           <tr><td><strong>Stopped</strong></td><td>No thread. Nothing allocated.</td><td>Start</td></tr>
           <tr><td><strong>Running</strong></td><td>The worker thread is executing slices.</td><td>Pause, Stop</td></tr>
-          <tr><td><strong>Paused</strong></td><td>The loop sleeps between slices; registers and RAM are untouched.</td><td>Resume, Stop</td></tr>
-          <tr><td><strong>Halted</strong></td><td>The guest ended or faulted. The reason is shown.</td><td>Restart, Stop</td></tr>
+          <tr><td><strong>Paused</strong></td><td>RV32 sleeps between slices; an x86-64 machine gets QEMU's HMP <code>stop</code>. Registers and RAM are untouched either way.</td><td>Resume, Stop</td></tr>
+          <tr><td><strong>Halted</strong></td><td>The guest ended or faulted, or QEMU stopped. The reason is shown.</td><td>Restart (RV32); on x86-64 close and reopen iVM</td></tr>
         </tbody>
       </table>
     </div>
@@ -102,11 +124,14 @@
     <p>The worker checks a flag between slices and sleeps 20 ms at a time while it is set. The thread, the RAM
     and the program counter all stay alive. Pausing alone writes nothing to disk, so killing the app loses the
     paused machine; to keep it, use Save state on the machine's overview (see
-    <a href="limits.html#snapshots">snapshots</a>).</p>
+    <a href="limits.html#snapshots">snapshots</a>). An x86-64 machine pauses the same way in principle: QEMU's
+    monitor is told to stop the guest's clock, and Resume tells it to continue. It has no saved states.</p>
 
     <h3>What restart does</h3>
-    <p>Stops the thread, waits 120 ms for it to notice, then starts a fresh engine from the boot image. The
-    console is cleared. It is a reset button, not a resume.</p>
+    <p>On an RV32 machine it stops the thread, waits 120 ms for it to notice, then starts a fresh engine from the
+    boot image. The console is cleared. It is a reset button, not a resume. An x86-64 machine cannot restart:
+    QEMU can start only once per app launch, so Restart halts with that reason. Close iVM from the app switcher,
+    reopen it and start the machine again; what the guest wrote to <code>disk.img</code> stays.</p>
 
     <h2 id="faults">Reading a halt</h2>
     <p>When the CPU cannot continue it returns a reason and the session moves to Halted, instead of freezing
@@ -136,7 +161,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.8.0 · MIT</span>
+  <span>iVM 0.9.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

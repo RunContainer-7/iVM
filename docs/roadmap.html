@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap · iVM docs</title>
-<meta name="description" content="What iVM has shipped, and what comes next: the QEMU x86-64 test engine, Windows boot, virtio-blk, an ARM64 engine and the remote console.">
+<meta name="description" content="What iVM has shipped, and what comes next: x86-64 machines on QEMU, Windows boot, virtio-blk, an ARM64 engine and the remote console.">
 <meta name="theme-color" content="#0b0f11">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -31,7 +31,8 @@
       <li><strong>No new entitlements.</strong> Anything that needs one is a different app with a different
       distribution story.</li>
       <li><strong>One engine at a time in a machine.</strong> A guest engine lands behind <code>MachineSession</code>,
-      not beside it. The 0.6.0 QEMU test screen is the one deliberate exception, until it can carry a machine.</li>
+      not beside it. Since 0.9.0 the QEMU engine sits behind <code>MachineSession</code>; About → x86 engine test
+      stays as a test door to the same engine.</li>
     </ul>
 
     <h2 id="shipped-060">Shipped in 0.6.0 — the x86 engine test</h2>
@@ -43,6 +44,21 @@
           <tr><td>SeaBIOS screen over VNC</td><td>q35 machine starts; the spike view draws QEMU's loopback VNC server through iVM's RFB client, with key bar, keyboard and log panel</td></tr>
           <tr><td>One launch per app launch</td><td>Shared engine state; reopening the spike screen reconnects instead of calling <code>qemu_init</code> again</td></tr>
           <tr><td>Device test</td><td>Not yet verified on a phone here — the first frame or <code>Documents/qemu-spike.log</code> from a real device is the next check</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="shipped-090">Shipped in 0.9.0 — x86-64 machines in the library</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Item</th><th>Proof</th></tr></thead>
+        <tbody>
+          <tr><td>Architecture choice</td><td>Create flow page 2 offers <strong>RISC-V 32 (RV32IMA)</strong> or <strong>x86-64 (QEMU)</strong>; ARM64 is disabled with its reason. A PC installer ISO attached on an RV32 draft moves the draft to x86-64 (unit-tested; a UI test walks the x86 page)</td></tr>
+          <tr><td>RAM choice</td><td>x86-64 machines take 512 MB–4 GB in 512 MB steps, default 2 GB, in the create flow and Settings; records without memory decode to the architecture default and clamp to its range; the memory-budget refusal names the x86-64 range</td></tr>
+          <tr><td>MachineSession wiring</td><td>Engine kind <code>Emulate · QEMU x86-64 · TCI</code>; Start builds a <code>QEMUEngine.Launch</code> (name, RAM, ISO, disk, firmware, UEFI vars, log folder); Pause, Resume and Stop send HMP <code>stop</code>/<code>cont</code>/<code>quit</code> over <code>-monitor tcp:127.0.0.1:5902,server=on,wait=off</code>; state is mirrored from QEMU's publisher</td></tr>
+          <tr><td>QEMU console</td><td>QEMU's VGA output drawn by iVM's RFB client, with the key bar, modifiers, iOS keyboard and pointer input; the loopback VNC connection retries while QEMU starts</td></tr>
+          <tr><td>Machine files</td><td><code>disc.img</code> (read-only IDE CD), sparse <code>disk.img</code> (512 MB / 2 GB / 4 GB), <code>efivars.fd</code>, <code>qemu.log</code> and <code>qemu-serial.log</code> inside <code>Documents/iVM/&lt;uuid&gt;/</code>; saved states stay RV32-only</td></tr>
+          <tr><td>Device run</td><td>Not yet verified on a phone here — CI compiles and runs the unit and UI tests on the simulator, where QEMU is skipped; the first x86-64 machine frame and its <code>qemu.log</code> from a real device are the open check</td></tr>
         </tbody>
       </table>
     </div>
@@ -128,11 +144,14 @@
       (<code>edk2-x86_64-code.fd</code>) through pflash, with a writable <code>efivars.fd</code> that keeps boot
       entries, or SeaBIOS for BIOS-era media. A UEFI installer gets the boot services it expects; more than the
       spike's 512 MB of RAM comes with the next step.</li>
-      <li><strong>Wire the engine behind <code>MachineSession</code>.</strong> Then the create flow, the machine
-      overview, pause/stop, RAM and the console apply to an x86-64 machine, not just the spike screen.</li>
+      <li><strong>Wire the engine behind <code>MachineSession</code> — shipped in 0.9.0.</strong> The create
+      flow builds x86-64 machines with 512 MB–4 GB of RAM (default 2 GB), an installer ISO, a sparse disk and
+      UEFI or SeaBIOS firmware; Start, Pause, Resume and Stop drive QEMU through its loopback monitor, and the
+      console is a QEMU screen drawn through iVM's RFB client.</li>
     </ol>
     <p><strong>Done when:</strong> the Windows installer reaches its first screen from an ISO attached in iVM, and
-    the result is confirmed on a device. A BIOS-era installer is the earlier checkpoint for step 1.</p>
+    the result is confirmed on a device. The code path shipped in 0.9.0 and is unit-tested on the simulator; the
+    device confirmation is still open. A BIOS-era installer is the earlier checkpoint for step 1.</p>
 
     <h2 id="later">Later</h2>
 
@@ -187,7 +206,7 @@
 </div>
 
 <footer class="foot">
-  <span>iVM 0.8.0 · MIT</span>
+  <span>iVM 0.9.0 · MIT</span>
   <a href="https://github.com/RunContainer-7/iVM">Source</a>
   <a href="https://github.com/RunContainer-7/iVM/releases">Releases</a>
   <a href="limits.html">Limits</a>

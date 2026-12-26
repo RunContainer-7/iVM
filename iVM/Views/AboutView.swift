@@ -20,7 +20,7 @@ struct AboutView: View {
                     qemuSpike
                     section(
                         title: "The engine",
-                        body: "iVM ships its own RV32IMA engine, written from scratch in Swift: multiply and divide, atomics, machine-mode CSRs, traps, a timer and a read-only disc device. No hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
+                        body: "iVM ships its own RV32IMA engine, written from scratch in Swift: multiply and divide, atomics, machine-mode CSRs, traps, a timer and a read-only disc device. For x86-64 PC machines it runs UTM SE's QEMU x86-64 engine in-process with its TCI interpreter (no JIT), edk2 UEFI or SeaBIOS firmware, a read-only IDE CD and a writable raw disk. No hypervisor entitlement and no private APIs, which is why it installs on any signing certificate and keeps working after the app is re-signed."
                     )
                     section(
                         title: "Remote desktop",
@@ -36,15 +36,15 @@ struct AboutView: View {
                     )
                     section(
                         title: "Discs",
-                        body: "A .iso or .img is attached read-only: ISO 9660 volumes are parsed, the whole El Torito catalog is read, and the sectors are mapped for the guest at 0x1000_1000. A boot image that is an ELF32 RISC-V executable is flattened and started at 0x8000_0000. A Windows or desktop-Linux installer is identified as such and told the truth: it is x86-64 code, and this engine is RISC-V, so it cannot run. UTM boots those only because it bundles QEMU and UEFI firmware."
+                        body: "On an RV32 machine a .iso or .img is attached read-only: ISO 9660 volumes are parsed, the whole El Torito catalog is read, and the sectors are mapped for the guest at 0x1000_1000. A boot image that is an ELF32 RISC-V executable is flattened and started at 0x8000_0000, while a Windows or desktop-Linux installer is identified as x86-64 code and refused instead of run on the wrong CPU. On an x86-64 machine the installer ISO becomes QEMU's read-only IDE CD and the installed system is written to a sparse raw disk, with the UEFI settings kept in efivars.fd."
                     )
                     section(
                         title: "What is not here yet",
-                        body: "A Windows or desktop-Linux guest from the create flow still needs the x86 engine wired behind MachineSession, with more RAM and the devices an installer expects. The library, console, wizard and session handling are already engine-agnostic. The x86 engine test above is the first step: UTM SE's QEMU x86_64 engine, running in-process through its TCI interpreter (no JIT), with its screen shown over VNC. Since 0.7.0 it can attach an installer ISO and a writable virtual disk; since 0.8.0 it hands QEMU the staged edk2 UEFI firmware through pflash (or SeaBIOS for BIOS-era media), so the installer gets the boot services it expects. The create-flow wiring comes next. To drive a real PC from iVM today, use Teleoperate."
+                        body: "An x86-64 machine has no network adapter and no saved states, runs only under QEMU's TCI interpreter (no JIT), and QEMU can start only once per app launch. Windows 11 setup also checks TPM 2.0 and Secure Boot, which the machine does not provide. The first device run of the QEMU engine is still unconfirmed. To drive this phone's real PC or another computer, use Teleoperate."
                     )
                     section(
                         title: "Sideloading",
-                        body: "Grab the unsigned IPA from the GitHub Actions run. Install it on iOS 16 or later with a signer that re-signs nested code; Sideloadly does. A signer that only signs the main app will fail when QEMU loads, because the spike embeds 22 frameworks. TrollStore can install on supported firmware. The interpreter needs no entitlement; the ARM64 translator needs get-task-allow, which a development signature carries."
+                        body: "Grab the unsigned IPA from the GitHub Actions run. Install it on iOS 16 or later with a signer that re-signs nested code; Sideloadly does. A signer that only signs the main app will fail when QEMU loads, because the app embeds 22 QEMU frameworks. TrollStore can install on supported firmware. The interpreter needs no entitlement; the ARM64 translator needs get-task-allow, which a development signature carries."
                     )
                     Text("Machines live in the app's Documents folder and are visible in the Files app.")
                         .font(.footnote)
@@ -95,7 +95,7 @@ struct AboutView: View {
         VStack(spacing: 0) {
             factRow("Machines", "\(library.machines.count)")
             Divider().padding(.leading, 16)
-            factRow("Engine", "RV32IMA interpreter + ARM64 translator")
+            factRow("Engine", "RV32IMA + QEMU x86-64 (TCI)")
             Divider().padding(.leading, 16)
             factRow("Remote", "RFB client · VNC 3.3 / 3.7 / 3.8")
             Divider().padding(.leading, 16)
@@ -145,7 +145,7 @@ struct AboutView: View {
                     Text("x86 engine test (spike)")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
-                    Text("QEMU x86_64 · BIOS or UEFI · TCI, no JIT")
+                    Text("QEMU x86_64 · BIOS or UEFI · TCI, no JIT · same engine as x86-64 machines")
                         .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }

@@ -29,11 +29,17 @@ enum MemoryBudget {
         return (requestedMB, usableMB)
     }
 
-    /// A reason not to start the machine, or nil when its RAM fits.
-    static func refusalMessage(requestedBytes: Int, availableBytes: Int?) -> String? {
+    /// A reason not to start the machine, or nil when its RAM fits. The range
+    /// and step depend on the architecture: 32–512 MB for RV32, 512–4096 MB
+    /// for an x86-64 QEMU machine.
+    static func refusalMessage(
+        requestedBytes: Int,
+        availableBytes: Int?,
+        range: ClosedRange<Int> = MachineSpec.memoryRange,
+        step: Int = MachineSpec.memoryStep
+    ) -> String? {
         guard let short = shortfall(requestedBytes: requestedBytes, availableBytes: availableBytes) else { return nil }
-        let range = MachineSpec.memoryRange
-        return "This machine asks for \(short.requestedMB) MB of RAM, but iOS lets iVM use about \(short.usableMB) MB more right now. Open Settings → Hardware, lower RAM, and start again. RAM can be set from \(range.lowerBound) to \(range.upperBound) MB in \(MachineSpec.memoryStep) MB steps."
+        return "This machine asks for \(short.requestedMB) MB of RAM, but iOS lets iVM use about \(short.usableMB) MB more right now. Open Settings → Hardware, lower RAM, and start again. RAM can be set from \(range.lowerBound) to \(range.upperBound) MB in \(step) MB steps."
     }
 
     /// The restore path cannot ask for less RAM: a saved state needs the RAM

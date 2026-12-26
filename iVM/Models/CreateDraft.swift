@@ -59,6 +59,14 @@ struct CreateDraft {
     var path: CreatePath = .existingOS
     var slide: CreateSlide = .mode
 
+    /// Which CPU the machine gets: iVM's RV32IMA engine, or QEMU's x86-64
+    /// engine. ARM64 has no engine and stays out of the choice.
+    var architecture: Architecture = .riscv32
+    /// Firmware for an x86-64 machine; ignored by RV32.
+    var firmware: QEMUFirmware = .uefi
+    /// Size of the writable raw disk created for an x86-64 machine.
+    var diskSize: QEMUSpikeMedia.DiskSize = .gb2
+
     var name = ""
     var memoryMB = 64
     var speed: CPUSpeed = .balanced
@@ -116,6 +124,14 @@ struct CreateDraft {
 
     // MARK: - Choices
 
+    /// True when this draft builds an x86-64 PC machine on QEMU.
+    var isX86Installer: Bool { mode == .emulate && architecture == .x86_64 }
+
+    /// The RAM range and step for the draft's architecture: 32–512 MB for
+    /// RV32, 512 MB–4 GB for x86-64.
+    var memoryRange: ClosedRange<Int> { MachineSpec.memoryRange(for: architecture) }
+    var memoryStep: Int { MachineSpec.memoryStep(for: architecture) }
+
     mutating func chooseMode(_ mode: MachineMode) {
         guard mode.isSupported else { return }
         self.mode = mode
@@ -128,6 +144,8 @@ struct CreateDraft {
             bootSource = .image
             discURL = nil
             discInfo = nil
+            architecture = .riscv32
+            if !memoryRange.contains(memoryMB) { memoryMB = MachineSpec.defaultMemoryMB(for: .riscv32) }
         case .teleoperate:
             // Teleoperate has no local medium at all. Carrying a disc into it
             // copied gigabytes for a machine that could never read them — and
@@ -136,6 +154,8 @@ struct CreateDraft {
             discURL = nil
             discInfo = nil
             importedURL = nil
+            architecture = .riscv32
+            memoryMB = MachineSpec.defaultMemoryMB(for: .riscv32)
         case .emulate:
             selectDefaultBootSource()
         case .virtualise:
@@ -143,8 +163,29 @@ struct CreateDraft {
         }
     }
 
+    /// Switches the machine's CPU. x86-64 is a PC installer path: it runs
+    /// under QEMU, forces the existing-OS page and moves RAM into its own
+    /// range (2 GB by default). ARM64 is refused until an engine exists.
+    mutating func chooseArchitecture(_ architecture: Architecture) {
+        guard mode == .emulate, architecture != .arm64 else { return }
+        let previousDefault = MachineSpec.defaultMemoryMB(for: self.architecture)
+        self.architecture = architecture
+        if memoryMB == previousDefault || !MachineSpec.memoryRange(for: architecture).contains(memoryMB) {
+            memoryMB = MachineSpec.defaultMemoryMB(for: architecture)
+        }
+        switch architecture {
+        case .x86_64:
+            path = .existingOS
+            importedURL = nil
+            bootSource = .disc
+        case .riscv32, .arm64:
+            selectDefaultBootSource()
+        }
+    }
+
     mutating func choosePath(_ path: CreatePath) {
         guard mode != .simulate else { return }
+        guard !(architecture == .x86_64 && mode == .emulate && path == .customProgram) else { return }
         self.path = path
         selectDefaultBootSource()
     }
@@ -176,6 +217,31 @@ struct CreateDraft {
     /// tap away on the media page. A disc that cannot be loaded leaves the
     /// current boot source alone, or returns a disc boot to the program or
     /// the firmware.
+    /// Moves an RV32 draft to x86-64 when the probed disc is a bootable PC
+    /// installer the RV32 engine refuses. ARM64 media and RISC-V media stay
+    /// on the RV32 path, where the verdict explains the refusal.
+    mutating func adoptDiscIfPCInstaller(_ info: DiscInfo) {
+        guard mode == .emulate, architecture == .riscv32 else { return }
+        guard info.bootable, !info.bootsOnThisEngine else { return }
+        if let architecture = info.bootArchitecture {
+            switch architecture {
+            case .x86, .x86_64, .uefi:
+                chooseArchitecture(.x86_64)
+                return
+            case .flat:
+                break
+            default:
+                return
+            }
+        }
+        switch info.guestMedia {
+        case .windows, .linux, .pc:
+            chooseArchitecture(.x86_64)
+        default:
+            break
+        }
+    }
+
     mutating func attachDisc(url: URL, info: DiscInfo?) {
         discURL = url
         discInfo = info
@@ -184,6 +250,12 @@ struct CreateDraft {
             name = label
         }
         guard mode == .emulate else { return }
+        if architecture == .x86_64 {
+            // QEMU boots the installer ISO itself; the RV32 El Torito rules
+            // (an x86 image is refused there) do not apply to this CPU.
+            bootSource = .disc
+            return
+        }
         switch path {
         case .existingOS:
             bootSource = (info?.canBootEngine == true) ? .disc : .demo
@@ -196,6 +268,10 @@ struct CreateDraft {
         discURL = nil
         discInfo = nil
         guard mode == .emulate else { return }
+        if architecture == .x86_64 {
+            bootSource = .disc
+            return
+        }
         if bootSource == .disc {
             bootSource = (path == .customProgram && importedURL != nil) ? .image : .demo
         } else if path == .existingOS {
@@ -215,6 +291,7 @@ struct CreateDraft {
     }
 
     mutating func attachProgram(url: URL) {
+        guard !isX86Installer else { return }
         importedURL = url
         bootSource = .image
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -274,6 +351,11 @@ struct CreateDraft {
         case .third:
             switch mediaKind {
             case .disc:
+                if isX86Installer {
+                    return discURL == nil
+                        ? "Attach an installer ISO to continue."
+                        : "That file could not be read as a disc image."
+                }
                 return discURL == nil
                     ? "Attach an ISO or .img with a bootable El Torito entry to continue."
                     : "This disc's boot entry cannot be loaded, so there is nothing to start."
@@ -301,12 +383,19 @@ struct CreateDraft {
     var mediaKind: MediaKind {
         if mode == .teleoperate { return .none }
         if mode == .simulate { return .program }
+        if architecture == .x86_64 { return .disc }
         return path == .existingOS ? .disc : .program
     }
 
     private var hasBootMedium: Bool {
         switch mediaKind {
         case .disc:
+            if isX86Installer {
+                // QEMU boots PC media that the RV32 engine refuses, so an ISO
+                // only has to be readable here. UEFI or BIOS decides whether
+                // its boot entries actually start.
+                return discURL != nil && discInfo != nil
+            }
             return discURL != nil && discInfo?.canBootEngine == true
         case .program:
             if mode == .simulate { return importedURL != nil }
@@ -339,6 +428,10 @@ struct CreateDraft {
 
     /// The medium, in one line, for the review page and the card.
     var bootDetail: String {
+        if isX86Installer {
+            guard let info = discInfo else { return "no installer ISO" }
+            return "\(info.volumeLabel) · installer ISO · x86-64"
+        }
         switch mode {
         case .teleoperate:
             return remote.displayName
@@ -374,6 +467,17 @@ struct CreateDraft {
                 ("Protocol", "RFB (VNC)"),
             ]
         }
+        if isX86Installer {
+            return [
+                ("Mode", mode.title),
+                ("CPU", "x86-64 · 1 vCPU"),
+                ("Memory", "\(memoryMB) MB"),
+                ("Firmware", firmware.name),
+                ("Disk", "\(diskSize.label) · writable raw"),
+                ("Engine", "QEMU · TCI interpreter"),
+                ("Boots", bootDetail),
+            ]
+        }
         var rows: [(label: String, value: String)] = [
             ("Mode", mode.title),
             ("CPU", mode == .simulate ? "RV32IMA · no machine" : "RV32IMA · 1 vCPU"),
@@ -392,6 +496,22 @@ struct CreateDraft {
 
     /// Things the review page must say out loud, in the app's own words.
     var warnings: [String] {
+        if isX86Installer {
+            var warnings: [String] = []
+            if discURL == nil {
+                warnings.append("Attach an installer ISO on the Media page.")
+            } else if let info = discInfo, !info.bootable {
+                warnings.append("No El Torito boot catalog was found. Some UEFI media boot from EFI files anyway, but this ISO may not start.")
+            }
+            if memoryMB < MachineSpec.x86DefaultMemoryMB {
+                warnings.append("\(memoryMB) MB is below the \(MachineSpec.x86DefaultMemoryMB) MB that Windows and desktop Linux installers expect. Raise RAM on the Hardware page if setup runs out of memory.")
+            }
+            if firmware == .uefi {
+                warnings.append("A Windows 11 installer also checks TPM 2.0 and Secure Boot, which this machine does not provide.")
+            }
+            warnings.append("QEMU runs the machine with its TCI interpreter (no JIT) and no network adapter, so installation is slow.")
+            return warnings
+        }
         if mode == .teleoperate {
             var warnings = [
                 "The remote computer must have a VNC server running. macOS calls it Screen Sharing; Windows and Linux need TightVNC, RealVNC, TigerVNC or x11vnc."
@@ -434,9 +554,18 @@ struct CreateDraft {
             spec.usesDemoFirmware = false
             spec.remote = nil
         case .emulate, .virtualise:
-            spec.bootSource = bootSource
-            spec.usesDemoFirmware = bootSource == .demo
-            spec.remote = nil
+            if isX86Installer {
+                spec.architecture = .x86_64
+                spec.firmware = firmware
+                spec.bootSource = .disc
+                spec.usesDemoFirmware = false
+                spec.wantsJIT = false
+                spec.remote = nil
+            } else {
+                spec.bootSource = bootSource
+                spec.usesDemoFirmware = bootSource == .demo
+                spec.remote = nil
+            }
         }
         return spec
     }
