@@ -1,0 +1,2 @@
+== xcodebuild failures ==
+2938:** TEST SUCCEEDED **
